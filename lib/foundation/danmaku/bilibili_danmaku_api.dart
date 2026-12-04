@@ -200,7 +200,7 @@ class BilibiliDanmakuApi {
 
   Future<List<DanmakuComment>> comments(DanmakuEpisode episode) async {
     var cache = DanmakuCommentCache(_now);
-    var name = 'bili-${episode.id}';
+    var name = 'bili-${episode.id}-v2';
     var cached = await cache.read(name);
     if (cached != null) {
       return cached;
@@ -304,8 +304,10 @@ String bilibiliPlainText(String html) => html
     .replaceAll('&amp;', '&')
     .trim();
 
-/// Decodes a `DmSegMobileReply`: field 1 repeats `DanmakuElem`, whose
-/// fields are 2 progress (ms), 3 mode, 5 color and 7 content.
+final _airborneAction = RegExp(r'^airborne:([0-9]{1,9})$');
+
+/// Decodes the progress, display attributes, text and optional seek action
+/// of each comment in a `DmSegMobileReply`.
 List<DanmakuComment> parseBilibiliSegment(List<int> bytes) {
   var result = <DanmakuComment>[];
   for (var (field, value) in _protobufFields(bytes)) {
@@ -313,30 +315,39 @@ List<DanmakuComment> parseBilibiliSegment(List<int> bytes) {
       continue;
     }
     // Protobuf leaves out zero values: a missing color is black.
-    var progress = 0, mode = 1, color = 0;
+    var progress = 0, mode = 1, color = 0, gradient = false;
+    int? fontSize;
     String? text;
+    Duration? airborneTarget;
     for (var (f, v) in _protobufFields(value)) {
       switch ((f, v)) {
         case (2, int v):
           progress = v;
         case (3, int v):
           mode = v;
+        case (4, int v) when v > 0 && v <= 96:
+          fontSize = v;
         case (5, int v):
           color = v & 0xffffff;
         case (7, Uint8List v):
           text = utf8.decode(v, allowMalformed: true).trim();
+        case (10, Uint8List v) when v.length <= 18:
+          var match = _airborneAction.firstMatch(
+            utf8.decode(v, allowMalformed: true),
+          );
+          if (match != null) {
+            airborneTarget = Duration(milliseconds: int.parse(match[1]!));
+          }
+        case (24, int v):
+          gradient = v == 60001;
       }
     }
-    // 1-3 scroll, 4 bottom, 5 top, 6 reverse scroll; 7-9 are advanced
-    // (positioned, code and BAS) comments that cannot be shown here.
-    var shown = switch (mode) {
-      1 || 2 || 3 || 6 => 1,
-      4 => 4,
-      5 => 5,
-      _ => null,
-    };
-    if (shown != null && text != null && text.isNotEmpty && progress >= 0) {
-      result.add(DanmakuComment(progress / 1000, shown, color, text));
+    if (text == null) continue;
+    if (DanmakuComment.fromFields(
+      progress / 1000, mode, color, text,
+      airborneTarget: airborneTarget, gradient: gradient, fontSize: fontSize,
+    ) case final comment?) {
+      result.add(comment);
     }
   }
   return result;

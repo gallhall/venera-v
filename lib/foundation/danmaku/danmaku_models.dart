@@ -1,5 +1,7 @@
 import 'package:venera/foundation/appdata.dart';
 
+import 'danmaku_motion.dart';
+
 enum DanmakuSource {
   bilibili('Bilibili'),
   dandanplay('DanDanPlay');
@@ -95,8 +97,37 @@ class DanmakuComment {
   final int mode;
   final int color;
   final String text;
+  final Duration? airborneTarget;
+  final bool gradient;
+  final int? fontSize;
+  final DanmakuMotion? motion;
 
-  const DanmakuComment(this.time, this.mode, this.color, this.text);
+  const DanmakuComment(this.time, this.mode, this.color, this.text, {
+    this.airborneTarget,
+    this.gradient = false,
+    this.fontSize,
+    this.motion,
+  });
+
+  static DanmakuComment? fromFields(
+    double time,
+    int mode,
+    int color,
+    String text, {
+    Duration? airborneTarget,
+    bool gradient = false,
+    int? fontSize,
+  }) {
+    if (!time.isFinite || time < 0 || mode < 1 || mode > 7 ||
+        color < 0 || color > 0xffffff || text.isEmpty) {
+      return null;
+    }
+    final motion = mode == 7 ? DanmakuMotion.parse(text) : null;
+    if (mode == 7 && motion == null) return null;
+    return DanmakuComment(time, mode <= 3 ? 1 : mode, color, text,
+      airborneTarget: airborneTarget, gradient: gradient,
+      fontSize: fontSize, motion: motion);
+  }
 
   static DanmakuComment? parse(Object? json) {
     if (json is! Map || json['p'] is! String || json['m'] is! String) {
@@ -110,12 +141,15 @@ class DanmakuComment {
     var mode = int.tryParse(parts[1]);
     var color = int.tryParse(parts[2]);
     var text = (json['m'] as String).trim();
-    if (time == null || !time.isFinite || time < 0 ||
-        ![1, 4, 5].contains(mode) || color == null ||
-        color < 0 || color > 0xffffff || text.isEmpty) {
-      return null;
-    }
-    return DanmakuComment(time, mode!, color, text);
+    if (time == null || mode == null || color == null) return null;
+    var airborneMs = json['airborneMs'];
+    var fontSize = json['fontSize'];
+    return fromFields(time, mode, color, text,
+      airborneTarget: airborneMs is int && airborneMs >= 0 &&
+          airborneMs <= 999999999
+          ? Duration(milliseconds: airborneMs) : null,
+      gradient: json['gradient'] == true,
+      fontSize: fontSize is int ? fontSize : null);
   }
 }
 
@@ -200,6 +234,14 @@ class DanmakuWindow {
       }
     }
     return low;
+  }
+
+  /// Comments in (from, through], newest first, without moving the cursor.
+  Iterable<DanmakuComment> newestBetween(double from, double through) sync* {
+    final first = _after(from);
+    for (var index = _after(through) - 1; index >= first; index--) {
+      yield comments[index];
+    }
   }
 
   List<DanmakuComment> advance(double target) {
