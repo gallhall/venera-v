@@ -47,3 +47,31 @@ Future<({int succeeded, int failed})> runSourceRepoBatch<T>(
   }
   return (succeeded: succeeded, failed: failed);
 }
+
+/// Load repository entries into memory before they can be installed.
+Future<Map<T, String>> prefetchSourceRepoFiles<T>(
+  Iterable<T> entries,
+  Future<String> Function(T) download, {
+  required bool Function() shouldContinue,
+  required void Function(T, Object, StackTrace) onFailure,
+}) async {
+  const batchSize = 3;
+  final pending = entries.iterator;
+  final files = <T, String>{};
+  while (shouldContinue()) {
+    final batch = <Future<void>>[];
+    while (batch.length < batchSize && pending.moveNext()) {
+      final entry = pending.current;
+      batch.add(() async {
+        try {
+          files[entry] = await download(entry);
+        } catch (error, stack) {
+          onFailure(entry, error, stack);
+        }
+      }());
+    }
+    if (batch.isEmpty) break;
+    await Future.wait(batch);
+  }
+  return files;
+}

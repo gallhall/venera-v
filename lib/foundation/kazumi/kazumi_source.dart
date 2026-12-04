@@ -79,8 +79,8 @@ abstract final class KazumiSource {
   }
 
   /// The url of a rule of the repository.
-  static String ruleUrl(String name) =>
-      '$repoUrl${Uri.encodeComponent(name)}.json';
+  static String ruleUrl(String name, {String? repository}) =>
+      '${repository ?? repoUrl}${Uri.encodeComponent(name)}.json';
 
   /// Whether [content], an installed or imported file, is a rule rather
   /// than a JS source.
@@ -125,9 +125,9 @@ abstract final class KazumiSource {
     var file = File(
       FilePath.join(App.dataPath, "comic_source", "${rule.key}$fileExtension"),
     );
-    await file.writeAsString(json);
     var source = create(rule, file.path);
     await source.loadData();
+    await writeStringAtomically(file, json);
     return source;
   }
 

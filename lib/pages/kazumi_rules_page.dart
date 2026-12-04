@@ -1,9 +1,12 @@
+import 'dart:io' show FileSystemException;
+
 import 'package:flutter/material.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/kazumi/kazumi_source.dart';
 import 'package:venera/foundation/log.dart';
+import 'package:venera/network/network_error.dart';
 import 'package:venera/utils/translations.dart';
 
 import 'comic_source_page.dart';
@@ -23,6 +26,9 @@ class _KazumiRulesPageState extends State<KazumiRulesPage> {
   String? error;
 
   int generation = 0;
+  String loadedRepoUrl = '';
+  Map<String, String> ruleFiles = {};
+  Map<String, String> ruleErrors = {};
 
   final controller = TextEditingController();
 
@@ -42,8 +48,9 @@ class _KazumiRulesPageState extends State<KazumiRulesPage> {
 
   void saveUrl() {
     var url = controller.text.trim();
-    appdata.settings['kazumiRuleRepoUrl'] =
-        url == KazumiSource.defaultRepoUrl ? '' : url;
+    appdata.settings['kazumiRuleRepoUrl'] = url == KazumiSource.defaultRepoUrl
+        ? ''
+        : url;
     appdata.saveData();
   }
 
@@ -53,14 +60,38 @@ class _KazumiRulesPageState extends State<KazumiRulesPage> {
       controller.text = KazumiSource.defaultRepoUrl;
     }
     saveUrl();
+    final repoUrl = KazumiSource.repoUrl;
     setState(() {
       items = null;
       error = null;
+      ruleFiles.clear();
+      ruleErrors.clear();
     });
     try {
       var list = await KazumiSource.loadRepo();
+      final uninstalled = {
+        for (final item in list)
+          if (ComicSource.find(item.key) == null) item.key: item,
+      };
+      final failures = <String, String>{};
+      final files = await prefetchSourceRepoFiles(
+        uninstalled.keys,
+        (key) => KazumiSource.download(
+          KazumiSource.ruleUrl(uninstalled[key]!.name, repository: repoUrl),
+        ),
+        shouldContinue: () => mounted && current == generation,
+        onFailure: (key, cause, stack) {
+          Log.error('Kazumi', '${uninstalled[key]!.name}: $cause\n$stack');
+          failures[key] = friendlyError(cause.toString(), cause: cause).summary;
+        },
+      );
       if (mounted && current == generation) {
-        setState(() => items = list);
+        setState(() {
+          loadedRepoUrl = repoUrl;
+          items = list;
+          ruleFiles = files;
+          ruleErrors = failures;
+        });
       }
     } catch (e, s) {
       Log.error("Kazumi", "Failed to load the rule repository: $e\n$s");
@@ -73,19 +104,49 @@ class _KazumiRulesPageState extends State<KazumiRulesPage> {
     }
   }
 
-  Future<void> install(KazumiRepoItem item) async {
-    var installed = ComicSource.find(item.key);
-    if (installed == null) {
-      var json = await KazumiSource.download(KazumiSource.ruleUrl(item.name));
-      ComicSourcePage.onSourceAdded(await KazumiSource.install(json));
-    } else {
-      await ComicSourcePage.update(installed, false);
-      App.forceRebuild();
+  Future<void> install(
+    KazumiRepoItem item,
+    String url, {
+    bool fromCache = false,
+  }) async {
+    final installed = ComicSource.find(item.key);
+    if (installed != null) {
+      if (!fromCache) {
+        await ComicSourcePage.update(installed, false);
+        App.forceRebuild();
+      }
+      return;
+    }
+    final cached = ruleFiles[item.key];
+    if (fromCache && cached == null) {
+      throw ruleErrors[item.key] ?? 'Download failed'.tl;
+    }
+
+    try {
+      final json = cached ?? await KazumiSource.download(url);
+      if (!mounted || ComicSource.find(item.key) != null) return;
+      ruleFiles[item.key] = json;
+      final source = await KazumiSource.install(json);
+      ruleFiles.remove(item.key);
+      ruleErrors.remove(item.key);
+      ComicSourcePage.onSourceAdded(source);
+    } catch (cause) {
+      if (cause is! FileSystemException) ruleFiles.remove(item.key);
+      if (mounted) {
+        setState(() {
+          ruleErrors[item.key] = friendlyError(
+            cause.toString(),
+            cause: cause,
+          ).summary;
+        });
+      }
+      rethrow;
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final repoUrl = loadedRepoUrl;
     return SourceRepoPage(
       title: 'Kazumi Rules'.tl,
       icon: Icons.source_outlined,
@@ -101,32 +162,39 @@ class _KazumiRulesPageState extends State<KazumiRulesPage> {
       ].join('\n'),
       error: error,
       load: load,
-      entries: items?.map((item) => SourceRepoEntry(
-        key: item.key,
-        name: item.name,
-        icon: Icons.movie_filter_outlined,
-        badges: [
-          item.version,
-          if (item.antiCrawler) 'Anti-crawler'.tl,
-          if (item.author.isNotEmpty) item.author,
-        ],
-        description: [
-          if (item.lastUpdate > 0)
-            DateTime.fromMillisecondsSinceEpoch(item.lastUpdate)
-                .toString().split(' ').first,
-          if (item.antiCrawler)
-            'Requires captcha verification, not supported yet'.tl,
-        ].join('\n'),
-        status: () {
-          var installed = ComicSource.find(item.key);
-          return SourceRepoStatus(
-            isInstalled: installed != null,
-            hasUpdate: installed != null &&
-                ComicSourcePage.isNewer(installed, item.version),
-          );
-        },
-        perform: () => install(item),
-      )).toList(),
+      entries: items?.map((item) {
+        final url = KazumiSource.ruleUrl(item.name, repository: repoUrl);
+        return SourceRepoEntry(
+          key: item.key,
+          name: item.name,
+          icon: Icons.movie_filter_outlined,
+          badges: [
+            item.version,
+            if (item.antiCrawler) 'Anti-crawler'.tl,
+            if (item.author.isNotEmpty) item.author,
+          ],
+          description: [
+            if (item.lastUpdate > 0)
+              DateTime.fromMillisecondsSinceEpoch(
+                item.lastUpdate,
+              ).toString().split(' ').first,
+            if (item.antiCrawler)
+              'Requires captcha verification, not supported yet'.tl,
+          ].join('\n'),
+          installError: ruleErrors[item.key],
+          status: () {
+            var installed = ComicSource.find(item.key);
+            return SourceRepoStatus(
+              isInstalled: installed != null,
+              hasUpdate:
+                  installed != null &&
+                  ComicSourcePage.isNewer(installed, item.version),
+            );
+          },
+          perform: () => install(item, url),
+          performBatchInstall: () => install(item, url, fromCache: true),
+        );
+      }).toList(),
     );
   }
 }
