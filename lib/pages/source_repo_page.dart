@@ -16,8 +16,10 @@ class SourceRepoEntry {
   final List<String> badges;
   final String? description;
   final String? unsupportedReason;
+  final String? installError;
   final SourceRepoStatus Function() status;
   final Future<void> Function() perform;
+  final Future<void> Function()? performBatchInstall;
 
   const SourceRepoEntry({
     required this.key,
@@ -28,6 +30,8 @@ class SourceRepoEntry {
     required this.perform,
     this.description,
     this.unsupportedReason,
+    this.installError,
+    this.performBatchInstall,
   });
 }
 
@@ -43,6 +47,7 @@ class SourceRepoPage extends StatefulWidget {
   final String? error;
   final List<SourceRepoEntry>? entries;
   final Future<void> Function() load;
+  final bool showInstallAll;
 
   const SourceRepoPage({
     super.key,
@@ -55,6 +60,7 @@ class SourceRepoPage extends StatefulWidget {
     required this.explanation,
     required this.entries,
     required this.load,
+    this.showInstallAll = true,
     this.error,
   });
 
@@ -66,10 +72,16 @@ class _SourceRepoPageState extends State<SourceRepoPage> {
   String? working;
   bool busy = false;
 
-  Future<void> perform(SourceRepoEntry entry) async {
+  Future<void> perform(
+    SourceRepoEntry entry, {
+    bool batchInstall = false,
+  }) async {
     setState(() => working = entry.key);
     try {
-      await entry.perform();
+      final action = batchInstall
+          ? entry.performBatchInstall ?? entry.perform
+          : entry.perform;
+      await action();
     } catch (e, s) {
       Log.error('Source repository', '${entry.name}: $e\n$s');
       rethrow;
@@ -101,7 +113,7 @@ class _SourceRepoPageState extends State<SourceRepoPage> {
   }
 
   Future<void> installAll({bool update = false}) async {
-    if (busy) {
+    if (busy || (!update && !widget.showInstallAll)) {
       return;
     }
     var entries = sourceRepoCandidates(
@@ -125,15 +137,14 @@ class _SourceRepoPageState extends State<SourceRepoPage> {
       }
       var result = await runSourceRepoBatch(
         entries,
-        perform,
+        (entry) => perform(entry, batchInstall: !update),
         shouldContinue: () => mounted,
       );
       if (mounted) {
         context.showMessage(
-          message: (update
-                  ? 'Updated @n, failed @m'
-                  : 'Installed @n, failed @m')
-              .tlParams({'n': result.succeeded, 'm': result.failed}),
+          message:
+              (update ? 'Updated @n, failed @m' : 'Installed @n, failed @m')
+                  .tlParams({'n': result.succeeded, 'm': result.failed}),
         );
       }
     } finally {
@@ -152,8 +163,8 @@ class _SourceRepoPageState extends State<SourceRepoPage> {
       title: widget.title,
       body: AppContentWidth(
         child: ListView.builder(
-          itemCount: 1 +
-              (entries == null || entries.isEmpty ? 1 : entries.length),
+          itemCount:
+              1 + (entries == null || entries.isEmpty ? 1 : entries.length),
           itemBuilder: (context, index) {
             if (index == 0) {
               return buildHeader(canInstall, canUpdate);
@@ -192,9 +203,10 @@ class _SourceRepoPageState extends State<SourceRepoPage> {
               border: const OutlineInputBorder(),
             ),
           ).paddingHorizontal(16),
-          Text(widget.explanation, style: ts.s12)
-              .paddingHorizontal(16)
-              .paddingTop(8),
+          Text(
+            widget.explanation,
+            style: ts.s12,
+          ).paddingHorizontal(16).paddingTop(8),
           if (widget.error != null)
             AppErrorView.inline(message: widget.error!, retry: widget.load),
           Wrap(
@@ -218,10 +230,11 @@ class _SourceRepoPageState extends State<SourceRepoPage> {
                 onPressed: busy ? null : widget.load,
                 child: Text('Refresh'.tl),
               ),
-              FilledButton.tonal(
-                onPressed: busy || !canInstall ? null : () => installAll(),
-                child: Text('Install all'.tl),
-              ),
+              if (widget.showInstallAll)
+                FilledButton.tonal(
+                  onPressed: busy || !canInstall ? null : () => installAll(),
+                  child: Text('Install all'.tl),
+                ),
               if (canUpdate)
                 FilledButton.tonal(
                   onPressed: busy ? null : () => installAll(update: true),
@@ -236,6 +249,7 @@ class _SourceRepoPageState extends State<SourceRepoPage> {
 
   Widget buildEntry(SourceRepoEntry entry) {
     var status = entry.status();
+    final installError = status.canInstall ? entry.installError : null;
     return Opacity(
       opacity: status.isSupported ? 1 : 0.5,
       child: AppCard(
@@ -262,6 +276,11 @@ class _SourceRepoPageState extends State<SourceRepoPage> {
                     Text(entry.unsupportedReason!, style: ts.s12).paddingTop(4),
                   if (entry.description?.isNotEmpty ?? false)
                     Text(entry.description!, style: ts.s12).paddingTop(4),
+                  if (installError != null)
+                    Text(
+                      installError,
+                      style: ts.s12.copyWith(color: context.colorScheme.error),
+                    ).paddingTop(4),
                 ],
               ),
             ),
@@ -274,7 +293,14 @@ class _SourceRepoPageState extends State<SourceRepoPage> {
             else if (status.canInstall || status.canUpdate)
               FilledButton.tonal(
                 onPressed: busy ? null : () => installOne(entry),
-                child: Text((status.isInstalled ? 'Update' : 'Add').tl),
+                child: Text(
+                  (installError != null
+                          ? 'Retry'
+                          : status.isInstalled
+                          ? 'Update'
+                          : 'Add')
+                      .tl,
+                ),
               )
             else if (status.isInstalled)
               AppBadge('Installed'.tl),

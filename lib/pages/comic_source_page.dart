@@ -773,6 +773,7 @@ class _ComicSourceListState extends State<_ComicSourceList> {
     var repoUrl = loadedUrl;
     return SourceRepoPage(
       title: 'Comic Source list'.tl,
+      showInstallAll: false,
       icon: Icons.source_outlined,
       urlLabel: 'Repo URL'.tl,
       controller: controller,
