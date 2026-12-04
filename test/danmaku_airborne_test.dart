@@ -229,6 +229,18 @@ void main() {
 
       final previous = player.currentPosition;
       const airborneTarget = Duration(seconds: 92);
+
+      // The player rejects the first jump while its position is unchanged.
+      session.seek(airborneTarget, style: DanmakuSeekStyle.airborne);
+      await tester.pump();
+      key.currentState!.cancelAirborneSeek(previous);
+      await tester.pump(const Duration(milliseconds: 160));
+      expect(key.currentState!.airborneTapAt(const Offset(400, 10)), isNotNull);
+      expect(
+        key.currentState!.airborneTapAt(const Offset(400, 505)),
+        isNotNull,
+      );
+
       session.seek(airborneTarget, style: DanmakuSeekStyle.airborne);
       player.currentPosition = airborneTarget;
       await tester.pump();

@@ -131,7 +131,8 @@ class VideoDanmakuOverlayState extends State<VideoDanmakuOverlay>
         case DanmakuSeekStyle.airborne:
           _retainAirborneFrame();
         case DanmakuSeekStyle.undoAirborne:
-          clear();
+          // Keep the landing frame until the player reaches the original point.
+          break;
         case DanmakuSeekStyle.normal:
           discardAirborneFrame();
           clear();
@@ -166,6 +167,29 @@ class VideoDanmakuOverlayState extends State<VideoDanmakuOverlay>
     });
     _syncMarksTicker();
     _marksRepaint.value++;
+  }
+
+  void cancelAirborneSeek(Duration previous) {
+    if (seekingSince == null) {
+      discardAirborneFrame();
+      return;
+    }
+    final stillNearPrevious =
+        (widget.player.currentPosition - previous).abs() <
+        const Duration(milliseconds: 500);
+    if (session.seekStyle == DanmakuSeekStyle.airborne && stillNearPrevious) {
+      _restoreAirborneFrame();
+    } else {
+      discardAirborneFrame();
+      if (!stillNearPrevious) clear();
+    }
+    _finishSeek(DateTime.now(), position - offset);
+  }
+
+  void _finishSeek(DateTime now, double pos) {
+    seekingSince = null;
+    window.seek(pos);
+    lastTick = now;
   }
 
   void discardAirborneFrame() {
@@ -516,9 +540,7 @@ class VideoDanmakuOverlayState extends State<VideoDanmakuOverlay>
           now.difference(since) < const Duration(seconds: 2)) {
         return;
       }
-      seekingSince = null;
-      window.seek(pos);
-      lastTick = now;
+      _finishSeek(now, pos);
       return;
     }
     if (!session.enabled || !playing || buffering || controller == null) {

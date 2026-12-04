@@ -367,10 +367,12 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     try {
       await p.seek(target);
     } catch (_) {
-      overlay?.discardAirborneFrame();
-      if (_canUseAirborne && identical(p, active) &&
+      if (mounted && identical(p, active) &&
           generation == _airborneGeneration) {
-        context.showMessage(message: 'Could not jump to airborne point'.tl);
+        overlay?.cancelAirborneSeek(previous);
+        if (_canUseAirborne) {
+          context.showMessage(message: 'Could not jump to airborne point'.tl);
+        }
       }
       return;
     } finally {
