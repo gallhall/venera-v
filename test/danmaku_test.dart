@@ -8,6 +8,7 @@ import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/danmaku/bilibili_danmaku_api.dart';
 import 'package:venera/foundation/danmaku/dandanplay_api.dart';
+import 'package:venera/foundation/danmaku/danmaku_cache.dart';
 import 'package:venera/foundation/danmaku/danmaku_models.dart';
 import 'package:venera/foundation/danmaku/danmaku_session.dart';
 import 'package:venera/foundation/log.dart';
@@ -244,7 +245,7 @@ void main() {
 
     test('malformed, unsupported and non-finite comments are ignored', () {
       for (var p in ['bad', 'NaN,1,0,u', 'Infinity,1,0,u', '-1,1,0,u',
-        '1,2,0,u', '1,1,-1,u', '1,1,16777216,u', '1,1,no,u']) {
+        '1,8,0,u', '1,1,-1,u', '1,1,16777216,u', '1,1,no,u']) {
         expect(DanmakuComment.parse({'p': p, 'm': 'text'}), isNull);
       }
       expect(DanmakuComment.parse(null), isNull);
@@ -1237,6 +1238,26 @@ void main() {
       expect(adapter.requests, hasLength(3));
     });
 
+    test('the disk cache preserves native airborne targets and display styles', () async {
+      final cache = DanmakuCommentCache(DateTime.now);
+      await cache.write('bili-123', const [
+        DanmakuComment(3, 1, 0xffffff, '跳伞', gradient: true,
+            airborneTarget: Duration(milliseconds: 92500)),
+        DanmakuComment(4, 1, 0xffffff, '普通弹幕'),
+        DanmakuComment(5, 7, 0xff0088, '[0.2,0.4,"1-0",4,"高级弹幕"]',
+            fontSize: 36),
+      ]);
+      DanmakuCommentCache.clear();
+
+      final cached = (await cache.read('bili-123'))!;
+      expect(cached.first.time, 3);
+      expect(cached.first.airborneTarget, const Duration(milliseconds: 92500));
+      expect(cached.first.gradient, isTrue);
+      expect(cached.last.airborneTarget, isNull);
+      expect(cached.last.fontSize, 36);
+      expect(cached.last.motion?.text, '高级弹幕');
+    });
+
     test('corrupt comments are deleted even when refetch fails', () async {
       var dir = await Directory('${App.cachePath}/danmaku').create();
       for (var content in ['invalid json', '{}', '[{"p":"bad","m":"bad"}]']) {
@@ -1451,9 +1472,27 @@ void main() {
   });
 
   group('bilibili', () {
-    test('segments decode time, mode, color and text; advanced ones are skipped',
+    test('native airborne action is separate from when the comment appears', () {
+      var comments = parseBilibiliSegment([
+        ..._field(1, [
+          ..._field(2, 23573),
+          ..._field(7, utf8.encode('跳转00：11')),
+          ..._field(10, utf8.encode('airborne:11000')),
+        ]),
+        ..._field(1, [
+          ..._field(7, utf8.encode('ordinary comment')),
+          ..._field(10, utf8.encode('picture:example')),
+        ]),
+      ]);
+      expect(comments.first.time, 23.573);
+      expect(comments.first.airborneTarget, const Duration(seconds: 11));
+      expect(comments.last.airborneTarget, isNull);
+    });
+
+    test('segments keep RGB, gradient, reverse and positioned styles but skip scripts',
         () {
-      List<int> elem(int? progress, int mode, int? color, String text) => [
+      List<int> elem(int? progress, int mode, int? color, String text,
+          {bool gradient = false}) => [
         ..._field(1, 123456789012),
         if (progress != null) ..._field(2, progress),
         ..._field(3, mode),
@@ -1462,15 +1501,18 @@ void main() {
         ..._field(6, utf8.encode('c99d9422')),
         ..._field(7, utf8.encode(text)),
         ..._field(8, 1699283004),
+        if (gradient) ..._field(24, 60001),
       ];
       var bytes = [
         for (var e in [
-          elem(2421, 1, 16777215, '终于……'),
+          elem(2421, 1, 16777215, '终于……', gradient: true),
           elem(null, 5, null, ' 开头 '),
           elem(600657, 4, 41194, 'bottom'),
           elem(7000, 6, 255, 'reverse'),
           elem(8000, 7, 255, '[0,0,"1-1",4.5,"positioned"]'),
           elem(9000, 1, 255, '  '),
+          elem(10000, 8, 255, 'external code'),
+          elem(11000, 9, 255, 'BAS'),
         ])
           ..._field(1, e),
         // Other top-level fields are ignored.
@@ -1481,8 +1523,13 @@ void main() {
         (2.421, 1, 0xffffff, '终于……'),
         (0.0, 5, 0, '开头'),
         (600.657, 4, 41194, 'bottom'),
-        (7.0, 1, 255, 'reverse'),
+        (7.0, 6, 255, 'reverse'),
+        (8.0, 7, 255, '[0,0,"1-1",4.5,"positioned"]'),
       ]);
+      expect(comments.first.gradient, isTrue);
+      expect(comments[1].gradient, isFalse);
+      expect(comments.last.motion?.text, 'positioned');
+      expect(comments.last.fontSize, 25);
       expect(() => parseBilibiliSegment([0x0a, 0x05, 0x10]),
           throwsFormatException);
     });

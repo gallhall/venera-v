@@ -30,9 +30,10 @@ void main() {
       source('a'),
       source('noSearch', search: false),
       source('comic', type: SourceMediaType.comic),
+      source('hanime1'),
       source('unconfigured'),
     ];
-    expect(subjectVideoSources(sources, ['a', 'noSearch', 'comic'])
+    expect(subjectVideoSources(sources, ['a', 'noSearch', 'comic', 'hanime1'])
         .map((s) => s.key), ['a']);
   });
 

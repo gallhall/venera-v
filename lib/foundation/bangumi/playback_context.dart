@@ -8,10 +8,12 @@ import 'package:venera/foundation/video/subject_downloads.dart';
 
 /// The sources a subject is searched and played in: video sources with a
 /// search page, of [enabled], that are [configured] for search.
+/// Hanime1 remains available directly from its own source.
 List<ComicSource> subjectVideoSources(Iterable<ComicSource> enabled,
     Iterable<Object?> configured) => [
   for (var s in enabled)
-    if (s.isVideoSource && s.searchPageData != null && configured.contains(s.key))
+    if (s.isVideoSource && s.key != 'hanime1' &&
+        s.searchPageData != null && configured.contains(s.key))
       s,
 ];
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/danmaku/dandanplay_api.dart';
+import 'package:venera/foundation/danmaku/danmaku_airborne.dart';
 import 'package:venera/foundation/danmaku/danmaku_models.dart';
 import 'package:venera/foundation/danmaku/danmaku_session.dart';
 import 'package:venera/pages/settings/settings_page.dart';
@@ -9,19 +10,29 @@ import 'package:venera/utils/translations.dart';
 
 Future<void> showDanmakuSheet(
   BuildContext context,
-  DanmakuSession session,
-) async {
+  DanmakuSession session, {
+  required Duration Function() videoDuration,
+  required ValueChanged<Duration> onAirborne,
+}) async {
   await showSidePanel<void>(context,
     title: 'Danmaku'.tl,
     heightFactor: 0.8,
     showCloseButton: true,
-    builder: (context) => _DanmakuSheet(session: session));
+    builder: (context) => _DanmakuSheet(
+      session: session, videoDuration: videoDuration, onAirborne: onAirborne,
+    ));
 }
 
 class _DanmakuSheet extends StatefulWidget {
-  const _DanmakuSheet({required this.session});
+  const _DanmakuSheet({
+    required this.session,
+    required this.videoDuration,
+    required this.onAirborne,
+  });
 
   final DanmakuSession session;
+  final Duration Function() videoDuration;
+  final ValueChanged<Duration> onAirborne;
 
   @override
   State<_DanmakuSheet> createState() => _DanmakuSheetState();
@@ -151,6 +162,33 @@ class _DanmakuSheetState extends State<_DanmakuSheet> {
     );
   }
 
+  Widget airbornePoints() {
+    final index = session.airborne;
+    final offset = session.airborneOffset;
+    final points = index.points(widget.videoDuration(), offset);
+    return ExpansionTile(
+      leading: const Icon(Icons.rocket_launch_outlined),
+      title: Text('Airborne points'.tl),
+      children: [
+        if (points.isEmpty) ListTile(title: Text('No airborne points'.tl)),
+        for (final point in points)
+          ListTile(
+            title: Text(airborneTimeLabel(point)),
+            onTap: () {
+              if (ModalRoute.of(context)?.isCurrent != true ||
+                  !identical(index, session.airborne) ||
+                  offset != session.airborneOffset ||
+                  point >= widget.videoDuration()) {
+                return;
+              }
+              Navigator.of(context).pop();
+              widget.onAirborne(point);
+            },
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return SafeArea(
@@ -209,6 +247,14 @@ class _DanmakuSheetState extends State<_DanmakuSheet> {
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : null,
               ),
+              if (session.enabled) ...[
+                SwitchListTile(
+                  title: Text('Tap airborne danmaku to jump'.tl),
+                  value: session.airborneTaps,
+                  onChanged: (value) => session.setting('danmakuAirborneTaps', value),
+                ),
+                airbornePoints(),
+              ],
             ])),
             AppCard(child: Column(children: [
               const SizedBox(height: 16),

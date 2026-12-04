@@ -291,9 +291,98 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     });
   });
 
+  var _danmakuOverlayKey = GlobalKey<VideoDanmakuOverlayState>();
+  int _lastDanmakuSeek = -1;
+  int _lastDanmakuRevision = -1;
+  int _airborneGeneration = 0;
+  Duration? _airborneUndo;
+  Timer? _airborneTimer;
+  bool _airborneSeeking = false;
+
+  bool get _canUseAirborne {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return mounted &&
+        (lifecycle == null || lifecycle == AppLifecycleState.resumed) &&
+        started &&
+        !isLocked &&
+        !playback.switching &&
+        !playback.recovering &&
+        error == null &&
+        danmaku.enabled &&
+        !danmaku.loading;
+  }
+
   void updateDanmakuControls() {
     if (mounted) {
+      if (_lastDanmakuSeek != danmaku.seekRevision ||
+          _lastDanmakuRevision != danmaku.revision ||
+          !danmaku.enabled || danmaku.loading) {
+        _clearAirborneNotice();
+      }
+      _lastDanmakuSeek = danmaku.seekRevision;
+      _lastDanmakuRevision = danmaku.revision;
       setState(() {});
+    }
+  }
+
+  void _clearAirborneNotice() {
+    _airborneGeneration++;
+    _airborneTimer?.cancel();
+    _airborneTimer = null;
+    _airborneUndo = null;
+  }
+
+  void _showAirborneUndo(Duration previous) {
+    setState(() {
+      _clearAirborneNotice();
+      _airborneUndo = previous;
+      _airborneTimer = Timer(const Duration(seconds: 6), () {
+        if (mounted) {
+          _danmakuOverlayKey.currentState?.discardAirborneFrame();
+          setState(_clearAirborneNotice);
+        }
+      });
+    });
+  }
+
+  bool _startAirborneSeek(Duration target, {bool undo = false}) {
+    final p = active;
+    if (p == null || !_canUseAirborne || _airborneSeeking ||
+        target < Duration.zero || target >= p.currentDuration) {
+      return false;
+    }
+    final previous = p.currentPosition;
+    if ((target - previous).abs() < const Duration(milliseconds: 500)) return false;
+    unawaited(_seekAirborne(p, target, previous, undo: undo));
+    return true;
+  }
+
+  Future<void> _seekAirborne(VideoPlayback p, Duration target, Duration previous,
+      {required bool undo}) async {
+    _airborneSeeking = true;
+    final overlay = _danmakuOverlayKey.currentState;
+    danmaku.seek(target, style: undo
+        ? DanmakuSeekStyle.undoAirborne : DanmakuSeekStyle.airborne);
+    final generation = _airborneGeneration;
+    try {
+      await p.seek(target);
+    } catch (_) {
+      if (mounted && identical(p, active) &&
+          generation == _airborneGeneration) {
+        overlay?.cancelAirborneSeek(previous);
+        if (_canUseAirborne) {
+          context.showMessage(message: 'Could not jump to airborne point'.tl);
+        }
+      }
+      return;
+    } finally {
+      _airborneSeeking = false;
+    }
+    if (!undo && _canUseAirborne && identical(p, active) &&
+        generation == _airborneGeneration) {
+      _showAirborneUndo(previous);
+    } else if (!undo) {
+      overlay?.discardAirborneFrame();
     }
   }
 
@@ -432,6 +521,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   /// Loading resumes on coming back; playback stays paused.
   late final backgroundPause = AppLifecycleListener(
     onHide: () {
+      if (mounted) {
+        _danmakuOverlayKey.currentState?.discardAirborneFrame();
+        setState(_clearAirborneNotice);
+      }
       if (!App.isMobile) return;
       var p = active;
       // Not a stream that fails to start: auto source switching would
@@ -657,11 +750,14 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     }
     if (playback.switching) {
       // The previous episode waits, paused, while another one is found.
-      setState(() {});
+      _danmakuOverlayKey.currentState?.discardAirborneFrame();
+      setState(_clearAirborneNotice);
       return;
     }
     var p = active;
     if (!identical(listenedPlayer, p)) {
+      _clearAirborneNotice();
+      _danmakuOverlayKey = GlobalKey<VideoDanmakuOverlayState>();
       listenedPlayer = p;
       videoSize = null;
       watchProgress.playing();
@@ -746,6 +842,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       s.cancel();
     }
     unlockTimer?.cancel();
+    _airborneTimer?.cancel();
     if (isFullscreen) applyFullscreen(false);
     for (var s in subscriptions) {
       s.cancel();
@@ -817,7 +914,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   }
 
   void lock() {
-    setState(() => isLocked = true);
+    _danmakuOverlayKey.currentState?.discardAirborneFrame();
+    setState(() {
+      _clearAirborneNotice();
+      isLocked = true;
+    });
     flashUnlockButton();
   }
 
@@ -1314,7 +1415,14 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         PlayerControlAction.custom(
           (size) => DanmakuIcon(settings: true, size: size),
           'Danmaku settings'.tl,
-          (context) => showDanmakuSheet(context, danmaku),
+          (context) => showDanmakuSheet(
+            context,
+            danmaku,
+            videoDuration: () => _canUseAirborne
+                ? active?.currentDuration ?? Duration.zero
+                : Duration.zero,
+            onAirborne: _startAirborneSeek,
+          ),
         ),
         if (bangumi != null)
           PlayerControlAction(
@@ -1568,6 +1676,19 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   Widget buildPlayerContent() {
     var p = active;
     var peerHint = playback.peerHint;
+    final airborneUndo = _airborneUndo;
+    final airborneGeneration = _airborneGeneration;
+    final airbornePill = currentSkip == null && _canUseAirborne && airborneUndo != null
+        ? MediaPill(
+          key: ValueKey(airborneUndo),
+          onTap: () {
+            if (airborneGeneration == _airborneGeneration) {
+              _startAirborneSeek(airborneUndo, undo: true);
+            }
+          },
+          icon: Icons.undo_rounded,
+          label: 'Return to previous position'.tl,
+        ) : null;
     Widget view;
     if (p != null) {
       view = LayoutBuilder(
@@ -1590,9 +1711,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         children: [
           view,
           VideoDanmakuOverlay(
-            key: ObjectKey(p),
+            key: _danmakuOverlayKey,
             session: danmaku,
             player: p,
+            onAirborne: _startAirborneSeek,
           ),
         ],
       );
@@ -1600,6 +1722,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         key: ObjectKey(p),
         player: p,
         controls: controls,
+        danmakuTapAt: (point) => _canUseAirborne
+            ? _danmakuOverlayKey.currentState?.airborneTapAt(point)
+            : null,
         loadingOverlay: peerHint != PeerHint.none && error == null
             ? buildPeerHint(peerHint) : null,
         child: view,
@@ -1635,6 +1760,22 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                 onTap: skipCurrent,
                 icon: Icons.skip_next_rounded,
                 label: skipLabel(currentSkip!),
+              ),
+            ),
+          if (currentSkip == null && !isLocked)
+            Positioned(
+              right: 16,
+              bottom: 64,
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: Alignment.bottomRight,
+                  children: [
+                    for (final old in previous) IgnorePointer(child: old),
+                    current ?? const SizedBox.shrink(),
+                  ],
+                ),
+                child: airbornePill,
               ),
             ),
           if (isLocked) buildLockOverlay(),

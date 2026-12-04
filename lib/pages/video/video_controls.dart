@@ -39,6 +39,7 @@ class VideoControls extends StatefulWidget {
     required this.controls,
     required this.child,
     this.loadingOverlay,
+    this.danmakuTapAt,
   });
 
   /// Playback state and controls from media_kit.
@@ -52,6 +53,9 @@ class VideoControls extends StatefulWidget {
   /// Drawn below the navigation bars so loading never blocks their actions.
   final Widget? loadingOverlay;
 
+  /// Captures a moving danmaku at tap-down. The action runs only if the
+  /// surface's tap recognizer wins against a swipe or long press.
+  final bool Function()? Function(Offset)? danmakuTapAt;
   @override
   State<VideoControls> createState() => _VideoControlsState();
 }
@@ -109,6 +113,7 @@ class _VideoControlsState extends State<VideoControls> {
   DateTime? lastTapTime;
 
   Offset lastTapPosition = Offset.zero;
+  bool Function()? pendingDanmakuTap;
 
   /// Visibility before the last tap, restored if it becomes a double tap.
   bool visibleBeforeTap = true;
@@ -523,30 +528,40 @@ class _VideoControlsState extends State<VideoControls> {
     return LayoutBuilder(
       builder: (context, constraints) {
         var size = constraints.biggest;
-        var gestures = desktop
-            ? GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (_) => onClick(),
-                onLongPressStart: (_) => onLongPressStart(),
-                onLongPressEnd: (_) => onLongPressEnd(),
-                onLongPressCancel: onLongPressEnd,
-              )
-            : GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (d) => onTapUp(d, size.width),
-                onLongPressStart: (_) => onLongPressStart(),
-                onLongPressEnd: (_) => onLongPressEnd(),
-                onLongPressCancel: onLongPressEnd,
-                onHorizontalDragStart: (_) => onHorizontalStart(),
-                onHorizontalDragUpdate: (d) =>
-                    onHorizontalUpdate(d, size.width),
-                onHorizontalDragEnd: (_) => onHorizontalEnd(),
-                onHorizontalDragCancel: () => onHorizontalEnd(apply: false),
-                onVerticalDragStart: (d) => onVerticalStart(d, size.width),
-                onVerticalDragUpdate: (d) => onVerticalUpdate(d, size.height),
-                onVerticalDragEnd: (_) => onVerticalEnd(),
-                onVerticalDragCancel: onVerticalEnd,
-              );
+        var gestures = GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) =>
+              pendingDanmakuTap = widget.danmakuTapAt?.call(d.localPosition),
+          onTapCancel: () => pendingDanmakuTap = null,
+          onTapUp: (d) {
+            final jump = pendingDanmakuTap;
+            pendingDanmakuTap = null;
+            if (jump?.call() == true) {
+              lastTapTime = null;
+              seekSideTimer?.cancel();
+              if (seekSide != 0) setState(() => seekSide = 0);
+            } else if (desktop) {
+              onClick();
+            } else {
+              onTapUp(d, size.width);
+            }
+          },
+          onLongPressStart: (_) => onLongPressStart(),
+          onLongPressEnd: (_) => onLongPressEnd(),
+          onLongPressCancel: onLongPressEnd,
+          onHorizontalDragStart: desktop ? null : (_) => onHorizontalStart(),
+          onHorizontalDragUpdate: desktop
+              ? null : (d) => onHorizontalUpdate(d, size.width),
+          onHorizontalDragEnd: desktop ? null : (_) => onHorizontalEnd(),
+          onHorizontalDragCancel: desktop
+              ? null : () => onHorizontalEnd(apply: false),
+          onVerticalDragStart: desktop
+              ? null : (d) => onVerticalStart(d, size.width),
+          onVerticalDragUpdate: desktop
+              ? null : (d) => onVerticalUpdate(d, size.height),
+          onVerticalDragEnd: desktop ? null : (_) => onVerticalEnd(),
+          onVerticalDragCancel: desktop ? null : onVerticalEnd,
+        );
         Widget view = Stack(
           fit: StackFit.expand,
           children: [

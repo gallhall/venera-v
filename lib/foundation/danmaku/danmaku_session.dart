@@ -3,12 +3,15 @@ import 'package:venera/foundation/appdata.dart';
 import 'package:venera/utils/translations.dart';
 
 import 'bilibili_danmaku_api.dart';
+import 'danmaku_airborne.dart';
 import 'dandanplay_api.dart';
 import 'danmaku_match_memory.dart';
 import 'danmaku_models.dart';
 import 'danmaku_provider.dart';
 
 export 'danmaku_provider.dart' show DanmakuTarget, chooseDanmakuAnime;
+
+enum DanmakuSeekStyle { normal, airborne, undoAirborne }
 
 class DanmakuSession extends ChangeNotifier {
   DanmakuSession(this.onFailure, {
@@ -35,15 +38,22 @@ class DanmakuSession extends ChangeNotifier {
   DanmakuAnime? anime;
   DanmakuEpisode? episode;
   List<DanmakuComment> comments = const [];
+  DanmakuAirborne? _airborne;
   bool loading = false;
   bool _loaded = false;
   bool _disposed = false;
   int _request = 0;
   int revision = 0;
   Duration? seekTarget;
+  DanmakuSeekStyle seekStyle = DanmakuSeekStyle.normal;
   int seekRevision = 0;
 
   bool get enabled => appdata.settings['danmakuEnabled'] == true;
+  bool get airborneTaps => appdata.settings['danmakuAirborneTaps'] != false;
+  DanmakuAirborne get airborne => _airborne ??= DanmakuAirborne(comments);
+  Duration get airborneOffset => Duration(
+    milliseconds: (number('danmakuOffset', 0, -120, 120) * 1000).round(),
+  );
 
   double number(String key, double fallback, double min, double max) {
     var value = appdata.settings[key];
@@ -58,8 +68,9 @@ class DanmakuSession extends ChangeNotifier {
     notifyListeners();
   }
 
-  void seek(Duration position) {
+  void seek(Duration position, {DanmakuSeekStyle style = DanmakuSeekStyle.normal}) {
     seekTarget = position;
+    seekStyle = style;
     seekRevision++;
     notifyListeners();
   }
@@ -108,7 +119,9 @@ class DanmakuSession extends ChangeNotifier {
     anime = null;
     episode = null;
     comments = const [];
+    _airborne = null;
     seekTarget = null;
+    seekStyle = DanmakuSeekStyle.normal;
     seekRevision++;
     loading = false;
     _loaded = false;
@@ -209,6 +222,7 @@ class DanmakuSession extends ChangeNotifier {
         anime = a;
         episode = match.episode;
         comments = match.comments;
+        _airborne = null;
         _loaded = true;
         revision++;
         return;

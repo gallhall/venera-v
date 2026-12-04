@@ -314,6 +314,7 @@ class Settings with ChangeNotifier {
     'dandanplayAppId': '',
     'dandanplayAppSecret': '',
     'danmakuEnabled': false,
+    'danmakuAirborneTaps': true,
     'danmakuSource': 'bilibili',
     'danmakuOpacity': 0.8,
     'danmakuFontSize': 24.0,

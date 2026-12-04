@@ -14,7 +14,7 @@ class DanmakuCommentCache {
 
   static final _memory = <String, List<DanmakuComment>>{};
 
-  static final _fileName = RegExp(r'[/\\](?:bili-)?\d+(?:-[st])?\.json$');
+  static final _fileName = RegExp(r'[/\\](?:bili-)?\d+(?:-[st]|-v2)?\.json$');
 
   static void clear() {
     _memory.clear();
@@ -62,7 +62,14 @@ class DanmakuCommentCache {
       await file.parent.create(recursive: true);
       await file.writeAsString(jsonEncode([
         for (var c in comments)
-          {'p': '${c.time},${c.mode},${c.color},', 'm': c.text},
+          {
+            'p': '${c.time},${c.mode},${c.color},',
+            'm': c.text,
+            if (c.gradient) 'gradient': true,
+            if (c.fontSize case final size?) 'fontSize': size,
+            if (c.airborneTarget case final target?)
+              'airborneMs': target.inMilliseconds,
+          },
       ]));
       var files = <(File, DateTime)>[];
       await for (var entry in file.parent.list()) {
