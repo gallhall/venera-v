@@ -189,6 +189,10 @@ void open_page(FlMethodChannel* channel, Session& session, int64_t id,
   g_signal_connect(view, "load-changed", G_CALLBACK(on_load_changed), nullptr);
 
   auto* settings = webkit_web_view_get_settings(view);
+  // Report requests from an offscreen view without starting a second GPU
+  // compositor beside Flutter's. Some X11 and virtual displays lack DRI3.
+  webkit_settings_set_hardware_acceleration_policy(
+      settings, WEBKIT_HARDWARE_ACCELERATION_POLICY_NEVER);
   webkit_settings_set_media_playback_requires_user_gesture(settings, FALSE);
   const char* user_agent = string_arg(args, "userAgent");
   if (user_agent != nullptr) webkit_settings_set_user_agent(settings, user_agent);

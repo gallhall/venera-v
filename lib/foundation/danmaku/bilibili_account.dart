@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:rhttp/rhttp.dart' as rhttp;
 import 'package:simple_secure_storage/simple_secure_storage.dart';
 import 'package:venera/network/app_dio.dart';
 
 const _credentialKey = 'bilibili-comment-session';
+const _macKeychain = MethodChannel('venera/bilibili_keychain');
 
 class BilibiliAccount extends ChangeNotifier {
   BilibiliAccount.inMemory() : _persist = false;
@@ -24,14 +26,19 @@ class BilibiliAccount extends ChangeNotifier {
   Future<void> _restore() async {
     if (!_persist) return;
     try {
-      await SimpleSecureStorage.initialize(
-        const DarwinInitializationOptions(
-          namespace: 'com.github.gallhall.venera-v',
-          appName: 'com.github.gallhall.venera-v',
-          accessibility: DarwinAccessibility.whenUnlockedThisDeviceOnly,
-        ),
-      );
-      final stored = await SimpleSecureStorage.read(_credentialKey);
+      final String? stored;
+      if (Platform.isMacOS) {
+        stored = await _macKeychain.invokeMethod<String>('read');
+      } else {
+        await SimpleSecureStorage.initialize(
+          const DarwinInitializationOptions(
+            namespace: 'com.github.gallhall.venera-v',
+            appName: 'com.github.gallhall.venera-v',
+            accessibility: DarwinAccessibility.whenUnlockedThisDeviceOnly,
+          ),
+        );
+        stored = await SimpleSecureStorage.read(_credentialKey);
+      }
       if (stored == null) return;
       _stored = true;
       if (jsonDecode(stored) case {
@@ -56,13 +63,15 @@ class BilibiliAccount extends ChangeNotifier {
     var saved = false;
     if (_persist) {
       try {
-        await SimpleSecureStorage.write(
-          _credentialKey,
-          jsonEncode({
-            'value': session.value,
-            'expires': session.expires?.millisecondsSinceEpoch,
-          }),
-        );
+        final encoded = jsonEncode({
+          'value': session.value,
+          'expires': session.expires?.millisecondsSinceEpoch,
+        });
+        if (Platform.isMacOS) {
+          await _macKeychain.invokeMethod<void>('write', encoded);
+        } else {
+          await SimpleSecureStorage.write(_credentialKey, encoded);
+        }
         saved = true;
         _stored = true;
       } catch (_) {}
@@ -73,7 +82,13 @@ class BilibiliAccount extends ChangeNotifier {
 
   Future<void> signOut() async {
     await ready;
-    if (_stored) await SimpleSecureStorage.delete(_credentialKey);
+    if (_stored) {
+      if (Platform.isMacOS) {
+        await _macKeychain.invokeMethod<void>('delete');
+      } else {
+        await SimpleSecureStorage.delete(_credentialKey);
+      }
+    }
     _stored = false;
     _set(null);
   }
