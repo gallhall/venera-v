@@ -113,6 +113,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.1"
+  cipherlib:
+    dependency: transitive
+    description:
+      name: cipherlib
+      sha256: "04e6c25e2740610f24b6fb3ba57fc878ca5e2b87d09248f3a19856b6f7c71e17"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.7.2"
   clock:
     dependency: transitive
     description:
@@ -160,6 +168,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "3.1.2"
+  convertlib:
+    dependency: transitive
+    description:
+      name: convertlib
+      sha256: ca27784a05075e104fa3dd228dcb544e399ebe9279895cd2beeffbe84ed01e86
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.8.0"
   cross_file:
     dependency: transitive
     description:
@@ -593,6 +609,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.0"
+  hashlib:
+    dependency: transitive
+    description:
+      name: hashlib
+      sha256: fa06cb0c656de26310dfd77f2916d17e44a8eea463a85fc5d921ed7d94709323
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.4.4"
   hooks:
     dependency: transitive
     description:
@@ -633,6 +657,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.1.0"
+  idb_shim:
+    dependency: transitive
+    description:
+      name: idb_shim
+      sha256: "48be1c95f06c4b059d0f5b9888dc5d7384e4a9e4d71824ae2deeb1e1546c6c07"
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.9.2"
   image:
     dependency: transitive
     description:
@@ -1018,6 +1050,22 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.2.1"
+  qr:
+    dependency: transitive
+    description:
+      name: qr
+      sha256: "2c0189dca64a3ab08dda7acd7911c89af2374f08eb4eaded3e8ef4609f3b9c8b"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.0.3"
+  qr_flutter:
+    dependency: "direct main"
+    description:
+      name: qr_flutter
+      sha256: "5095f0fc6e3f71d08adef8feccc8cea4f12eec18a2e31c2e8d82cb6019f4b097"
+      url: "https://pub.dev"
+    source: hosted
+    version: "4.1.0"
   quiver:
     dependency: transitive
     description:
@@ -1170,6 +1218,22 @@ packages:
       url: "https://github.com/venera-app/flutter.widgets"
     source: git
     version: "0.3.8+1"
+  sembast:
+    dependency: transitive
+    description:
+      name: sembast
+      sha256: "93654267ad36e72ef130ffc05970287f42955b40f07d0efd264e64f7215fa1de"
+      url: "https://pub.dev"
+    source: hosted
+    version: "3.8.7"
+  sembast_web:
+    dependency: transitive
+    description:
+      name: sembast_web
+      sha256: eaeb2f14613098fb8b363b01ae4e280031736b7ae1aa38653dbee0d47af6e3ea
+      url: "https://pub.dev"
+    source: hosted
+    version: "2.4.4+1"
   share_plus:
     dependency: "direct main"
     description:
@@ -1202,6 +1266,62 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.1.2"
+  simple_secure_storage:
+    dependency: "direct main"
+    description:
+      name: simple_secure_storage
+      sha256: "66c40c5b231fd69cb27fbcdcf39c064e57aabcbb95832cd86ecd7eedbea9bcd4"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.4.1"
+  simple_secure_storage_android:
+    dependency: transitive
+    description:
+      name: simple_secure_storage_android
+      sha256: "50fb27267755843af039da116d0e545f313ae329ef8838101880802259e0f741"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.3.1"
+  simple_secure_storage_darwin:
+    dependency: transitive
+    description:
+      name: simple_secure_storage_darwin
+      sha256: "8bd2ffcc62b478957ce20046bb96618b91a11e74af5d9fe2b4b229117bad18a7"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.2"
+  simple_secure_storage_linux:
+    dependency: transitive
+    description:
+      name: simple_secure_storage_linux
+      sha256: a7b7dccfaf496c27f882c26634ac083f2f545c0a4ca0818534c6261205a83686
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.5"
+  simple_secure_storage_platform_interface:
+    dependency: transitive
+    description:
+      name: simple_secure_storage_platform_interface
+      sha256: "04fd4ce4c2b97c01a12eba46f51e3075a793d11f13340d06a64eb9b45a463ca5"
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.2.3"
+  simple_secure_storage_web:
+    dependency: transitive
+    description:
+      name: simple_secure_storage_web
+      sha256: a390490e22056b7a404ed22e124e4ef0bab9ffd09d9d1f318f786c61fac91ea8
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.3.0"
+  simple_secure_storage_windows:
+    dependency: transitive
+    description:
+      name: simple_secure_storage_windows
+      sha256: cf31d2a97c26cf854aeb3c9774cd253f6600fb3fdfc6d807d480afae678cef10
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.3.2"
   sky_engine:
     dependency: transitive
     description: flutter

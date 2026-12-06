@@ -299,9 +299,11 @@ class _SourcePassphraseDialogState extends State<_SourcePassphraseDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text('Encrypted sources and sign-ins'.tl),
-    content: SingleChildScrollView(
+  Widget build(BuildContext context) => ContentDialog(
+    title: 'Encrypted sources and sign-ins'.tl,
+    showCloseButton: false,
+    content: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,

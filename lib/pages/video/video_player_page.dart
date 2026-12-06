@@ -45,6 +45,7 @@ import 'package:venera/pages/video/danmaku_overlay.dart';
 import 'package:venera/pages/video/danmaku_sheet.dart';
 import 'package:venera/pages/comments/comments.dart';
 import 'package:venera/pages/video/episode_comments.dart';
+import 'package:venera/pages/video/bilibili_episode_comments.dart';
 import 'package:venera/pages/video/video_controls.dart';
 import 'package:venera/pages/video/anime4k_picker.dart';
 import 'package:venera/pages/video/bt_episode_list.dart';
@@ -126,6 +127,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   BangumiPlaybackContext? get bangumi => playback.bangumi;
   Duration? get initialPosition => playback.initialPosition;
   int contentTab = 0;
+  bool _visitedComments = false;
+  bool _showBilibiliComments = false;
 
   ComicSource? get source => playback.source;
 
@@ -1546,6 +1549,18 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             ),
           );
         }
+        final typingComment =
+            contentTab == 1 && MediaQuery.viewInsetsOf(context).bottom > 0;
+        Widget stackedPlayer() {
+          final player = AspectRatio(aspectRatio: 16 / 9, child: buildTopPlayer());
+          final top = isEdgeToEdge
+              ? ColoredBox(
+                  color: Colors.black,
+                  child: SafeArea(bottom: false, child: player),
+                )
+              : player;
+          return typingComment ? Flexible(child: top) : top;
+        }
         if (!isEdgeToEdge) {
           // The desktop window frame draws its title bar over the page, so
           // keep the app bar instead of a black area up to the top.
@@ -1553,8 +1568,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             appBar: Appbar(title: Text(pageTitle)),
             body: Column(
               children: [
-                AspectRatio(aspectRatio: 16 / 9, child: buildTopPlayer()),
+                stackedPlayer(),
                 Expanded(
+                  flex: typingComment ? 3 : 1,
                   child: AppContentWidth(child: buildContentTabs()),
                 ),
               ],
@@ -1565,17 +1581,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
           backgroundColor: context.colorScheme.surface,
           body: Column(
             children: [
-              ColoredBox(
-                color: Colors.black,
-                child: SafeArea(
-                  bottom: false,
-                  child: AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: buildTopPlayer(),
-                  ),
-                ),
-              ),
+              stackedPlayer(),
               Expanded(
+                flex: typingComment ? 3 : 1,
                 child: AppContentWidth(child: buildContentTabs()),
               ),
             ],
@@ -1611,6 +1619,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
   Widget buildContentTabs() {
     var b = bangumi;
+    final sourceTarget = sourceComments;
     int? episodeId;
     if (b != null) {
       episodeId = b.episodes
@@ -1622,10 +1631,20 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       child: Column(
         children: [
           TabBar(
-            onTap: (index) => setState(() => contentTab = index),
+            onTap: (index) {
+              if (index != contentTab) {
+                FocusManager.instance.primaryFocus?.unfocus();
+                setState(() {
+                  contentTab = index;
+                  if (index == 1) _visitedComments = true;
+                });
+              }
+            },
             tabs: [
               Tab(text: 'Details'.tl),
-              Tab(text: 'Comments'.tl),
+              Tab(
+                text: (sourceTarget == null ? 'Episode comments' : 'Comments').tl,
+              ),
             ],
           ),
           Expanded(child: IndexedStack(
@@ -1638,17 +1657,54 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                 ),
                 children: buildInfo(),
               ),
-              if (sourceComments case var target?)
+              if (!_visitedComments)
+                const SizedBox.shrink()
+              else if (sourceTarget case var target?)
                 CommentsView(
                   key: ValueKey((sourceKey, details.id)),
                   target: target,
                 )
               else
-                EpisodeComments(
-                  episodeId: episodeId,
-                  binding:
-                      b == null ? null : BangumiBinding.fromSubject(b.subject),
-                  onLink: () => pickLinkedSource(forComments: true),
+                Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
+                      child: SegmentedButton<bool>(
+                        segments: [
+                          const ButtonSegment(value: false, label: Text('Bangumi')),
+                          ButtonSegment(value: true, label: Text('Bilibili'.tl)),
+                        ],
+                        selected: {_showBilibiliComments},
+                        onSelectionChanged: (value) {
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          setState(() {
+                            _showBilibiliComments = value.single;
+                          });
+                        },
+                      ),
+                    ),
+                    Expanded(
+                      child: IndexedStack(
+                        index: _showBilibiliComments ? 1 : 0,
+                        children: [
+                          EpisodeComments(
+                            episodeId: episodeId,
+                            active: contentTab == 1 && !_showBilibiliComments,
+                            binding: b == null
+                                ? null
+                                : BangumiBinding.fromSubject(b.subject),
+                            onLink: () => pickLinkedSource(forComments: true),
+                          ),
+                          BilibiliEpisodeComments(
+                            session: danmaku,
+                            target: danmaku.target,
+                            active: contentTab == 1 && _showBilibiliComments,
+                            matchedAid: danmaku.episode?.bilibiliAid,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
             ],
           )),

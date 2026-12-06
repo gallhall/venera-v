@@ -4,7 +4,7 @@ abstract class WebSniffingCapability {
   bool get isSupported;
 }
 
-/// Webviews are available on all supported platforms except Linux.
+/// The platform includes a webview backend for video sniffing.
 class SupportedWebSniffing implements WebSniffingCapability {
   const SupportedWebSniffing();
   @override

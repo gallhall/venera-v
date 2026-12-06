@@ -285,23 +285,18 @@ class _AppSettingsState extends State<AppSettings> {
                 var user = BangumiManager().isLoggedIn
                     ? BangumiManager().user
                     : null;
-                return ListTile(
-                  title: Text("Bangumi Account".tl),
-                  subtitle: Text(user?.displayName ?? "Not logged in".tl),
-                  trailing: user == null
-                      ? FilledButton.tonal(
-                          onPressed: () => showBangumiLoginDialog(context),
-                          child: Text("Log in".tl),
-                        ).minimumHeight(32)
-                      : FilledButton.tonal(
-                          onPressed: () => showConfirmDialog(
+                return AppAccountTile(
+                  title: "Bangumi Account".tl,
+                  status: user?.displayName ?? "Not logged in".tl,
+                  actionLabel: (user == null ? "Log in" : "Log out").tl,
+                  onAction: user == null
+                      ? () => showBangumiLoginDialog(context)
+                      : () => showConfirmDialog(
                             context: context,
                             title: "Log out".tl,
                             content: "Log out of Bangumi?".tl,
                             onConfirm: BangumiManager().logout,
                           ),
-                          child: Text("Log out".tl),
-                        ).minimumHeight(32),
                 );
               },
             ),
@@ -317,6 +312,11 @@ class _AppSettingsState extends State<AppSettings> {
               settingKey: "showBangumiCalendar",
             ),
           ],
+        ),
+        _SettingsGroup(
+          title: 'Bilibili'.tl,
+          icon: Icons.live_tv_outlined,
+          children: const [BilibiliAccountButton.settings()],
         ),
         _SettingsGroup(
           title: 'BT playback'.tl,

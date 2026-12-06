@@ -8,12 +8,14 @@
 #include <iostream>
 
 #include "flutter/generated_plugin_registrant.h"
+#include "video_sniffer.h"
 
 struct _MyApplication {
   GtkApplication parent_instance;
   char** dart_entrypoint_arguments;
   FlMethodChannel* clipboard_channel;
   FlMethodChannel* desktop_tray_channel;
+  FlMethodChannel* video_sniffer_channel;
 };
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
@@ -141,6 +143,8 @@ static void my_application_activate(GApplication* application) {
     "venera/clipboard", FL_METHOD_CODEC(codec));
   fl_method_channel_set_method_call_handler(
     self->clipboard_channel, handle_clipboard_call, self, nullptr);
+  self->video_sniffer_channel = create_video_sniffer_channel(
+      fl_engine_get_binary_messenger(fl_view_get_engine(view)));
 
   gtk_widget_hide(GTK_WIDGET(window));
 
@@ -190,6 +194,7 @@ static void my_application_dispose(GObject* object) {
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
   g_clear_object(&self->clipboard_channel);
   g_clear_object(&self->desktop_tray_channel);
+  g_clear_object(&self->video_sniffer_channel);
   G_OBJECT_CLASS(my_application_parent_class)->dispose(object);
 }
 

@@ -406,39 +406,6 @@ class _RichCommentContentState extends State<RichCommentContent> {
     return spans;
   }
 
-  /// A picture of a Bangumi comment, in its own shape and no larger than
-  /// a thumbnail. Tapped, it is shown whole.
-  Widget _picture(BuildContext context, _CommentImage e) {
-    Widget box(Widget? child) => Container(
-          width: 100,
-          height: 100,
-          color: context.colorScheme.surfaceContainerLow,
-          child: child,
-        );
-    return InkWell(
-      onTap: () => e.link != null
-          ? _Tag.handleLink(e.link!)
-          : context.to(() => CommentImagePage(url: e.url)),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 240, maxHeight: 160),
-          child: Image(
-            image: CachedImageProvider(e.url),
-            fit: BoxFit.contain,
-            frameBuilder: (context, child, frame, sync) =>
-                frame == null && !sync ? box(null) : child,
-            errorBuilder: (context, error, stackTrace) => box(Icon(
-              Icons.broken_image_outlined,
-              size: 32,
-              color: context.colorScheme.outline,
-            )),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildBangumi(BuildContext context) {
     var style = DefaultTextStyle.of(context).style;
     var plain = <String>[];
@@ -452,7 +419,7 @@ class _RichCommentContentState extends State<RichCommentContent> {
         children.add(Wrap(
           spacing: 4,
           runSpacing: 4,
-          children: [for (var e in block) _picture(context, e)],
+          children: [for (var e in block) CommentPicture(url: e.url)],
         ));
       }
     }
@@ -492,38 +459,15 @@ class _RichCommentContentState extends State<RichCommentContent> {
           Wrap(
             runSpacing: 4,
             spacing: 4,
-            children: images.map((e) {
-              var size = widget.bangumi &&
-                      e.url.startsWith('https://bgm.tv/img/smiles/')
-                  ? 24.0 : 100.0;
-              Widget image = Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
-                  color: Theme.of(context).colorScheme.surfaceContainerLow,
+            children: [
+              for (final image in images)
+                CommentPicture(
+                  url: image.url,
+                  onTap: image.link == null
+                      ? null
+                      : () => _Tag.handleLink(image.link!),
                 ),
-                width: size,
-                height: size,
-                child: Image(
-                  width: size,
-                  height: size,
-                  image: CachedImageProvider(e.url),
-                  errorBuilder: (context, error, stackTrace) => Icon(
-                    Icons.broken_image_outlined,
-                    size: size / 3,
-                    color: Theme.of(context).colorScheme.outline,
-                  ),
-                ),
-              );
-              if (e.link != null) {
-                image = InkWell(
-                  onTap: () {
-                    _Tag.handleLink(e.link!);
-                  },
-                  child: image,
-                );
-              }
-              return image;
-            }).toList(),
+            ],
           ),
         ],
       );
@@ -558,32 +502,77 @@ class CopyableText extends StatelessWidget {
   }
 }
 
-/// An image of a comment, whole.
-class CommentImagePage extends StatelessWidget {
-  const CommentImagePage({super.key, required this.url});
+class CommentPicture extends StatelessWidget {
+  const CommentPicture({super.key, required this.url, this.onTap});
 
   final String url;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: context.colorScheme.surface,
-      body: Column(
-        children: [
-          const Appbar(title: SizedBox()),
-          Expanded(
-            child: PhotoView(
-              imageProvider: CachedImageProvider(url),
-              minScale: PhotoViewComputedScale.contained,
-              maxScale: PhotoViewComputedScale.covered * 3,
-              backgroundDecoration:
-                  BoxDecoration(color: context.colorScheme.surface),
-              loadingBuilder: (context, event) =>
-                  const Center(child: CircularProgressIndicator()),
+    final image = CachedImageProvider(url);
+    Widget placeholder([Widget? child]) => Container(
+      width: 100,
+      height: 100,
+      color: context.colorScheme.surfaceContainerLow,
+      child: child,
+    );
+    return InkWell(
+      onTap: onTap ?? () => _preview(context, image),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 240, maxHeight: 160),
+          child: Image(
+            image: image,
+            fit: BoxFit.contain,
+            frameBuilder: (context, child, frame, sync) =>
+                frame == null && !sync ? placeholder() : child,
+            errorBuilder: (context, error, stackTrace) => placeholder(
+              const Icon(Icons.broken_image_outlined),
             ),
           ),
-        ],
+        ),
       ),
     );
   }
+
+  Future<void> _preview(BuildContext context, ImageProvider image) => showDialog(
+    context: context,
+    barrierColor: Colors.black54,
+    builder: (context) => Dialog(
+      clipBehavior: Clip.antiAlias,
+      insetPadding: const EdgeInsets.all(AppSpacing.lg),
+      constraints: const BoxConstraints(maxWidth: 1200),
+      child: SizedBox(
+        width: double.infinity,
+        height: MediaQuery.sizeOf(context).height * .8,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            PhotoView(
+              imageProvider: image,
+              minScale: PhotoViewComputedScale.contained,
+              maxScale: PhotoViewComputedScale.covered * 3,
+              backgroundDecoration: const BoxDecoration(color: Colors.black),
+              loadingBuilder: (context, event) =>
+                  const Center(child: CircularProgressIndicator()),
+              errorBuilder: (context, error, stackTrace, retry) => const Center(
+                child: Icon(Icons.broken_image_outlined, color: Colors.white),
+              ),
+            ),
+            PositionedDirectional(
+              top: AppSpacing.sm,
+              end: AppSpacing.sm,
+              child: IconButton.filledTonal(
+                tooltip: 'Close'.tl,
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 }

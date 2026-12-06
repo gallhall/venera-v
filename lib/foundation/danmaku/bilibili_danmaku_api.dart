@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:venera/network/app_dio.dart';
 
+import 'bilibili_account.dart';
+import 'bilibili_discussion.dart';
 import 'dandanplay_api.dart';
 import 'danmaku_cache.dart';
 import 'danmaku_models.dart';
@@ -13,23 +15,30 @@ import 'danmaku_models.dart';
 /// times) and WBI-signed comment segments. Comments come from the protobuf
 /// segments (6 minutes each), which hold about twice as many as the XML.
 class BilibiliDanmakuApi {
-  BilibiliDanmakuApi({Dio? dio, DateTime Function()? now})
+  BilibiliDanmakuApi({
+    Dio? dio,
+    Dio? privateDio,
+    BilibiliAccount? account,
+    DateTime Function()? now,
+  })
     : _now = now ?? DateTime.now,
+      account = account ?? (dio == null
+          ? BilibiliAccount.instance
+          : BilibiliAccount.inMemory()),
+      _privateDio = privateDio ?? dio ?? bilibiliPrivateDio(),
       dio = dio ?? AppDio(BaseOptions(
         connectTimeout: const Duration(seconds: 10),
         receiveTimeout: const Duration(seconds: 20),
         headers: {
-          'user-agent': _userAgent,
+          'user-agent': bilibiliUserAgent,
           'referer': 'https://www.bilibili.com/',
         },
       ));
 
   final Dio dio;
+  final Dio _privateDio;
+  final BilibiliAccount account;
   final DateTime Function() _now;
-
-  static const _userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) '
-      'AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 '
-      'Safari/537.36';
 
   static const _segment = Duration(minutes: 6);
 
@@ -96,13 +105,20 @@ class BilibiliDanmakuApi {
   Future<Map> _json(String url, {
     Map<String, dynamic>? query,
     bool identity = true,
+    bool discussion = false,
   }) async {
-    var response = await dio.get<dynamic>(url,
+    if (discussion) await account.ready;
+    final session = discussion ? account.session : null;
+    final guestCookie = identity ? (await _identity()).cookie : null;
+    var response = await (discussion ? _privateDio : dio).get<dynamic>(url,
       queryParameters: query,
       options: Options(headers: {
         'cache-time': 'no',
-        if (identity) 'cookie': (await _identity()).cookie,
-      }),
+        if (session != null)
+          'cookie': [if (guestCookie != null) guestCookie, session.cookie].join('; ')
+        else if (guestCookie != null)
+          'cookie': guestCookie,
+      }, followRedirects: discussion ? false : null),
     );
     var data = response.data;
     if (data is String) {
@@ -112,6 +128,9 @@ class BilibiliDanmakuApi {
       throw const FormatException('Invalid Bilibili response');
     }
     var code = data['code'];
+    if (session != null && code == -101) {
+      throw const BilibiliSessionExpired();
+    }
     if (code == -404) {
       throw const DanmakuNoMatch();
     }
@@ -170,12 +189,16 @@ class BilibiliDanmakuApi {
     // Where an episode is not licensed (in mainland China, for example),
     // Bilibili lists a short trailer badged 预告 in its place.
     var episodes = [
-      for (var e in result['episodes'] as List? ?? const [])
+      for (var (index, e) in (result['episodes'] as List? ?? const []).indexed)
         if (e is Map && e['cid'] is num && e['badge'] != '预告')
           DanmakuEpisode(
             (e['cid'] as num).toInt(),
             e['long_title'] as String? ?? '',
             '${e['title'] ?? ''}',
+            bilibiliIndex: index,
+            bilibiliAid: e['aid'] is int && (e['aid'] as int) > 0
+                ? e['aid'] as int
+                : null,
             duration: switch (e['duration']) {
               num ms when ms > 0 => Duration(milliseconds: ms.toInt()),
               _ => null,
@@ -197,6 +220,108 @@ class BilibiliDanmakuApi {
       ],
     );
   }
+
+  Future<BilibiliDiscussionPage> discussion(int aid, {String? offset}) async {
+    await account.ready;
+    if (account.session != null) {
+      return _signedInDiscussion(aid, int.tryParse(offset ?? '') ?? 1);
+    }
+    final guest = await _identity();
+    final query = signWbi({
+      'type': 1,
+      'oid': aid,
+      'mode': 3,
+      'pagination_str': jsonEncode({'offset': offset ?? ''}),
+      'plat': 1,
+      'web_location': 1315875,
+    }, guest.mixinKey, _now());
+    final response = await _json(
+      'https://api.bilibili.com/x/v2/reply/wbi/main?$query',
+      discussion: true,
+    );
+    final data = response['data'];
+    if (data is! Map) throw const FormatException('Invalid Bilibili discussion');
+    final cursor = data['cursor'];
+    final pagination = cursor is Map ? cursor['pagination_reply'] : null;
+    final next = pagination is Map ? pagination['next_offset'] : null;
+    final count = cursor is Map ? cursor['all_count'] : null;
+    final replies = BilibiliDiscussionPage.parseReplies(data['replies']);
+    final pinned = data['top_replies'];
+    return BilibiliDiscussionPage(
+      [
+        if (offset == null)
+          ...BilibiliDiscussionPage.parseReplies(pinned),
+        ...replies,
+      ],
+      reportedCount: count is int ? count : null,
+      nextOffset: cursor is Map &&
+              cursor['is_end'] != true &&
+              next is String &&
+              next.isNotEmpty &&
+              next != offset
+          ? next
+          : null,
+    );
+  }
+
+  Future<BilibiliDiscussionPage> _signedInDiscussion(int aid, int page) async {
+    final response = await _json(
+      'https://api.bilibili.com/x/v2/reply',
+      query: {'oid': aid, 'type': 1, 'sort': 1, 'pn': page, 'ps': 20},
+      identity: false,
+      discussion: true,
+    );
+    final data = response['data'];
+    if (data is! Map) throw const FormatException('Invalid Bilibili discussion');
+    final replies = BilibiliDiscussionPage.parseReplies(data['replies']);
+    final top = data['top'];
+    final pagination = data['page'];
+    final count = pagination is Map ? pagination['count'] : null;
+    final size = pagination is Map ? pagination['size'] : null;
+    return BilibiliDiscussionPage(
+      [
+        if (page == 1 && top is Map)
+          ...BilibiliDiscussionPage.parseReplies([top['upper'], top['admin']]),
+        if (page == 1)
+          ...BilibiliDiscussionPage.parseReplies(data['top_replies']),
+        ...replies,
+      ],
+      reportedCount: count is int ? count : null,
+      nextOffset: _nextReplyPage(page, size, count, replies)?.toString(),
+    );
+  }
+
+  Future<BilibiliDiscussionPage> discussionReplies(int aid, int root,
+      {required int page}) async {
+    await account.ready;
+    final response = await _json(
+      'https://api.bilibili.com/x/v2/reply/reply',
+      query: {'oid': aid, 'type': 1, 'root': root, 'pn': page, 'ps': 20, 'sort': 1},
+      identity: account.session == null,
+      discussion: true,
+    );
+    final data = response['data'];
+    if (data is! Map) throw const FormatException('Invalid Bilibili discussion');
+    final replies = BilibiliDiscussionPage.parseReplies(data['replies']);
+    final pagination = data['page'];
+    final count = pagination is Map ? pagination['count'] : null;
+    final size = pagination is Map ? pagination['size'] : null;
+    return BilibiliDiscussionPage(
+      replies,
+      reportedCount: count is int ? count : null,
+      nextPage: _nextReplyPage(page, size, count, replies),
+    );
+  }
+
+  static int? _nextReplyPage(
+    int page, Object? size, Object? count, List<BilibiliReply> replies,
+  ) => replies.isNotEmpty &&
+          size is int &&
+          count is int &&
+          size > 0 &&
+          page * size < count
+      ? page + 1
+      : null;
 
   Future<List<DanmakuComment>> comments(DanmakuEpisode episode) async {
     var cache = DanmakuCommentCache(_now);
@@ -259,6 +384,10 @@ class BilibiliDanmakuApi {
     }
     return parseBilibiliSegment(data);
   }
+}
+
+class BilibiliSessionExpired implements Exception {
+  const BilibiliSessionExpired();
 }
 
 class _Guest {

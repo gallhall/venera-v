@@ -3,9 +3,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html;
+import 'package:rhttp/rhttp.dart';
 import 'package:venera/foundation/animeko/animeko_json_api_engine.dart';
 import 'package:venera/foundation/animeko/animeko_selector_engine.dart';
-import 'package:venera/foundation/animeko/animeko_source_config.dart';
+import 'package:venera/foundation/animeko/animeko_source.dart';
 import 'package:venera/utils/translations.dart';
 
 AnimekoSourceConfig webConfig(Map<String, dynamic> config) =>
@@ -18,6 +19,27 @@ AnimekoSourceConfig webConfig(Map<String, dynamic> config) =>
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(AppTranslation.init);
+
+  test('a JSON selector reports a missing search endpoint as HTTP 404', () async {
+    await Rhttp.init();
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => server.close(force: true));
+    server.listen((request) {
+      request.response.statusCode = HttpStatus.notFound;
+      request.response.close();
+    });
+    final source = AnimekoSource.create(
+      webConfig({
+        'searchUrl': 'http://127.0.0.1:${server.port}/search/{keyword}',
+        'subjectFormatId': 'json-path-indexed',
+        'requestInterval': 0,
+      }),
+      '',
+    );
+    final result = await source.searchPageData!.loadPage!('test', 1, []);
+    expect(result.error, isTrue);
+    expect(result.errorMessage, contains('404'));
+  }, skip: Platform.environment['VENERA_NETWORK_TESTS'] != '1');
 
   test('subscription envelopes, single imports, and unsupported entries', () {
     var sources = AnimekoSourceConfig.parse(_subscription);

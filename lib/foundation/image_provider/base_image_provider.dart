@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:ui' as ui show Codec;
 import 'dart:ui';
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:venera/foundation/cache_manager.dart';
@@ -36,10 +37,10 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
   @override
   ImageStreamCompleter loadImage(T key, ImageDecoderCallback decode) {
     final chunkEvents = StreamController<ImageChunkEvent>();
-    final completer = MultiFrameImageStreamCompleter(
+    final completer = _ImageLoadCompleter(
       codec: _loadBufferAsync(key, chunkEvents, decode),
       chunkEvents: chunkEvents.stream,
-      scale: 1.0,
+      handleErrorsLocally: handleLoadingErrorsLocally,
       informationCollector: () sync* {
         yield DiagnosticsProperty<ImageProvider>(
           'Image provider: $this \n Image key: $key',
@@ -49,9 +50,7 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
       },
     );
     if (handleLoadingErrorsLocally) {
-      // _loadBufferAsync already logs these as Image Loading errors. Keep
-      // failures handled even if a cover scrolled offscreen before it failed;
-      // this listener does not keep the stream or its resources alive.
+      // _loadBufferAsync already logs these as Image Loading errors.
       completer.addEphemeralErrorListener((_, _) {});
     }
     return completer;
@@ -83,7 +82,10 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
         } on _ImageLoadingStopException {
           rethrow;
         } catch (e) {
-          if (!retryLoadingErrors) rethrow;
+          if (!retryLoadingErrors ||
+              e is DioException && e.response?.statusCode == 410) {
+            rethrow;
+          }
           if (e.toString().contains("Invalid Status Code: 404")) {
             rethrow;
           }
@@ -178,6 +180,43 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
 }
 
 typedef FileDecoderCallback = Future<ui.Codec> Function(Uint8List);
+
+class _ImageLoadCompleter extends MultiFrameImageStreamCompleter {
+  _ImageLoadCompleter({
+    required super.codec,
+    required super.chunkEvents,
+    required super.informationCollector,
+    required this.handleErrorsLocally,
+  }) : super(scale: 1.0);
+
+  final bool handleErrorsLocally;
+  bool _disposed = false;
+
+  @override
+  void onDisposed() {
+    _disposed = true;
+    super.onDisposed();
+  }
+
+  @override
+  void reportError({
+    DiagnosticsNode? context,
+    required Object exception,
+    StackTrace? stack,
+    InformationCollector? informationCollector,
+    bool silent = false,
+  }) {
+    // Flutter removes the ephemeral error listener when the stream disposes.
+    if (_disposed && handleErrorsLocally) return;
+    super.reportError(
+      context: context,
+      exception: exception,
+      stack: stack,
+      informationCollector: informationCollector,
+      silent: silent,
+    );
+  }
+}
 
 class _ImageLoadingStopException implements Exception {
   const _ImageLoadingStopException();

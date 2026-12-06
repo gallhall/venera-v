@@ -337,32 +337,40 @@ class _CommentsViewState extends State<CommentsView> {
     }
 
     if (widget.embedded) {
-      return Scrollbar(
+      final grid = MasonryGridView.count(
+        controller: _scrollController,
+        crossAxisCount:
+            MediaQuery.orientationOf(context) == Orientation.landscape
+            ? 2
+            : 1,
+        mainAxisSpacing: 0,
+        crossAxisSpacing: 0,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+        itemCount: _comments.length + 2,
+        itemBuilder: item,
+      );
+      return App.isDesktop ? CommentScrollArea(
+        controller: _scrollController,
+        child: grid,
+      ) : Scrollbar(
         controller: _scrollController,
         thumbVisibility: true,
         thickness: AppSpacing.sm,
-        child: MasonryGridView.count(
-          controller: _scrollController,
-          crossAxisCount:
-              MediaQuery.orientationOf(context) == Orientation.landscape
-              ? 2
-              : 1,
-          mainAxisSpacing: 0,
-          crossAxisSpacing: 0,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-          itemCount: _comments.length + 2,
-          itemBuilder: item,
-        ),
+        child: grid,
       );
     }
     return SmoothScrollProvider(
-      builder: (context, scroll, physics) => ListView.builder(
+      controller: _scrollController,
+      builder: (context, scroll, physics) => CommentScrollArea(
         controller: scroll,
-        physics: physics,
-        primary: false,
-        padding: EdgeInsets.zero,
-        itemCount: _comments.length + 2,
-        itemBuilder: item,
+        child: ListView.builder(
+          controller: scroll,
+          physics: physics,
+          primary: false,
+          padding: EdgeInsets.zero,
+          itemCount: _comments.length + 2,
+          itemBuilder: item,
+        ),
       ),
     );
   }
@@ -508,6 +516,7 @@ class CommentCard extends StatelessWidget {
     this.avatar,
     required this.name,
     this.meta,
+    this.trailing,
     required this.content,
     this.actions,
     this.compact = false,
@@ -521,6 +530,7 @@ class CommentCard extends StatelessWidget {
   final Widget? avatar;
   final String name;
   final Widget? meta;
+  final Widget? trailing;
   final Widget content;
   final Widget? actions;
   final bool compact;
@@ -577,6 +587,7 @@ class CommentCard extends StatelessWidget {
               ],
             ),
           ),
+          if (trailing != null) trailing!,
         ],
       ),
     );

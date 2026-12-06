@@ -40,6 +40,7 @@ class AnimekoSelectorEngine {
   AnimekoSelectorEngine(this.source);
 
   Map<String, dynamic> get config => source.searchConfig;
+  bool get searchReturnsJson => config['subjectFormatId'] == 'json-path-indexed';
   Map<String, dynamic> get matchVideo => {
     'enableNestedUrl': true,
     'matchNestedUrl': r'^.+(m3u8|vip|xigua\.php).+\?',
@@ -134,7 +135,7 @@ class AnimekoSelectorEngine {
       Uri.encodeComponent(keyword(name, config)),
     ),
     headers: {
-      'Accept': config['subjectFormatId'] == 'json-path-indexed'
+      'Accept': searchReturnsJson
           ? 'application/json, text/html;q=0.9'
           : 'text/html',
     },
@@ -145,7 +146,7 @@ class AnimekoSelectorEngine {
     var names = <String>[];
     var links = <String>[];
     Map<String, dynamic> fields;
-    if (format == 'json-path-indexed') {
+    if (searchReturnsJson) {
       fields = {
         'selectNames': r"$[*]['title','name']",
         'selectLinks': r"$[*]['url','link']",

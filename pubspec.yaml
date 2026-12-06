@@ -121,6 +121,8 @@ dependencies:
   dtorrent_task_v2:
     path: packages/dtorrent_task_v2
   unorm_dart: 0.3.3
+  qr_flutter: 4.1.0
+  simple_secure_storage: 0.4.1
 
 dev_dependencies:
   flutter_test:
@@ -167,6 +169,7 @@ flutter_to_arch:
     - libayatana-indicator
     - ayatana-ido
     - libnotify
+    - libsecret
     # Libraries the bundled libmpv links.
     - fontconfig
     - harfbuzz

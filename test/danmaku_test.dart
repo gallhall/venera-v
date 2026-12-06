@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/danmaku/bilibili_account.dart';
 import 'package:venera/foundation/danmaku/bilibili_danmaku_api.dart';
 import 'package:venera/foundation/danmaku/dandanplay_api.dart';
 import 'package:venera/foundation/danmaku/danmaku_cache.dart';
@@ -126,7 +127,7 @@ DanmakuAnime _biliSeason(int id, String title, int count, {
 }) => DanmakuAnime(id, title, [
   for (var n = 1; n <= count; n++)
     DanmakuEpisode(id * 100 + n, 'Episode $n', '$n',
-        duration: const Duration(minutes: 24)),
+        duration: const Duration(minutes: 24), bilibiliAid: id * 1000 + n),
 ], type: 'tvseries', startDate: date, episodeCount: count,
     source: DanmakuSource.bilibili, altTitles: altTitles);
 
@@ -457,8 +458,7 @@ void main() {
 
     tearDown(() async {
       session.dispose();
-      // writeImplicitData is async void; let the pending disk write finish.
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await appdata.pendingImplicitWrites;
       appdata.implicitData = oldImplicit;
       appdata.settings['dandanplayAppId'] = oldId;
       appdata.settings['dandanplayAppSecret'] = oldSecret;
@@ -991,7 +991,7 @@ void main() {
     });
 
     tearDown(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+      await appdata.pendingImplicitWrites;
       appdata.implicitData = oldImplicit;
       await dir.delete(recursive: true);
       DanDanPlayApi.resetQuotaState();
@@ -1110,7 +1110,7 @@ void main() {
           expect(Log.logs.skip(logStart).where((l) =>
             l.content.startsWith('DanDanPlay quota used up until ')), hasLength(1));
           // Simulate a restart, including reloading persisted implicitData.
-          await Future<void>.delayed(const Duration(milliseconds: 50));
+          await appdata.pendingImplicitWrites;
           appdata.implicitData = Map<String, dynamic>.from(jsonDecode(
             await File('${App.dataPath}/implicitData.json').readAsString()) as Map);
           DanDanPlayApi.resetQuotaState();
@@ -1549,6 +1549,191 @@ void main() {
           'SPY&#39;s'), "间谍过家家 第二季 & SPY's");
     });
 
+    test('Bilibili discussion uses AID, cursors, and nested reply pagination', () async {
+      final adapter = _Adapter((request) {
+        final query = request.uri.queryParameters;
+        return switch (request.uri.path) {
+          '/x/frontend/finger/spi' => {
+            'code': 0, 'data': {'b_3': 'guest'},
+          },
+          '/x/web-interface/nav' => {
+            'code': -101,
+            'data': {
+              'wbi_img': {
+                'img_url': 'https://example.com/7cd084941338484aae1ad9425b84077c.png',
+                'sub_url': 'https://example.com/4932caff0ff746eab6f01bf08b70ac45.png',
+              },
+            },
+          },
+          '/pgc/view/web/season' => {
+            'code': 0,
+            'result': {
+              'episodes': [
+                {'cid': 91, 'aid': 702, 'title': '1'},
+                {'cid': 92, 'aid': 703, 'title': '2', 'badge': '预告'},
+                {'cid': 93, 'aid': 704, 'title': '3'},
+              ],
+            },
+          },
+          '/x/v2/reply/wbi/main' => {
+            'code': 0,
+            'data': {
+              'cursor': {
+                'all_count': 90,
+                'is_end': false,
+                'pagination_reply': {'next_offset': 'next'},
+              },
+              'replies': [
+                {
+                  'rpid': 392,
+                  'member': {'uname': 'Alice', 'avatar': '//i0.hdslb.com/a.jpg'},
+                  'content': {
+                    'message': 'First reply',
+                    'emote': {
+                      '[doge]': {'url': 'http://i0.hdslb.com/doge.png'},
+                      '[large]': {
+                        'url': '//i0.hdslb.com/large.png',
+                        'meta': {'size': 2},
+                      },
+                      '[bad]': {'url': 'file:///invalid'},
+                    },
+                    'pictures': [
+                      {'img_src': '//i0.hdslb.com/photo.jpg'},
+                      {'img_src': 'invalid'},
+                    ],
+                    'jump_url': {
+                      'video link': {'pc_url': '//www.bilibili.com/video/BV123', 'title': 'Video title'},
+                      'invalid': {'pc_url': 'javascript:alert(1)'},
+                    },
+                  },
+                  'rcount': 1,
+                },
+              ],
+            },
+          },
+          '/x/v2/reply/reply' => {
+            'code': 0,
+            'data': {
+              'page': {'num': int.parse(query['pn']!), 'size': 20, 'count': 28},
+              'replies': [{'rpid': 777, 'content': {'message': 'Nested reply'}}],
+            },
+          },
+          _ => throw StateError('Unexpected request: ${request.uri}'),
+        };
+      });
+      final api = BilibiliDanmakuApi(dio: Dio()..httpClientAdapter = adapter);
+      final season = await api.season(70);
+      final episode = season.episodes.first;
+      expect(episode.id, 91);
+      expect(episode.bilibiliAid, 702);
+      expect(matchDanmakuEpisode(season.episodes, ep: 2, index: 1), isNull);
+      expect(matchDanmakuEpisode(season.episodes, index: 2)?.bilibiliAid, 704);
+      final first = await api.discussion(episode.bilibiliAid!);
+      final firstQuery = adapter.requests.last.uri.queryParameters;
+      expect(firstQuery['oid'], '702');
+      expect(firstQuery['w_rid'], isNotEmpty);
+      expect(jsonDecode(firstQuery['pagination_str']!), {'offset': ''});
+      expect(first.replies.single.avatar, 'https://i0.hdslb.com/a.jpg');
+      expect(first.replies.single.message, 'First reply');
+      expect(first.reportedCount, 90);
+      expect(first.replies.single.emotes, {
+        '[doge]': (url: 'https://i0.hdslb.com/doge.png', large: false),
+        '[large]': (url: 'https://i0.hdslb.com/large.png', large: true),
+      });
+      expect(first.replies.single.pictures, ['https://i0.hdslb.com/photo.jpg']);
+      expect(first.replies.single.links, {
+        'video link': (uri: Uri.parse('https://www.bilibili.com/video/BV123'), title: 'Video title'),
+      });
+      final second = await api.discussion(702, offset: first.nextOffset);
+      expect(jsonDecode(adapter.requests.last.uri.queryParameters['pagination_str']!),
+          {'offset': 'next'});
+      expect(second.nextOffset, isNull, reason: 'A repeated cursor must stop');
+      final nested = await api.discussionReplies(702, first.replies.single.id, page: 1);
+      expect(adapter.requests.last.uri.queryParameters['root'], '392');
+      expect(nested.replies.single.message, 'Nested reply');
+      expect(nested.nextPage, 2);
+      expect((await api.discussionReplies(702, 392, page: 2)).nextPage, isNull);
+    });
+
+    test('Bilibili verifies the QR confirmation with only the session cookie', () async {
+      var poll = 0;
+      final adapter = _Adapter((request) {
+        final path = request.uri.path;
+        if (path.endsWith('/generate')) {
+          return {
+            'code': 0,
+            'data': {
+              'url': 'https://account.bilibili.com/auth/scan-web?qrcode_key=mock-key',
+              'qrcode_key': 'mock-key',
+            },
+          };
+        }
+        if (path.endsWith('/poll')) {
+          expect(request.uri.queryParameters['qrcode_key'], 'mock-key');
+          final status = [86101, 86090, 0, 86038][poll++];
+          return ResponseBody.fromString(
+            jsonEncode({'code': 0, 'data': {'code': status}}),
+            200,
+            headers: {
+              Headers.contentTypeHeader: ['application/json'],
+              if (status == 0)
+                'set-cookie': [
+                  'bili_jct=unused; Path=/; Secure',
+                  'SESSDATA=mock%2Csession; Path=/; HttpOnly; Secure',
+                ],
+            },
+          );
+        }
+        expect(request.uri.host, 'api.bilibili.com');
+        expect(path, '/x/web-interface/nav');
+        expect(request.headers['cookie'], 'SESSDATA=mock%2Csession');
+        return {'code': 0, 'data': {'isLogin': true}};
+      });
+      final api = BilibiliLoginApi(dio: Dio()..httpClientAdapter = adapter);
+      final cancel = CancelToken();
+      final code = await api.generate(cancel);
+      expect((await api.poll(code, cancel)).status, BilibiliLoginStatus.waiting);
+      expect((await api.poll(code, cancel)).status, BilibiliLoginStatus.scanned);
+      expect((await api.poll(code, cancel)).session?.value, 'mock%2Csession');
+      expect((await api.poll(code, cancel)).status, BilibiliLoginStatus.expired);
+    });
+
+    test('Bilibili signed-in discussions page without sharing the session', () async {
+      final account = BilibiliAccount.inMemory();
+      addTearDown(account.dispose);
+      await account.signIn(const BilibiliSession('mock-session', null));
+      final private = _Adapter((request) {
+        expect(request.uri.host, 'api.bilibili.com');
+        expect(request.followRedirects, isFalse);
+        expect(request.headers['cookie'], 'SESSDATA=mock-session');
+        return {
+          'code': 0,
+          'data': {
+            'page': {'count': 22, 'size': 20},
+            'replies': [
+              {'rpid': int.parse(request.uri.queryParameters['pn']!)},
+            ],
+          },
+        };
+      });
+      final api = BilibiliDanmakuApi(
+        account: account,
+        dio: Dio()..httpClientAdapter = _Adapter(
+          (_) => throw StateError('Signed-in comments must use private transport'),
+        ),
+        privateDio: Dio()..httpClientAdapter = private,
+      );
+      final first = await api.discussion(42);
+      expect(first.nextOffset, '2');
+      final second = await api.discussion(42, offset: first.nextOffset);
+      expect(second.nextOffset, isNull);
+      expect(second.replies.single.id, 2);
+      await api.discussionReplies(42, 1, page: 1);
+      expect(private.requests.map((request) => request.uri.path), [
+        '/x/v2/reply', '/x/v2/reply', '/x/v2/reply/reply',
+      ]);
+    });
+
     group('session', () {
       late Directory dir;
       late Map<String, dynamic> oldImplicit;
@@ -1594,6 +1779,27 @@ void main() {
       _FakeApi dandanplay() => _FakeApi({}, {
         7: _animeJson(7, '葬送的芙莉莲', 28),
       }, bangumi: _animeJson(7, '葬送的芙莉莲', 28));
+
+      test('discussion matches the current episode without loading danmaku', () async {
+        final bili = _FakeBilibili(
+          results: {'葬送的芙莉莲': [frieren]},
+          seasons: {46089: frieren},
+        );
+        final oldEnabled = appdata.settings['danmakuEnabled'];
+        addTearDown(() => appdata.settings['danmakuEnabled'] = oldEnabled);
+        appdata.settings['danmakuEnabled'] = false;
+        session = DanmakuSession(failures.add, api: dandanplay(), bilibili: bili);
+        session.setTarget(target);
+        expect(await session.bilibiliDiscussionAid(target), 46089002);
+        expect(bili.loaded, isEmpty);
+        final next = DanmakuTarget(key: target.key, episodeKey: '${target.key}:3',
+            title: target.title, ep: 3, index: 2);
+        bili.queries.clear();
+        session.setTarget(next);
+        expect(await session.bilibiliDiscussionAid(next), 46089003);
+        expect(bili.queries, isEmpty);
+        expect(bili.loaded, isEmpty);
+      });
 
       test('bilibili comes first, skipping dubbed copies, and is remembered',
           () async {

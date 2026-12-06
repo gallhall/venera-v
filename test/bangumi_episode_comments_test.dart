@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/gestures.dart';
@@ -5,9 +6,250 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/bangumi_comment_html.dart';
 import 'package:venera/components/rich_comment_content.dart';
+import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/bangumi/bangumi.dart' show BangumiManager;
+import 'package:venera/foundation/bangumi/bangumi_api.dart';
 import 'package:venera/foundation/bangumi/bangumi_models.dart';
+import 'package:venera/network/app_dio.dart';
+import 'package:venera/pages/video/episode_comments.dart';
+import 'package:venera/utils/translations.dart';
+
+class _CommentApi extends BangumiApi {
+  _CommentApi({this.episodeCommentList = const []}) : super(dio: Dio());
+
+  final List<BangumiEpisodeComment> episodeCommentList;
+  final sent = <(int, String, String)>[];
+  final loaded = <int>[];
+  final deleted = <int>[];
+
+  @override
+  Future<List<BangumiEpisodeComment>> episodeComments(int episodeId) async {
+    loaded.add(episodeId);
+    return episodeCommentList
+        .where((comment) => !deleted.contains(comment.id))
+        .toList();
+  }
+
+  @override
+  Future<void> postEpisodeComment(int episodeId, {
+    required String content,
+    required String turnstileToken,
+  }) async {
+    sent.add((episodeId, content, turnstileToken));
+  }
+
+  @override
+  Future<void> deleteEpisodeComment(int commentId) async {
+    deleted.add(commentId);
+  }
+}
+
+class _CommentManager extends BangumiManager {
+  _CommentManager() : super.forTesting();
+
+  @override
+  String get token => 'comment-test-token';
+
+  @override
+  BangumiUser get user => const BangumiUser(username: 'reader');
+}
 
 void main() {
+  setUpAll(AppTranslation.init);
+
+  testWidgets('episode comments fetch only when their tab is visible', (
+    tester,
+  ) async {
+    final api = _CommentApi();
+    Future<void> showEpisode(int id, {required bool active}) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: EpisodeComments(
+            episodeId: id,
+            binding: const BangumiBinding(
+              subjectId: 1,
+              type: BangumiSubjectType.anime,
+              name: 'Anime',
+            ),
+            onLink: () {},
+            api: api,
+            active: active,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    await showEpisode(101, active: false);
+    expect(api.loaded, isEmpty);
+    await showEpisode(101, active: true);
+    expect(api.loaded, [101]);
+    await showEpisode(101, active: false);
+    await showEpisode(101, active: true);
+    expect(api.loaded, [101]);
+    await showEpisode(102, active: false);
+    await showEpisode(103, active: false);
+    expect(api.loaded, [101]);
+    await showEpisode(103, active: true);
+    expect(api.loaded, [101, 103]);
+  });
+
+  testWidgets('opening and closing the composer keeps the comment scroll position',
+      (tester) async {
+    final api = _CommentApi(episodeCommentList: [
+      for (var number = 1; number <= 24; number++)
+        BangumiEpisodeComment(
+          id: number,
+          user: const BangumiUser(username: 'Reader'),
+          content: 'Comment $number',
+        ),
+    ]);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: EpisodeComments(
+          episodeId: 101,
+          binding: const BangumiBinding(
+            subjectId: 1,
+            type: BangumiSubjectType.anime,
+            name: 'Anime',
+          ),
+          onLink: () {},
+          api: api,
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final commentScroll = find.descendant(
+      of: find.byType(ListView),
+      matching: find.byType(Scrollable),
+    );
+    ScrollPosition position() =>
+        tester.state<ScrollableState>(commentScroll.first).position;
+    for (var atBottom in [false, true]) {
+      final scroll = position();
+      scroll.jumpTo(atBottom ? scroll.maxScrollExtent : 280);
+      await tester.pumpAndSettle();
+      final before = position().pixels;
+      expect(before, greaterThan(0));
+      if (atBottom) expect(position().extentAfter, 0);
+      await tester.tap(find.byType(FloatingActionButton));
+      await tester.pumpAndSettle();
+      expect(position().pixels, before, reason: 'opening must keep the offset');
+      await tester.tap(find.byTooltip('Close'.tl));
+      await tester.pumpAndSettle();
+      expect(position().pixels, before, reason: 'closing must keep the offset');
+    }
+  });
+
+  testWidgets('native composer keeps each episode draft and refreshes after send',
+      (tester) async {
+    final oldToken = appdata.settings['bangumiToken'];
+    addTearDown(() => appdata.settings['bangumiToken'] = oldToken);
+    appdata.settings['bangumiToken'] = 'test-token';
+    final api = _CommentApi();
+    var verification = Completer<String?>();
+    Future<void> showEpisode(int id) async {
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: EpisodeComments(
+            episodeId: id,
+            binding: const BangumiBinding(
+              subjectId: 1,
+              type: BangumiSubjectType.anime,
+              name: 'Anime',
+            ),
+            onLink: () {},
+            api: api,
+            verify: (_) => verification.future,
+          ),
+        ),
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    await showEpisode(101);
+    final writeButton = find.widgetWithText(
+      FloatingActionButton,
+      'Write a comment'.tl,
+    );
+    expect(writeButton, findsOneWidget);
+    await tester.tap(writeButton);
+    await tester.pumpAndSettle();
+    expect(writeButton, findsNothing);
+    await tester.enterText(find.byType(TextField), 'First episode draft');
+    await tester.tap(find.byTooltip('Send'.tl));
+    await tester.pump();
+
+    await showEpisode(102);
+    verification.complete('late verification');
+    await tester.pumpAndSettle();
+    expect(api.sent, isEmpty);
+    expect(find.byType(TextField), findsNothing);
+
+    verification = Completer<String?>();
+    await showEpisode(101);
+    expect(find.text('First episode draft'), findsOneWidget);
+    await tester.tap(find.byTooltip('Send'.tl));
+    await tester.pump();
+    verification.complete('valid verification');
+    await tester.pumpAndSettle();
+    expect(api.sent, [(101, 'First episode draft', 'valid verification')]);
+    expect(api.loaded, [101, 102, 101, 101]);
+    expect(find.byType(TextField), findsNothing);
+    expect(writeButton, findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('only the author can delete their comment after confirmation', (
+    tester,
+  ) async {
+    final api = _CommentApi(episodeCommentList: const [
+      BangumiEpisodeComment(
+        id: 11,
+        user: BangumiUser(username: 'other', nickname: 'Reader'),
+        content: 'Another user’s comment',
+      ),
+      BangumiEpisodeComment(
+        id: 12,
+        user: BangumiUser(username: 'reader', nickname: 'Reader'),
+        content: 'My episode comment',
+      ),
+    ]);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: EpisodeComments(
+          episodeId: 101,
+          binding: const BangumiBinding(
+            subjectId: 1,
+            type: BangumiSubjectType.anime,
+            name: 'Anime',
+          ),
+          onLink: () {},
+          api: api,
+          manager: _CommentManager(),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    final button = find.byTooltip('Delete comment'.tl);
+    expect(button, findsOneWidget);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Cancel'.tl));
+    await tester.pumpAndSettle();
+    expect(api.deleted, isEmpty);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'.tl));
+    await tester.pumpAndSettle();
+    expect(api.deleted, [12]);
+    expect(api.loaded, [101, 101]);
+    expect(button, findsNothing);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+  });
+
   const sample = '''[
     {"id": 30, "content": "Later", "createdAt": 1700000300, "state": 0},
     {

@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/bangumi/release_lines.dart';
@@ -16,7 +15,6 @@ import 'package:venera/foundation/video/video_sniffer.dart';
 import 'package:venera/network/app_dio.dart';
 import 'package:venera/network/bangumi_network.dart';
 import 'package:venera/network/network_error.dart';
-import 'package:venera/pages/webview.dart';
 import 'package:venera/utils/io.dart';
 import 'package:venera/utils/translations.dart';
 
@@ -409,7 +407,11 @@ class _AnimekoRuntime {
     return ua.isEmpty ? webUA : ua;
   }
 
-  Future<String> send(AnimekoRequest request, {int? interval}) async {
+  Future<String> send(
+    AnimekoRequest request, {
+    int? interval,
+    bool emptyOnNotFound = true,
+  }) async {
     interval ??=
         (entry.searchConfig['requestInterval'] as num?)?.toInt() ??
         (entry.isJsonApi ? 1000 : 3000);
@@ -429,7 +431,7 @@ class _AnimekoRuntime {
         },
       ),
     );
-    if (response.statusCode == 404) {
+    if (response.statusCode == 404 && emptyOnNotFound) {
       return isRss ? '<rss><channel/></rss>' : entry.isJsonApi ? '[]' : '';
     }
     var status = response.statusCode ?? 0;
@@ -486,7 +488,10 @@ class _AnimekoRuntime {
     } else {
       items = entry.isJsonApi
         ? api.parseSearch(await send(api.searchRequest(keyword)))
-        : web.parseSearch(await send(web.searchRequest(keyword)));
+        : web.parseSearch(await send(
+            web.searchRequest(keyword),
+            emptyOnNotFound: !web.searchReturnsJson,
+          ));
     }
     for (var item in items) {
       _subjects[item.id] = item;
@@ -614,6 +619,7 @@ class _AnimekoRuntime {
       );
     }
     String url;
+    VideoStreamType? sniffedType;
     var headers = <String, String>{'User-Agent': userAgent};
     if (entry.isJsonApi) {
       var variables = Map<String, String>.from(jsonDecode(episodeId));
@@ -679,31 +685,32 @@ class _AnimekoRuntime {
       if (direct != null) {
         url = direct;
       } else {
-        await AppWebview.prepareEnvironment();
-        var manager = CookieManager.instance(
-          webViewEnvironment: AppWebview.webViewEnvironment,
-        );
-        for (var line in const LineSplitter().convert(
+        final initialCookies = <String, String>{};
+        for (final line in const LineSplitter().convert(
           web.matchVideo['cookies']?.toString() ?? '',
         )) {
-          var equals = line.indexOf('=');
+          final equals = line.indexOf('=');
           if (equals > 0) {
-            await manager.setCookie(
-              url: WebUri(episodeId),
-              name: line.substring(0, equals).trim(),
-              value: line.substring(equals + 1).trim(),
-              path: '/',
-            );
+            final name = line.substring(0, equals).trim();
+            if (name.isNotEmpty) {
+              initialCookies[name] = line.substring(equals + 1).trim();
+            }
           }
         }
-        url = (await VideoSniffer.sniff(
+        final result = await VideoSniffer.sniff(
           episodeId,
           // An unusable pattern falls back to the default stream detection
           // rather than matching nothing.
           match: web.videoRegex,
           nested: web.nestedRegex,
           userAgent: userAgent,
-        )).url;
+          initialCookies: initialCookies,
+        );
+        url = result.url;
+        sniffedType = result.type;
+        if (App.isLinux) {
+          headers = {...result.headersWithObservedReferrer, ...headers};
+        }
       }
     }
     return VideoPlayInfo(
@@ -711,7 +718,7 @@ class _AnimekoRuntime {
         VideoPlaySource(
           url: url,
           name: entry.name,
-          type: VideoSniffer.typeOf(url),
+          type: sniffedType ?? VideoSniffer.typeOf(url),
         ),
       ],
       headers: headers,

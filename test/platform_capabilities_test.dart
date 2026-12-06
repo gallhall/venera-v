@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/foundation/platform/platform_capabilities.dart';
 
@@ -15,8 +13,8 @@ class _WifiNetwork implements NetworkTypeCapability {
 void main() {
   const unsupported = PlatformCapabilities();
 
-  test('native web sniffing selection excludes only Linux', () {
-    expect(PlatformCapabilities.instance.webSniffing.isSupported, !Platform.isLinux);
+  test('native platforms have a web sniffing backend', () {
+    expect(PlatformCapabilities.instance.webSniffing.isSupported, isTrue);
     expect(const SupportedWebSniffing().isSupported, isTrue);
   });
 

@@ -19,6 +19,7 @@ import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/platform/platform_capabilities.dart';
 import 'package:venera/network/app_dio.dart';
 import 'package:venera/pages/bangumi/bangumi_panel.dart';
+import 'package:venera/pages/bilibili/bilibili_account_widgets.dart';
 import 'package:venera/pages/settings/storage_cache_page.dart';
 import 'package:venera/foundation/sync/sync_controller.dart';
 import 'package:venera/pages/sync_page.dart';
@@ -40,6 +41,24 @@ part 'network.dart';
 part 'debug.dart';
 part 'danmaku.dart';
 
+enum _SettingsCategory {
+  explore('Explore', Icons.explore_outlined, ExploreSettings.new),
+  reading('Reading', Icons.book_outlined, ReaderSettingsPage.new),
+  appearance('Appearance', Icons.color_lens_outlined, AppearanceSettings.new),
+  favorites('Local Favorites', Icons.collections_bookmark_outlined, LocalFavoritesSettings.new),
+  app('APP', Icons.apps_outlined, AppSettings.new),
+  network('Network', Icons.public_outlined, NetworkSettings.new),
+  danmaku('Danmaku', Icons.subtitles_outlined, DanmakuSettings.new),
+  about('About', Icons.info_outlined, AboutSettings.new),
+  debug('Debug', Icons.bug_report_outlined, DebugPage.new);
+
+  const _SettingsCategory(this.title, this.icon, this.buildPage);
+
+  final String title;
+  final IconData icon;
+  final Widget Function() buildPage;
+}
+
 class SettingsPage extends StatefulWidget {
   const SettingsPage({this.initialPage = -1, super.key});
 
@@ -50,39 +69,18 @@ class SettingsPage extends StatefulWidget {
 }
 
 class _SettingsPageState extends State<SettingsPage> {
-  int currentPage = -1;
+  _SettingsCategory? _current;
 
   ColorScheme get colors => Theme.of(context).colorScheme;
 
   bool get enableTwoViews => context.width > 720;
 
-  final categories = <String>[
-    "Explore",
-    "Reading",
-    "Appearance",
-    "Local Favorites",
-    "APP",
-    "Network",
-    "Danmaku",
-    "About",
-    "Debug"
-  ];
-
-  final icons = <IconData>[
-    Icons.explore_outlined,
-    Icons.book_outlined,
-    Icons.color_lens_outlined,
-    Icons.collections_bookmark_outlined,
-    Icons.apps_outlined,
-    Icons.public_outlined,
-    Icons.subtitles_outlined,
-    Icons.info_outlined,
-    Icons.bug_report_outlined,
-  ];
-
   @override
   void initState() {
-    currentPage = widget.initialPage;
+    final index = widget.initialPage;
+    if (index >= 0 && index < _SettingsCategory.values.length) {
+      _current = _SettingsCategory.values[index];
+    }
     super.initState();
   }
 
@@ -113,39 +111,7 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
             ),
           ),
-          Expanded(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
-              transitionBuilder: (child, animation) {
-                return LayoutBuilder(
-                  builder: (context, constrains) {
-                    return AnimatedBuilder(
-                      animation: animation,
-                      builder: (context, _) {
-                        var width = constrains.maxWidth;
-                        var value = animation.isForwardOrCompleted
-                            ? 1 - animation.value
-                            : 1;
-                        var left = width * value;
-                        return Stack(
-                          children: [
-                            Positioned(
-                              top: 0,
-                              bottom: 0,
-                              left: left,
-                              width: width,
-                              child: child,
-                            ),
-                          ],
-                        );
-                      },
-                    );
-                  },
-                );
-              },
-              child: AppContentWidth(maxWidth: 800, child: buildRight()),
-            ),
-          )
+          Expanded(child: AppContentWidth(maxWidth: 800, child: buildRight())),
         ],
       );
     } else {
@@ -207,33 +173,47 @@ class _SettingsPageState extends State<SettingsPage> {
       colors.onTertiaryContainer,
     ];
 
-    Widget buildItem(String name, int id) {
-      final selected = enableTwoViews && id == currentPage;
-      return InkWell(
-        key: ValueKey(id),
-        onTap: () {
-          if (enableTwoViews) {
-            setState(() => currentPage = id);
-          } else {
-            context.to(() => _SettingsDetailPage(pageIndex: id));
-          }
-        },
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          color: selected ? colors.secondaryContainer : Colors.transparent,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Row(
-            children: [
-              AppIconBox(
-                icons[id],
-                size: 36,
-                color: tones[id % tones.length],
-                iconColor: foregrounds[id % foregrounds.length],
+    Widget buildItem(_SettingsCategory category) {
+      final selected = enableTwoViews && category == _current;
+      return Material(
+        key: ValueKey(category.title),
+        color: selected ? colors.secondaryContainer : Colors.transparent,
+        child: Semantics(
+          selected: selected,
+          child: InkWell(
+            overlayColor: WidgetStateProperty.resolveWith((states) {
+              if (states.contains(WidgetState.pressed) ||
+                  states.contains(WidgetState.focused)) {
+                return colors.primary.withValues(alpha: .12);
+              }
+              if (states.contains(WidgetState.hovered)) {
+                return colors.primary.withValues(alpha: .06);
+              }
+              return Colors.transparent;
+            }),
+            onTap: () {
+              if (enableTwoViews) {
+                if (_current != category) setState(() => _current = category);
+              } else {
+                context.to(() => Material(child: category.buildPage()));
+              }
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(
+                children: [
+                  AppIconBox(
+                    category.icon,
+                    size: 36,
+                    color: tones[category.index % tones.length],
+                    iconColor: foregrounds[category.index % foregrounds.length],
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(child: Text(category.title.tl, style: ts.s16)),
+                  const Icon(Icons.chevron_right),
+                ],
               ),
-              const SizedBox(width: 16),
-              Expanded(child: Text(name, style: ts.s16)),
-              const Icon(Icons.chevron_right),
-            ],
+            ),
           ),
         ),
       );
@@ -246,10 +226,10 @@ class _SettingsPageState extends State<SettingsPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (var index = 0; index < categories.length; index++) ...[
-                if (index > 0)
+              for (final category in _SettingsCategory.values) ...[
+                if (category.index > 0)
                   const Divider(height: 1, indent: 16, endIndent: 16),
-                buildItem(categories[index].tl, index),
+                buildItem(category),
               ],
             ],
           ),
@@ -259,14 +239,16 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget buildRight() {
-    if (currentPage == -1) {
+    final category = _current;
+    if (category == null) {
       return const SizedBox();
     }
     return Navigator(
+      key: ValueKey(category),
       onGenerateRoute: (settings) {
         return PageRouteBuilder(
           pageBuilder: (context, animation, secondaryAnimation) {
-            return _buildSettingsContent(currentPage);
+            return category.buildPage();
           },
           transitionDuration: Duration.zero,
         );
@@ -274,47 +256,4 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
-  Widget _buildSettingsContent(int pageIndex) {
-    return switch (pageIndex) {
-      0 => const ExploreSettings(),
-      1 => const ReaderSettingsPage(),
-      2 => const AppearanceSettings(),
-      3 => const LocalFavoritesSettings(),
-      4 => const AppSettings(),
-      5 => const NetworkSettings(),
-      6 => const DanmakuSettings(),
-      7 => const AboutSettings(),
-      8 => const DebugPage(),
-      _ => throw UnimplementedError()
-    };
-  }
-
-}
-
-class _SettingsDetailPage extends StatelessWidget {
-  const _SettingsDetailPage({required this.pageIndex});
-
-  final int pageIndex;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      child: _buildPage(),
-    );
-  }
-
-  Widget _buildPage() {
-    return switch (pageIndex) {
-      0 => const ExploreSettings(),
-      1 => const ReaderSettingsPage(),
-      2 => const AppearanceSettings(),
-      3 => const LocalFavoritesSettings(),
-      4 => const AppSettings(),
-      5 => const NetworkSettings(),
-      6 => const DanmakuSettings(),
-      7 => const AboutSettings(),
-      8 => const DebugPage(),
-      _ => throw UnimplementedError()
-    };
-  }
 }
