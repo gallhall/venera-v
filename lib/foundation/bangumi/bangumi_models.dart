@@ -234,11 +234,17 @@ class BangumiCollection {
 
   final int volStatus;
 
+  final String comment;
+
+  final bool isPrivate;
+
   const BangumiCollection({
     required this.type,
     this.rate = 0,
     this.epStatus = 0,
     this.volStatus = 0,
+    this.comment = '',
+    this.isPrivate = false,
   });
 
   static BangumiCollection? fromJson(Object? json) {
@@ -248,6 +254,8 @@ class BangumiCollection {
       rate: _int(json['rate']),
       epStatus: _int(json['ep_status']),
       volStatus: _int(json['vol_status']),
+      comment: _string(json['comment']),
+      isPrivate: json['private'] == true,
     );
   }
 }

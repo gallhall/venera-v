@@ -47,9 +47,7 @@ class PlatformCapabilities {
             )
           : Platform.isWindows || Platform.isLinux || Platform.isMacOS
               ? PlatformCapabilities(
-                  webSniffing: Platform.isLinux
-                      ? const UnsupportedWebSniffing()
-                      : const SupportedWebSniffing(),
+                  webSniffing: const SupportedWebSniffing(),
                   downloads: DesktopDownloadPresence(),
                 )
               : const PlatformCapabilities(webSniffing: SupportedWebSniffing());

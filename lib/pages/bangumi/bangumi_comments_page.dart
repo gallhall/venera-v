@@ -1,9 +1,16 @@
 part of 'bangumi_panel.dart';
 
 class BangumiCommentsPage extends StatefulWidget {
-  const BangumiCommentsPage({super.key, required this.binding});
+  const BangumiCommentsPage({
+    super.key,
+    required this.binding,
+    this.api,
+    this.manager,
+  });
 
   final BangumiBinding binding;
+  final BangumiApi? api;
+  final BangumiManager? manager;
 
   @override
   State<BangumiCommentsPage> createState() => _BangumiCommentsPageState();
@@ -12,11 +19,12 @@ class BangumiCommentsPage extends StatefulWidget {
 class _BangumiCommentsPageState extends State<BangumiCommentsPage> {
   final comments = <BangumiComment>[];
   final controller = ScrollController();
-  final api = BangumiApi();
+  late final api = widget.api ?? BangumiApi();
 
   bool isLoading = false;
   bool hasMore = true;
   int offset = 0;
+  int _request = 0;
   String? error;
 
   @override
@@ -40,17 +48,24 @@ class _BangumiCommentsPageState extends State<BangumiCommentsPage> {
     }
   }
 
-  Future<void> load() async {
-    if (isLoading || !hasMore) {
+  Future<void> load({bool refresh = false}) async {
+    if (!refresh && (isLoading || !hasMore)) {
       return;
     }
+    final request = ++_request;
     setState(() {
       isLoading = true;
       error = null;
+      if (refresh) {
+        comments.clear();
+        offset = 0;
+        hasMore = true;
+      }
     });
+    if (refresh && controller.hasClients) controller.jumpTo(0);
     try {
       var page = await api.comments(widget.binding.subjectId, offset: offset);
-      if (!mounted) {
+      if (!mounted || request != _request) {
         return;
       }
       setState(() {
@@ -60,11 +75,11 @@ class _BangumiCommentsPageState extends State<BangumiCommentsPage> {
       });
     } catch (e, s) {
       Log.error('Bangumi', e.toString(), s);
-      if (mounted) {
+      if (mounted && request == _request) {
         setState(() => error = e.toString());
       }
     } finally {
-      if (mounted) {
+      if (mounted && request == _request) {
         setState(() => isLoading = false);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) {
@@ -73,6 +88,28 @@ class _BangumiCommentsPageState extends State<BangumiCommentsPage> {
         });
       }
     }
+  }
+
+  Future<void> _writeReview() async {
+    final manager = widget.manager ?? BangumiManager();
+    if (!manager.isLoggedIn) {
+      if (!await showBangumiLoginDialog(context) || !mounted) return;
+    }
+    final token = manager.token;
+    final user = manager.user;
+    if (token == null || user == null) return;
+    final saved = await showFormSheet<bool>(
+      context,
+      builder: (context) => _BangumiShortReviewEditor(
+        binding: widget.binding,
+        manager: manager,
+        token: token,
+        username: user.username,
+      ),
+    );
+    if (saved != true || !mounted) return;
+    context.showMessage(message: 'Saved'.tl);
+    await load(refresh: true);
   }
 
   @override
@@ -85,9 +122,11 @@ class _BangumiCommentsPageState extends State<BangumiCommentsPage> {
     } else if (comments.isEmpty && !hasMore) {
       body = AppEmptyView(text: "No comments yet".tl);
     } else {
-      body = ListView.builder(
+      body = CommentScrollArea(
         controller: controller,
-        padding: EdgeInsets.only(bottom: context.padding.bottom + 16),
+        child: ListView.builder(
+        controller: controller,
+        padding: EdgeInsets.only(bottom: context.padding.bottom + 88),
         itemCount: comments.length + 1,
         itemBuilder: (context, index) {
           if (index < comments.length) {
@@ -100,12 +139,19 @@ class _BangumiCommentsPageState extends State<BangumiCommentsPage> {
               ? const AppLoadingView().paddingAll(16)
               : const SizedBox();
         },
+        ),
       );
     }
     return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: null,
+        onPressed: _writeReview,
+        icon: const Icon(Icons.edit_outlined),
+        label: Text('Write a short review'.tl),
+      ),
       body: SafeArea(top: false, bottom: false, child: Column(
         children: [
-          Appbar(title: Text("Bangumi comments".tl)),
+          Appbar(title: Text('Subject short reviews'.tl)),
           Expanded(child: AppContentWidth(maxWidth: 800, child: body)),
         ],
       )),

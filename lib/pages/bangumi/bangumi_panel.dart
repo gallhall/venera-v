@@ -14,19 +14,27 @@ import 'package:venera/foundation/log.dart';
 import 'package:venera/utils/translations.dart';
 
 part 'bangumi_comments_page.dart';
+part 'bangumi_short_review_editor.dart';
 
 /// Asks for a Bangumi access token and logs in with it. Returns whether
 /// it did.
-Future<bool> showBangumiLoginDialog(BuildContext context) async {
+Future<bool> showBangumiLoginDialog(
+  BuildContext context, {
+  bool forEpisodeComments = false,
+}) async {
   var result = await showDialog<bool>(
     context: context,
-    builder: (context) => const _BangumiLoginDialog(),
+    builder: (context) => _BangumiLoginDialog(
+      forEpisodeComments: forEpisodeComments,
+    ),
   );
   return result == true;
 }
 
 class _BangumiLoginDialog extends StatefulWidget {
-  const _BangumiLoginDialog();
+  const _BangumiLoginDialog({required this.forEpisodeComments});
+
+  final bool forEpisodeComments;
 
   @override
   State<_BangumiLoginDialog> createState() => _BangumiLoginDialogState();
@@ -84,6 +92,8 @@ class _BangumiLoginDialogState extends State<_BangumiLoginDialog> {
           Text(
             "Create an access token on Bangumi and paste it here".tl,
           ).paddingBottom(4),
+          if (widget.forEpisodeComments)
+            Text('Enable the Post and reply permission when creating the token'.tl),
           TextButton.icon(
             icon: const Icon(Icons.open_in_new, size: 18),
             label: Text("Create access token".tl),
@@ -501,10 +511,14 @@ class _BangumiPanelState extends State<BangumiPanel> {
         const Divider(),
         ListTile(
           leading: const Icon(Icons.comment_outlined),
-          title: Text("Bangumi comments".tl),
+          title: Text('Subject short reviews'.tl),
           trailing: const Icon(Icons.chevron_right),
-          onTap: () =>
-              App.rootContext.to(() => BangumiCommentsPage(binding: binding)),
+          onTap: () async {
+            await App.rootContext.to(
+              () => BangumiCommentsPage(binding: binding),
+            );
+            if (mounted && manager.isLoggedIn) await run(loadCollection);
+          },
         ),
         if (manager.isLoggedIn) ...buildProgress() else buildLogin(),
         if (widget.subject == null) ...[

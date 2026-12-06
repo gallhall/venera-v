@@ -123,17 +123,26 @@ class Appdata with Init {
 
   var implicitData = <String, dynamic>{};
 
-  void writeImplicitData() async {
-    while (_isSavingData) {
-      await Future.delayed(const Duration(milliseconds: 20));
-    }
-    _isSavingData = true;
-    try {
-      var file = File(FilePath.join(App.dataPath, 'implicitData.json'));
-      await writeStringAtomically(file, jsonEncode(implicitData));
-    } finally {
-      _isSavingData = false;
-    }
+  Future<void> _pendingImplicitWrites = Future.value();
+
+  @visibleForTesting
+  Future<void> get pendingImplicitWrites => _pendingImplicitWrites;
+
+  void writeImplicitData() {
+    final file = File(FilePath.join(App.dataPath, 'implicitData.json'));
+    _pendingImplicitWrites = _pendingImplicitWrites.then((_) async {
+      while (_isSavingData) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      _isSavingData = true;
+      try {
+        await writeStringAtomically(file, jsonEncode(implicitData));
+      } catch (error, stack) {
+        Log.error('Appdata', 'Could not save implicit data: $error', stack);
+      } finally {
+        _isSavingData = false;
+      }
+    });
   }
 
   @override

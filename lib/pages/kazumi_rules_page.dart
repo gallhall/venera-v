@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show FileSystemException;
 
 import 'package:flutter/material.dart';
@@ -36,30 +37,35 @@ class _KazumiRulesPageState extends State<KazumiRulesPage> {
   void initState() {
     super.initState();
     controller.text = KazumiSource.repoUrl;
-    load();
+    load(save: false);
   }
 
   @override
   void dispose() {
-    saveUrl();
+    final draft = controller.text;
+    final savedUrl = appdata.settings['kazumiRuleRepoUrl'];
+    // Disposal can run while Flutter is finalizing the widget tree.
+    scheduleMicrotask(() {
+      if (appdata.settings['kazumiRuleRepoUrl'] == savedUrl) saveUrl(draft);
+    });
     controller.dispose();
     super.dispose();
   }
 
-  void saveUrl() {
-    var url = controller.text.trim();
-    appdata.settings['kazumiRuleRepoUrl'] = url == KazumiSource.defaultRepoUrl
-        ? ''
-        : url;
+  void saveUrl(String input) {
+    final url = input.trim();
+    final value = url == KazumiSource.defaultRepoUrl ? '' : url;
+    if (appdata.settings['kazumiRuleRepoUrl'] == value) return;
+    appdata.settings['kazumiRuleRepoUrl'] = value;
     appdata.saveData();
   }
 
-  Future<void> load() async {
+  Future<void> load({bool save = true}) async {
     var current = ++generation;
     if (controller.text.trim().isEmpty) {
       controller.text = KazumiSource.defaultRepoUrl;
     }
-    saveUrl();
+    if (save) saveUrl(controller.text);
     final repoUrl = KazumiSource.repoUrl;
     setState(() {
       items = null;

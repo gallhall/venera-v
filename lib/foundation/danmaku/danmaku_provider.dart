@@ -196,16 +196,20 @@ class BilibiliDanmakuProvider implements DanmakuProvider {
   Future<DanmakuMatch> find(
       DanmakuTarget target, DanmakuMatchMemory memory,
       {DanmakuEpisode? selected}) async {
-    var saved = memory.savedAnime(source, target.key);
-    DanmakuAnime a;
-    if (saved != null) {
-      a = await anime(saved);
-    } else if (memory.noMatchRecent(source, target.key)) {
-      throw const DanmakuNoMatch();
-    } else {
-      a = await _byName(target, memory);
-    }
+    var a = await resolveSeason(target, memory);
     return _match(target, a, selected: selected, automatic: true);
+  }
+
+  Future<DanmakuAnime> resolveSeason(
+      DanmakuTarget target, DanmakuMatchMemory memory) async {
+    var saved = memory.savedAnime(source, target.key);
+    if (saved != null) {
+      return anime(saved);
+    }
+    if (memory.noMatchRecent(source, target.key)) {
+      throw const DanmakuNoMatch();
+    }
+    return _byName(target, memory);
   }
 
   @override

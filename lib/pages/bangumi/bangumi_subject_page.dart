@@ -103,6 +103,10 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
   String? error, playError;
   bool loading = true, playing = false;
   bool sourcesReady = false;
+  bool _sourceMetadataAvailable = false;
+  bool _initialMatchScheduled = false;
+  bool _closing = false;
+  ModalRoute<dynamic>? _entryRoute;
   bool _showRaw = appdata.settings['btShowRaw'] == true;
   late bool _autoContinuePending = widget.autoContinue;
   bool unmatchedExpanded = false;
@@ -160,7 +164,54 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context);
+    if (_entryRoute != route) {
+      _entryRoute?.animation?.removeStatusListener(_onEntryAnimationChanged);
+      _entryRoute = route;
+      route?.animation?.addStatusListener(_onEntryAnimationChanged);
+    }
+    _scheduleInitialMatch();
+  }
+
+  void _onEntryAnimationChanged(AnimationStatus status) {
+    if (status == AnimationStatus.completed) _scheduleInitialMatch();
+  }
+
+  bool get _waitingForInitialMatch => _sourceMetadataAvailable && !sourcesReady;
+
+  bool get _canStartInitialMatch =>
+      mounted &&
+      !_closing &&
+      _waitingForInitialMatch &&
+      !loading &&
+      !SyncService.syncingSources &&
+      (_entryRoute?.isCurrent ?? true) &&
+      (_entryRoute?.animation?.isCompleted ?? true);
+
+  void _scheduleInitialMatch() {
+    if (_initialMatchScheduled || !_canStartInitialMatch) return;
+    _initialMatchScheduled = true;
+    final binding = WidgetsBinding.instance;
+    binding.addPostFrameCallback((_) {
+      // Let the settled details frame reach the renderer before matching
+      // cached titles or starting any requests.
+      Timer.run(() {
+        _initialMatchScheduled = false;
+        if (!_canStartInitialMatch) return;
+        setState(() => sourcesReady = true);
+        syncSources();
+        sourceUpdates.value++;
+        _tryAutoContinue();
+      });
+    });
+    binding.ensureVisualUpdate();
+  }
+
+  @override
   void dispose() {
+    _entryRoute?.animation?.removeStatusListener(_onEntryAnimationChanged);
     appdata.settings.removeListener(onSettingsChanged);
     ComicSourceManager().removeListener(onSettingsChanged);
     HistoryManager().removeListener(onSettingsChanged);
@@ -189,8 +240,12 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
 
   void onSettingsChanged() {
     scheduleMicrotask(() {
-      if (!mounted) return;
-      if (sourcesReady) syncSources();
+      if (!mounted || _closing) return;
+      if (sourcesReady) {
+        syncSources();
+      } else {
+        _scheduleInitialMatch();
+      }
       var showRaw = appdata.settings['btShowRaw'] == true;
       if (_showRaw != showRaw) {
         _showRaw = showRaw;
@@ -250,12 +305,11 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
     });
     try {
       var value = await manager.api.subject(widget.subjectId);
-      if (!mounted) return;
+      if (!mounted || _closing) return;
       setState(() => subject = value);
       matcher.setSubject(value);
       loadCollection();
-      sourcesReady = true;
-      syncSources();
+      _sourceMetadataAvailable = true;
       var all = await manager.api.episodes(widget.subjectId);
       if (mounted) {
         setState(() => episodes = all);
@@ -267,6 +321,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
     } finally {
       if (mounted) {
         setState(() => loading = false);
+        _scheduleInitialMatch();
         _tryAutoContinue();
       }
     }
@@ -421,13 +476,13 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
       );
 
   void _tryAutoContinue() {
-    if (!_autoContinuePending) {
+    if (!_autoContinuePending || _closing) {
       return;
     }
     if (canPlayEpisode(continueEpisode)) {
       _autoContinuePending = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
+        if (mounted && !_closing) {
           continueWatching();
         }
       });
@@ -490,10 +545,11 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
     if (mounted) await loadCollection();
   }
 
-  void showComments() {
-    context.to(
+  Future<void> showComments() async {
+    await context.to(
       () => BangumiCommentsPage(binding: BangumiBinding.fromSubject(subject!)),
     );
+    if (mounted) await loadCollection();
   }
 
   void viewCover() {
@@ -544,9 +600,16 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
   @override
   Widget build(BuildContext context) {
     _updateCoverTint(Theme.of(context).brightness);
-    return Theme(
-      data: posterTheme(Theme.of(context), _coverTint),
-      child: Builder(builder: _buildPage),
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) return;
+        _closing = true;
+        matcher.stop();
+      },
+      child: Theme(
+        data: posterTheme(Theme.of(context), _coverTint),
+        child: Builder(builder: _buildPage),
+      ),
     );
   }
 
@@ -732,7 +795,8 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
     var hasHistory = progress.episode > 0;
     var continueDownloaded = !canPlay && canPlayEpisode(continueEpisode);
     final playLoading = playing ||
-        (!canPlay && !continueDownloaded && sources.any((s) => s.loading));
+        (!canPlay && !continueDownloaded &&
+            (_waitingForInitialMatch || sources.any((s) => s.loading)));
     var playLabel = hasHistory
         ? '${'Continue'.tl} \u00b7 ${'Episode @ep'.tlParams({'ep': progress.episode})}'
         : 'Play'.tl;
@@ -800,7 +864,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
               ),
               ActionPill(
                 icon: const Icon(Icons.comment_outlined),
-                text: 'Comments'.tl,
+                text: 'Subject short reviews'.tl,
                 onPressed: showComments,
               ),
               ActionPill(
@@ -1155,7 +1219,8 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
               AppCard(
                 child: ListTile(
                   title: Text(
-                    (loading ? 'Loading' : 'Please add some sources').tl,
+                    (loading || _waitingForInitialMatch
+                        ? 'Loading' : 'Please add some sources').tl,
                   ),
                 ),
               ),

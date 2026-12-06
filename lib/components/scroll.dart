@@ -210,12 +210,37 @@ class ScrollState extends InheritedWidget {
   }
 }
 
+class CommentScrollArea extends StatelessWidget {
+  const CommentScrollArea({
+    super.key,
+    required this.controller,
+    required this.child,
+  });
+
+  final ScrollController controller;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!App.isDesktop) return child;
+    return AppScrollBar(
+      controller: controller,
+      persistent: true,
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: child,
+      ),
+    );
+  }
+}
+
 class AppScrollBar extends StatefulWidget {
   const AppScrollBar({
     super.key,
     required this.controller,
     required this.child,
     this.topPadding = 0,
+    this.persistent = false,
   });
 
   final ScrollController controller;
@@ -223,6 +248,7 @@ class AppScrollBar extends StatefulWidget {
   final Widget child;
 
   final double topPadding;
+  final bool persistent;
 
   @override
   State<AppScrollBar> createState() => _AppScrollBarState();
@@ -238,8 +264,11 @@ class _AppScrollBarState extends State<AppScrollBar> {
   double viewHeight = 0;
 
   final _scrollIndicatorSize = App.isDesktop ? 36.0 : 54.0;
+  final _trackKey = GlobalKey();
 
   late final VerticalDragGestureRecognizer _dragGestureRecognizer;
+  double? _grabOffset;
+  double? _draggedThumbTop;
 
   bool _isVisible = false;
   Timer? _hideTimer;
@@ -257,19 +286,23 @@ class _AppScrollBarState extends State<AppScrollBar> {
         _showScrollbar();
       }
       ..onEnd = (_) {
-        _scheduleHide();
-      };
+        _finishDrag();
+      }
+      ..onCancel = _finishDrag;
   }
 
   @override
   void dispose() {
     _hideTimer?.cancel();
     _scrollController.removeListener(onChanged);
-    _dragGestureRecognizer.dispose();
+    _dragGestureRecognizer
+      ..onCancel = null
+      ..dispose();
     super.dispose();
   }
 
   void _showScrollbar() {
+    if (widget.persistent) return;
     if (!_isVisible && mounted) {
       setState(() {
         _isVisible = true;
@@ -279,6 +312,7 @@ class _AppScrollBarState extends State<AppScrollBar> {
   }
 
   void _scheduleHide() {
+    if (widget.persistent) return;
     _hideTimer?.cancel();
     _hideTimer = Timer(_hideDuration, () {
       if (mounted && _isVisible) {
@@ -291,22 +325,55 @@ class _AppScrollBarState extends State<AppScrollBar> {
 
   void onUpdate(DragUpdateDetails details) {
     if (maxExtent - minExtent <= 0 ||
-        viewHeight == 0 ||
+        viewHeight <= _scrollIndicatorSize ||
+        !_scrollController.hasClients ||
         details.primaryDelta == null) {
       return;
     }
-    var offset = details.primaryDelta!;
-    var positionOffset =
-        offset / (viewHeight - _scrollIndicatorSize) * (maxExtent - minExtent);
-    _scrollController.jumpTo((position + positionOffset).clamp(
-      minExtent,
-      maxExtent,
-    ));
+    final travel = viewHeight - _scrollIndicatorSize;
+    final grabOffset = _grabOffset;
+    if (widget.persistent && grabOffset != null) {
+      final track = _trackKey.currentContext?.findRenderObject() as RenderBox?;
+      if (track == null) return;
+      final pointerY = track.globalToLocal(details.globalPosition).dy;
+      final top = (pointerY - widget.topPadding - grabOffset).clamp(0.0, travel);
+      // Keep the thumb anchored while lazy rows change the estimated extent.
+      setState(() => _draggedThumbTop = top);
+      _jumpToThumb(top, travel);
+      return;
+    }
+    final positionOffset =
+        details.primaryDelta! / travel * (maxExtent - minExtent);
+    _scrollController.jumpTo(
+      (position + positionOffset).clamp(minExtent, maxExtent),
+    );
+  }
+
+  void _jumpToThumb(double top, double travel) {
+    final scroll = _scrollController.position;
+    final min = scroll.minScrollExtent;
+    final max = scroll.maxScrollExtent;
+    final target = min + (top / travel).clamp(0.0, 1.0) * (max - min);
+    if (scroll.pixels != target) scroll.jumpTo(target);
+  }
+
+  void _finishDrag() {
+    _grabOffset = null;
+    final top = _draggedThumbTop;
+    if (top != null && mounted) {
+      final travel = viewHeight - _scrollIndicatorSize;
+      if (_scrollController.hasClients && travel > 0) {
+        _jumpToThumb(top, travel);
+      }
+      setState(() => _draggedThumbTop = null);
+    }
+    _scheduleHide();
   }
 
   void onChanged() {
-    if (_scrollController.positions.isEmpty) return;
+    if (!mounted || !_scrollController.hasClients) return;
     var position = _scrollController.position;
+    if (!position.hasContentDimensions) return;
 
     bool hasChanged = false;
     if (position.minScrollExtent != minExtent ||
@@ -330,61 +397,90 @@ class _AppScrollBarState extends State<AppScrollBar> {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constrains) {
-        var scrollHeight = (maxExtent - minExtent);
-        var height = constrains.maxHeight - widget.topPadding;
-        viewHeight = height;
-        var top = scrollHeight == 0
-            ? 0.0
-            : (position - minExtent) /
-                scrollHeight *
-                (height - _scrollIndicatorSize);
-        return Stack(
-          children: [
-            Positioned.fill(
-              child: widget.child,
-            ),
-            Positioned(
-              top: top + widget.topPadding,
-              right: 0,
-              child: AnimatedOpacity(
-                opacity: _isVisible ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 200),
-                child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  onEnter: (_) => _showScrollbar(),
-                  onExit: (_) => _scheduleHide(),
-                  child: Listener(
-                    behavior: HitTestBehavior.translucent,
-                    onPointerDown: (event) {
-                      _dragGestureRecognizer.addPointer(event);
-                    },
-                    child: SizedBox(
-                      width: _scrollIndicatorSize / 2,
-                      height: _scrollIndicatorSize,
-                      child: CustomPaint(
-                        painter: _ScrollIndicatorPainter(
-                          backgroundColor: context.colorScheme.surface,
-                          shadowColor: context.colorScheme.shadow,
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (notification) {
+        if (widget.persistent && notification.depth == 0) onChanged();
+        return false;
+      },
+      child: LayoutBuilder(
+        builder: (context, constrains) {
+          var scrollHeight = (maxExtent - minExtent);
+          var height = constrains.maxHeight - widget.topPadding;
+          viewHeight = height;
+          final travel = math.max(0.0, height - _scrollIndicatorSize);
+          var top = scrollHeight == 0
+              ? 0.0
+              : ((position - minExtent) / scrollHeight).clamp(0.0, 1.0) *
+                    travel;
+          return Stack(
+            key: widget.persistent ? _trackKey : null,
+            children: [
+              Positioned.fill(child: widget.child),
+              if (!widget.persistent || (scrollHeight > 0 && travel > 0))
+                Positioned(
+                  top: (_draggedThumbTop ?? top).clamp(0.0, travel) +
+                      widget.topPadding,
+                  right: 0,
+                  child: AnimatedOpacity(
+                    opacity: widget.persistent || _isVisible ? 1.0 : 0.0,
+                    duration: const Duration(milliseconds: 200),
+                    child: MouseRegion(
+                      cursor: widget.persistent
+                          ? (_draggedThumbTop == null
+                                ? SystemMouseCursors.grab
+                                : SystemMouseCursors.grabbing)
+                          : SystemMouseCursors.click,
+                      onEnter: (_) => _showScrollbar(),
+                      onExit: (_) => _scheduleHide(),
+                      child: Listener(
+                        behavior: HitTestBehavior.translucent,
+                        onPointerDown: (event) {
+                          if (widget.persistent) {
+                            if (event.buttons != kPrimaryButton) return;
+                            _grabOffset = event.localPosition.dy;
+                          }
+                          _dragGestureRecognizer.addPointer(event);
+                        },
+                        child: SizedBox(
+                          width: _scrollIndicatorSize / 2,
+                          height: _scrollIndicatorSize,
+                          child: widget.persistent
+                              ? Center(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: context.colorScheme.outline,
+                                      borderRadius: BorderRadius.circular(AppRadius.xs),
+                                    ),
+                                    child: SizedBox(
+                                      width: 8,
+                                      height: _scrollIndicatorSize,
+                                    ),
+                                  ),
+                                )
+                              : CustomPaint(
+                                  painter: _ScrollIndicatorPainter(
+                                    backgroundColor:
+                                        context.colorScheme.surface,
+                                    shadowColor: context.colorScheme.shadow,
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      const Spacer(),
+                                      Icon(Icons.arrow_drop_up, size: 18),
+                                      Icon(Icons.arrow_drop_down, size: 18),
+                                      const Spacer(),
+                                    ],
+                                  ).paddingLeft(4),
+                                ),
                         ),
-                        child: Column(
-                          children: [
-                            const Spacer(),
-                            Icon(Icons.arrow_drop_up, size: 18),
-                            Icon(Icons.arrow_drop_down, size: 18),
-                            const Spacer(),
-                          ],
-                        ).paddingLeft(4),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ],
-        );
-      },
+            ],
+          );
+        },
+      ),
     );
   }
 }

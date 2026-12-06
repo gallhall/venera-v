@@ -360,6 +360,7 @@ class ContentDialog extends StatelessWidget {
     this.title, // 如果不传 title 将不会展示
     required this.content,
     this.dismissible = true,
+    this.showCloseButton = true,
     this.actions = const [],
   });
 
@@ -370,6 +371,7 @@ class ContentDialog extends StatelessWidget {
   final List<Widget> actions;
 
   final bool dismissible;
+  final bool showCloseButton;
 
   @override
   Widget build(BuildContext context) {
@@ -381,7 +383,7 @@ class ContentDialog extends StatelessWidget {
         children: [
           if (title != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 12, 12),
+              padding: EdgeInsets.fromLTRB(24, 0, showCloseButton ? 12 : 24, 12),
               child: Row(
                 children: [
                   Expanded(
@@ -390,11 +392,12 @@ class ContentDialog extends StatelessWidget {
                       style: ts.s18.copyWith(fontWeight: FontWeight.w600),
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Close'.tl,
-                    onPressed: dismissible ? context.pop : null,
-                    icon: const Icon(Icons.close),
-                  ),
+                  if (showCloseButton)
+                    IconButton(
+                      tooltip: 'Close'.tl,
+                      onPressed: dismissible ? context.pop : null,
+                      icon: const Icon(Icons.close),
+                    ),
                 ],
               ),
             ),

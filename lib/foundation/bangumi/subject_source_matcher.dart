@@ -20,6 +20,7 @@ class SubjectSourceRow {
   String _keyword = '';
   final _resultKeywords = <String, String>{};
   final _exactIds = <String>{};
+  final _titleMatches = <String, bool>{};
   bool _loading;
   int _generation = 0;
   bool _fromCache = false;
@@ -153,10 +154,11 @@ class SubjectSourceMatcher extends ChangeNotifier {
   final void Function()? saveCache;
   BangumiSubject? _subject;
   late (String?, String?) _observedChoice;
-  bool _disposed = false;
+  bool _stopped = false;
   final _rows = <SubjectSourceRow>[];
   final _candidates = <Comic>[];
   final _matchedCandidates = <Comic>[];
+  List<String> _candidateMatchNames = const [];
   final _details = <(String, String), Future<ComicDetails>>{};
   Comic? _current;
 
@@ -180,24 +182,30 @@ class SubjectSourceMatcher extends ChangeNotifier {
       _details[(comic.sourceKey, comic.id)];
 
   void setSubject(BangumiSubject value) {
-    if (_disposed) return;
+    if (_stopped) return;
     _subject = value;
   }
 
   void _notify() {
-    if (!_disposed) notifyListeners();
+    if (!_stopped) notifyListeners();
   }
 
   void _change(void Function() change) {
-    if (_disposed) return;
+    if (_stopped) return;
     change();
     _notify();
   }
 
+  /// Discards outstanding results as soon as the page starts closing.
+  /// An already-issued request may still finish inside its source.
+  void stop() {
+    _stopped = true;
+    _details.clear();
+  }
+
   @override
   void dispose() {
-    _disposed = true;
-    _details.clear();
+    stop();
     super.dispose();
   }
 
@@ -205,7 +213,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
       _searchRow(row, keyword: keyword);
 
   void showRawChanged() {
-    if (_disposed) return;
+    if (_stopped) return;
     _details.removeWhere((key, _) => _rows.any((row) =>
       row.source.key == key.$1 && _search.isRss(row.source)));
     for (var row in _rows) {
@@ -216,7 +224,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
   }
 
   void choiceChanged() {
-    if (_disposed) return;
+    if (_stopped) return;
     var choice = memory.sourceChoice(subjectId);
     var identity = (choice?.sourceKey, choice?.id);
     if (identity != _observedChoice) {
@@ -234,7 +242,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
   }
 
   void reselectChoice() {
-    if (_disposed) return;
+    if (_stopped) return;
     var choice = memory.sourceChoice(subjectId);
     _current = _candidates.where((c) =>
       c.sourceKey == choice?.sourceKey && c.id == choice?.id).firstOrNull ??
@@ -246,7 +254,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
     required bool retryCached, required bool hadDetails,
   }) async {
     SubjectSourceRow? row;
-    if (_disposed) return null;
+    if (_stopped) return null;
     if (shouldRetryBangumiMatch(error, retryCached: retryCached) &&
         error is BangumiSourceLoadException) {
       row = _rows.where((row) => row.source.key == error.candidate.sourceKey)
@@ -265,7 +273,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
     }
     if (row != null) {
       await (row._recovery ?? _searchRow(row));
-      if (!_disposed && row._matched != null) {
+      if (!_stopped && row._matched != null) {
         select(row._matched!);
         return row._matched;
       }
@@ -274,7 +282,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
   }
 
   void syncSources(List<ComicSource> enabled) {
-    if (_disposed) return;
+    if (_stopped) return;
     if (enabled.length == _rows.length &&
         List.generate(
           enabled.length,
@@ -341,7 +349,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
   }
 
   Future<void> _searchRow(SubjectSourceRow row, {String? keyword, bool useCache = false}) async {
-    if (_disposed || !row.source.isEnabled ||
+    if (_stopped || !row.source.isEnabled ||
         !row.source.isPlaybackSupported || !_rows.contains(row)) {
       return;
     }
@@ -366,6 +374,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
       row._results = [];
       row._resultKeywords.clear();
       row._exactIds.clear();
+      row._titleMatches.clear();
       row._matched = null;
       row._chosen = _rememberedCandidate(row);
       _updateCandidates();
@@ -406,12 +415,12 @@ class SubjectSourceMatcher extends ChangeNotifier {
           try {
             var merged = await _search.rssMerged(
               row.source, keywords, names, (only) {
-                if (!_disposed && generation == row._generation &&
+                if (!_stopped && generation == row._generation &&
                     row.source.isEnabled && _rows.contains(row)) {
                   row._onlyWithoutChineseSubtitles |= only;
                 }
               });
-            if (_disposed || generation != row._generation ||
+            if (_stopped || generation != row._generation ||
                 !row.source.isEnabled || !_rows.contains(row)) {
               return;
             }
@@ -428,7 +437,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
             // still gets its chance, as before.
             mergedRss = merged.isNotEmpty;
           } catch (e) {
-            if (_disposed || generation != row._generation ||
+            if (_stopped || generation != row._generation ||
                 !row.source.isEnabled || !_rows.contains(row)) {
               return;
             }
@@ -441,7 +450,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
           try {
             exact = await _search.exact(
               row.source, subjectId, keywords);
-            if (_disposed || generation != row._generation ||
+            if (_stopped || generation != row._generation ||
                 !row.source.isEnabled || !_rows.contains(row)) {
               return;
             }
@@ -449,14 +458,14 @@ class SubjectSourceMatcher extends ChangeNotifier {
               Log.info('Mikan', 'No exact match for $subjectId');
             }
           } catch (e) {
-            if (_disposed || generation != row._generation ||
+            if (_stopped || generation != row._generation ||
                 !row.source.isEnabled || !_rows.contains(row)) {
               return;
             }
             hadError = true;
             Log.warning('Mikan', 'Exact lookup failed: $e');
           }
-          if (_disposed || generation != row._generation ||
+          if (_stopped || generation != row._generation ||
               !row.source.isEnabled || !_rows.contains(row)) {
             return;
           }
@@ -479,7 +488,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
           try {
             var page = await _search.page(row.source, query, options: options);
             var res = page.res;
-            if (_disposed ||
+            if (_stopped ||
                 generation != row._generation ||
                 !row.source.isEnabled ||
                 !_rows.contains(row)) {
@@ -510,7 +519,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
               break;
             }
           } catch (e) {
-            if (_disposed ||
+            if (_stopped ||
                 generation != row._generation ||
                 !row.source.isEnabled ||
                 !_rows.contains(row)) {
@@ -522,7 +531,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
             _notify();
           }
         }
-        if (_disposed ||
+        if (_stopped ||
             generation != row._generation ||
             !row.source.isEnabled ||
             !_rows.contains(row)) {
@@ -567,7 +576,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
         _change(() => _current = null);
       }
     } finally {
-      if (!_disposed && generation == row._generation) {
+      if (!_stopped && generation == row._generation) {
         _change(() {
           row._loading = false;
           _updateCandidates();
@@ -602,7 +611,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
     // A cached item with nothing playable left (e.g. only raw releases) is
     // stale too: search the source again once, like a failed load.
     future.then<void>((_) {}, onError: (Object error, StackTrace stack) async {
-      if (!_disposed && generation == row._generation && row._fromCache &&
+      if (!_stopped && generation == row._generation && row._fromCache &&
           row.source.isEnabled && _rows.contains(row) &&
           (error is BangumiEpisodeUnavailable ||
               shouldRetryBangumiMatch(error, fromCache: row._fromCache))) {
@@ -621,7 +630,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
     var future = _loadDetails(comic);
     _details[key] = future;
     future.then<void>((_) {}, onError: (Object error, StackTrace stack) {
-      if (!_disposed && identical(_details[key], future)) {
+      if (!_stopped && identical(_details[key], future)) {
         _details.remove(key);
       }
     });
@@ -631,6 +640,12 @@ class SubjectSourceMatcher extends ChangeNotifier {
     _candidates.clear();
     _matchedCandidates.clear();
     var names = allNames;
+    if (!listEquals(names, _candidateMatchNames)) {
+      _candidateMatchNames = names;
+      for (var row in _rows) {
+        row._titleMatches.clear();
+      }
+    }
     for (var row in _rows) {
       if (!row.source.isEnabled || !row.source.isPlaybackSupported) {
         continue;
@@ -641,7 +656,10 @@ class SubjectSourceMatcher extends ChangeNotifier {
         if (row._chosen != null) row._chosen!,
         ...row._results.where(
           (c) => row._exactIds.contains(c.id) ||
-              BangumiTitleMatch.match(names, c.title).matches,
+              row._titleMatches.putIfAbsent(
+                c.title,
+                () => BangumiTitleMatch.match(names, c.title).matches,
+              ),
         ),
       ]) {
         if (seen.add(comic.id)) _candidates.add(comic);
@@ -651,7 +669,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
   }
 
   void select(Comic comic, {bool remember = true}) {
-    if (_disposed) return;
+    if (_stopped) return;
     var row = _rows.where((s) => s.source.key == comic.sourceKey).firstOrNull;
     if (row != null) row._chosen = comic;
     if (remember) {

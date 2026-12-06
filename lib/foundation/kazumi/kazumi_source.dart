@@ -232,7 +232,10 @@ abstract final class KazumiSource {
   /// page: a rule does not say where they are on the detail page.
   static final _searchResults = <String, ({String title, String? cover})>{};
 
-  static Future<List<Comic>> _search(KazumiEngine engine, String keyword) async {
+  static Future<List<Comic>> _search(
+    KazumiEngine engine,
+    String keyword,
+  ) async {
     var rule = engine.rule;
     var body = await _send(engine, engine.searchRequest(keyword));
     var items = engine.parseSearch(body);
@@ -322,7 +325,10 @@ abstract final class KazumiSource {
 
   /// Streams of an episode: the episode url itself if it is a stream,
   /// else the stream its page plays.
-  static Future<VideoPlayInfo> _loadPlayInfo(KazumiRule rule, String url) async {
+  static Future<VideoPlayInfo> _loadPlayInfo(
+    KazumiRule rule,
+    String url,
+  ) async {
     // Like Kazumi, load pages as a desktop browser: some sites send mobile
     // browsers to a page that advertises their app instead of the player.
     var userAgent = rule.userAgentOr(webUA);
@@ -348,10 +354,11 @@ abstract final class KazumiSource {
       userAgent: userAgent,
       embedded: rule.useLegacyParser,
     );
-    // The stream is fetched as Kazumi does, with the rule's headers only:
-    // the referer the sniffer guesses breaks players that send none
-    // (`<meta name="referrer" content="never">`) to CDNs that reject
-    // foreign referers.
+    // Linux uses an isolated browser session. Pass its stream cookies and
+    // observed referrer to the player, with the rule taking priority.
+    if (App.isLinux) {
+      headers = {...result.headersWithObservedReferrer, ...headers};
+    }
     return VideoPlayInfo(
       sources: [
         VideoPlaySource(
@@ -368,7 +375,10 @@ abstract final class KazumiSource {
   static String _referer(KazumiRule rule) =>
       rule.baseUrl.endsWith('/') ? rule.baseUrl : '${rule.baseUrl}/';
 
-  static Future<String> _send(KazumiEngine engine, KazumiRequest request) async {
+  static Future<String> _send(
+    KazumiEngine engine,
+    KazumiRequest request,
+  ) async {
     var rule = engine.rule;
     var headers = <String, dynamic>{
       "user-agent": rule.userAgentOr(webUA),

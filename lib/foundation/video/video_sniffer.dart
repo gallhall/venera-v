@@ -9,6 +9,7 @@ import 'package:venera/foundation/platform/platform_capabilities.dart';
 import 'package:venera/pages/webview.dart';
 
 import 'web_sniffing_unsupported_exception.dart';
+import 'linux_video_sniff_session.dart';
 
 export 'web_sniffing_unsupported_exception.dart';
 
@@ -23,7 +24,20 @@ class VideoSniffResult {
 
   final VideoStreamType type;
 
-  const VideoSniffResult(this.url, this.headers, this.type);
+  /// Whether the native backend observed the stream request's referrer.
+  /// An absent Referer in that case means the browser omitted it.
+  final bool hasObservedReferrer;
+
+  const VideoSniffResult(
+    this.url,
+    this.headers,
+    this.type, {
+    this.hasObservedReferrer = false,
+  });
+
+  /// Replay headers for rules that supply their own referrer fallback.
+  Map<String, String> get headersWithObservedReferrer =>
+      hasObservedReferrer ? headers : (Map.of(headers)..remove('Referer'));
 
   /// A `VideoPlaySource`-like object for video sources.
   Map<String, dynamic> toJson() => {
@@ -43,7 +57,7 @@ class VideoSniffResult {
 /// extension. Videos in the page are started muted, as many players load
 /// the stream on play.
 ///
-/// Only Android's intercepted requests have the `Referer` the page sent.
+/// Android and Linux can report the intercepted `Referer` the page sent.
 /// Otherwise it follows the frame's referrer policy, see [refererFor]: CDNs
 /// often reject a foreign referer, which players avoid with
 /// `<meta name="referrer" content="never">`.
@@ -111,11 +125,16 @@ class VideoSniffer {
       url,
       match: match,
       exclude: exclude,
-      confirmed: kind == 'm3u8' || kind == 'media' || kind == 'embedded',
+      confirmed:
+          kind == 'm3u8' ||
+          kind == 'mpd' ||
+          kind == 'media' ||
+          kind == 'embedded',
     )) {
       var found = match?.firstMatch(url);
       var extracted = found != null && found.groupNames.contains('v')
-          ? found.namedGroup('v') ?? url : url;
+          ? found.namedGroup('v') ?? url
+          : url;
       var uri = Uri.tryParse(extracted);
       if (uri == null || (!uri.isScheme('http') && !uri.isScheme('https'))) {
         return null;
@@ -124,7 +143,8 @@ class VideoSniffer {
       // player page, that the pattern did not single out with a prefix
       // such as `url=`: the player usually plays a signed url made from
       // it, so that one is waited for first.
-      var inner = kind != 'embedded' &&
+      var inner =
+          kind != 'embedded' &&
           found != null &&
           found.start > 0 &&
           found[0] == extracted;
@@ -224,7 +244,10 @@ class VideoSniffer {
 
   static String _headerName(String name) => name
       .split('-')
-      .map((e) => e.isEmpty ? e : e[0].toUpperCase() + e.substring(1).toLowerCase())
+      .map(
+        (e) =>
+            e.isEmpty ? e : e[0].toUpperCase() + e.substring(1).toLowerCase(),
+      )
       .join('-');
 
   static const _handlerName = 'veneraSniff';
@@ -239,6 +262,8 @@ class VideoSniffer {
 (function () {
   if (window.__veneraSniff) return;
   window.__veneraSniff = true;
+  var native = window.webkit && window.webkit.messageHandlers &&
+      window.webkit.messageHandlers.veneraSniff;
   function policy(own) {
     var values = [];
     var metas = document.querySelectorAll('meta[name="referrer" i]');
@@ -251,7 +276,8 @@ class VideoSniffer {
       if (!url || typeof url !== 'string' || url.startsWith('blob:')) return;
       url = new URL(url, location.href).href;
       var bridge = window.flutter_inappwebview;
-      if (bridge && bridge.callHandler) bridge.callHandler('veneraSniff', url, location.href, kind || 'request', policy(own));
+      if (native) native.postMessage(JSON.stringify([url, location.href, kind || 'request', policy(own)]));
+      else if (bridge && bridge.callHandler) bridge.callHandler('veneraSniff', url, location.href, kind || 'request', policy(own));
     } catch (e) {}
   }
   function isPlaylist(text) {
@@ -300,7 +326,13 @@ class VideoSniffer {
     var videos = document.querySelectorAll('video, video source');
     for (var i = 0; i < videos.length; i++) {
       var v = videos[i];
-      report(v.currentSrc || v.src, 'media');
+      var src = v.currentSrc || v.src;
+      // Some players assign an HTML wrapper to src. Require media evidence
+      // for those URLs while allowing extensionless streams used by CDNs.
+      var page = native && src && /\.x?html?$/i.test(new URL(src, location.href).pathname);
+      if (!page || (v.tagName === 'VIDEO' && v.readyState >= 1)) {
+        report(src, 'media');
+      }
       if (v.tagName === 'VIDEO' && v.paused) {
         v.muted = true;
         var p = v.play();
@@ -332,6 +364,7 @@ class VideoSniffer {
     RegExp? exclude,
     Duration timeout = const Duration(seconds: 20),
     Map<String, String> headers = const {},
+    Map<String, String> initialCookies = const {},
     String? userAgent,
     String? script,
     bool embedded = false,
@@ -340,7 +373,22 @@ class VideoSniffer {
     if (!isSupported) {
       throw const WebSniffingUnsupportedException();
     }
-    await AppWebview.prepareEnvironment();
+    if (!App.isLinux) {
+      await AppWebview.prepareEnvironment();
+      if (initialCookies.isNotEmpty) {
+        final manager = CookieManager.instance(
+          webViewEnvironment: AppWebview.webViewEnvironment,
+        );
+        for (final entry in initialCookies.entries) {
+          await manager.setCookie(
+            url: WebUri(url),
+            name: entry.key,
+            value: entry.value,
+            path: '/',
+          );
+        }
+      }
+    }
     var completer = Completer<VideoSniffResult>();
     InAppWebViewController? controller;
     // What the page loaded, for the log when no stream is found.
@@ -351,7 +399,8 @@ class VideoSniffer {
     var nestedPages = <String>{url};
     var children = <HeadlessInAppWebView>[];
     var disposed = false;
-    late HeadlessInAppWebView Function(String) createWebview;
+    LinuxVideoSniffSession? linux;
+    late Future<void> Function(String) loadPage;
 
     Future<void> found(
       String streamUrl,
@@ -360,19 +409,19 @@ class VideoSniffer {
       String kind = 'request',
       String? policy,
     ]) async {
-      if (completer.isCompleted) return;
+      if (disposed || completer.isCompleted) return;
       if (seen.length < 200) seen.add("$kind $streamUrl");
       if (nested?.hasMatch(streamUrl) ?? false) {
         // Frames already run our script. Plain requests need a browsing
         // context of their own, without interrupting the parent player.
         if (kind == 'frame') {
           nestedPages.add(streamUrl);
-        } else if (!disposed && nestedPages.length < 8 && nestedPages.add(streamUrl)) {
-          var child = createWebview(streamUrl);
-          children.add(child);
-          unawaited(child.run().catchError((Object e) {
-            Log.warning('Video Sniffer', 'Nested page failed: $e');
-          }));
+        } else if (nestedPages.length < 8 && nestedPages.add(streamUrl)) {
+          unawaited(
+            loadPage(streamUrl).catchError((Object e) {
+              Log.warning('Video Sniffer', 'Nested page failed: $e');
+            }),
+          );
         }
         return;
       }
@@ -395,12 +444,13 @@ class VideoSniffer {
         );
         return;
       }
+      if (App.isLinux && candidate.url != streamUrl) requestHeaders = null;
       streamUrl = candidate.url;
-      // On Android, natively intercepted requests have the Referer the page
-      // sent, if any. Elsewhere it is unknown for them, and the frame script
-      // cannot see request headers: it is guessed from the page.
+      // Native request headers can preserve an intentionally omitted Referer.
+      // With a frame report, derive it from the page and its policy.
       if (App.isAndroid) requestHeaders ??= intercepted[streamUrl];
-      var refererKnown = App.isAndroid && requestHeaders != null;
+      var refererKnown =
+          (App.isAndroid || App.isLinux) && requestHeaders != null;
       var replay = replayHeaders(requestHeaders);
       bool has(String name) =>
           replay.keys.any((k) => k.toLowerCase() == name.toLowerCase());
@@ -413,33 +463,36 @@ class VideoSniffer {
           if (referer != null) replay['Referer'] = referer;
         }
         if (!has('user-agent')) {
-          var ua = userAgent ?? await controller?.getUA();
+          var ua = userAgent ?? linux?.userAgent ?? await controller?.getUA();
           if (ua != null) replay['User-Agent'] = ua;
         }
         if (!has('cookie')) {
-          var cookies = await CookieManager.instance(
-            webViewEnvironment: AppWebview.webViewEnvironment,
-          ).getCookies(url: WebUri(streamUrl));
-          if (cookies.isNotEmpty) {
-            replay['Cookie'] =
-                cookies.map((c) => "${c.name}=${c.value}").join('; ');
+          final String? cookie;
+          if (linux case final session?) {
+            cookie = await session.cookies(streamUrl);
+          } else {
+            final cookies = await CookieManager.instance(
+              webViewEnvironment: AppWebview.webViewEnvironment,
+            ).getCookies(url: WebUri(streamUrl));
+            cookie = cookies.map((c) => "${c.name}=${c.value}").join('; ');
           }
+          if (cookie != null && cookie.isNotEmpty) replay['Cookie'] = cookie;
         }
       } catch (e) {
         Log.warning("Video Sniffer", "Failed to read the page's headers: $e");
       }
-      if (completer.isCompleted) return;
+      if (disposed || completer.isCompleted) return;
       Log.info("Video Sniffer", "Found $streamUrl in $url");
       completer.complete(
-        VideoSniffResult(
-          streamUrl,
-          replay,
-          kind == 'm3u8' ? VideoStreamType.hls : typeOf(streamUrl),
-        ),
+        VideoSniffResult(streamUrl, replay, switch (kind) {
+          'm3u8' => VideoStreamType.hls,
+          'mpd' => VideoStreamType.dash,
+          _ => typeOf(streamUrl),
+        }, hasObservedReferrer: refererKnown),
       );
     }
 
-    createWebview = (pageUrl) => HeadlessInAppWebView(
+    HeadlessInAppWebView createWebview(String pageUrl) => HeadlessInAppWebView(
       webViewEnvironment: AppWebview.webViewEnvironment,
       initialUrlRequest: URLRequest(url: WebUri(pageUrl), headers: headers),
       initialSettings: InAppWebViewSettings(
@@ -495,9 +548,41 @@ class VideoSniffer {
       },
     );
 
-    var webview = createWebview(url);
+    if (App.isLinux) {
+      final session = LinuxVideoSniffSession((
+        reported,
+        headers,
+        frame,
+        kind,
+        policy,
+      ) {
+        // For a plain JS request, wait for the actual resource so we can
+        // replay its headers and use the final URL after any redirect.
+        if (kind == 'request' &&
+            !(nested?.hasMatch(reported) ?? false) &&
+            !(embedded && embeddedStream(reported, exclude: exclude) != null)) {
+          return;
+        }
+        unawaited(found(reported, headers, frame, kind, policy));
+      });
+      linux = session;
+      loadPage = (pageUrl) => session.open(
+        pageUrl,
+        frameScript: _frameScript,
+        headers: headers,
+        userAgent: userAgent,
+        script: script,
+      );
+    } else {
+      loadPage = (pageUrl) {
+        final webview = createWebview(pageUrl);
+        children.add(webview);
+        return webview.run();
+      };
+    }
     try {
-      await webview.run();
+      await linux?.setCookies(url, initialCookies, timeout);
+      await loadPage(url);
       return await completer.future.timeout(
         timeout,
         onTimeout: () {
@@ -514,7 +599,7 @@ class VideoSniffer {
       for (var child in children) {
         await child.dispose();
       }
-      await webview.dispose();
+      await linux?.close();
     }
   }
 }

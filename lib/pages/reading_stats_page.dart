@@ -303,7 +303,7 @@ class _BarChart extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: colors.primary,
                             borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(4),
+                              top: Radius.circular(AppRadius.xs),
                             ),
                           ),
                         ),

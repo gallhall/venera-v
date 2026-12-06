@@ -1109,6 +1109,125 @@ void main() {
           throwsA(isA<BangumiException>()));
     });
 
+    test('existing subject short review only updates comment text', () async {
+      final adapter = _Adapter((_) => (204, null));
+      final api = _api(adapter, token: 'personal-token');
+      await api.saveSubjectReview(42, 'Review',
+        initialCollectionType: BangumiCollectionType.doing,
+      );
+      final request = adapter.requests.single;
+      expect(request.uri.path, '/v0/users/-/collections/42');
+      expect(request.method, 'PATCH');
+      expect(request.data, {'comment': 'Review'});
+      expect(request.headers['Authorization'], 'Bearer personal-token');
+      expect(request.extra['maskDataInLog'], isTrue);
+    });
+
+    test('clears the short review or changes its status independently', () async {
+      final adapter = _Adapter((_) => (204, null));
+      final api = _api(adapter, token: 'personal-token');
+      await api.saveSubjectReview(42, '');
+      await api.saveSubjectReview(42, null, type: BangumiCollectionType.done);
+      expect(adapter.requests.map((request) => request.method), ['PATCH', 'PATCH']);
+      expect(adapter.requests.map((request) => request.data), [
+        {'comment': ''},
+        {'type': BangumiCollectionType.done},
+      ]);
+    });
+
+    test('deletes an episode comment by ID on official Bangumi', () async {
+      final oldNext = appdata.settings['bangumiNextApiBase'];
+      addTearDown(() => appdata.settings['bangumiNextApiBase'] = oldNext);
+      appdata.settings['bangumiNextApiBase'] = 'https://mirror.example/';
+      final adapter = _Adapter((_) => (200, {}));
+      await _api(adapter, token: 'personal-token').deleteEpisodeComment(12);
+      final request = adapter.requests.single;
+      expect(request.method, 'DELETE');
+      expect(request.uri.toString(), 'https://next.bgm.tv/p1/episodes/-/comments/12');
+      expect(request.headers['Authorization'], 'Bearer personal-token');
+      expect(request.followRedirects, isFalse);
+    });
+
+    test('updates or clears a subject rating without changing its review', () async {
+      final adapter = _Adapter((_) => (204, null));
+      final api = _api(adapter, token: 'personal-token');
+      await api.saveSubjectReview(42, null, rate: 8);
+      await api.saveSubjectReview(42, null, rate: 0);
+      expect(adapter.requests.map((request) => request.method), ['PATCH', 'PATCH']);
+      expect(adapter.requests.map((request) => request.data), [
+        {'rate': 8},
+        {'rate': 0},
+      ]);
+    });
+
+    test('first subject short review only creates with a selected status', () async {
+      final adapter = _Adapter((request) =>
+          request.method == 'PATCH' ? (404, {'title': 'subject not collected'}) : (204, null));
+      final api = _api(adapter, token: 'personal-token');
+      await expectLater(
+        api.saveSubjectReview(42, 'Review'),
+        throwsA(isA<BangumiException>().having((e) => e.statusCode, 'status', 404)),
+      );
+      expect(adapter.requests.single.method, 'PATCH');
+      adapter.requests.clear();
+      await api.saveSubjectReview(42, 'Review',
+        initialCollectionType: BangumiCollectionType.doing,
+      );
+      expect(adapter.requests.map((r) => r.method), ['PATCH', 'POST']);
+      expect(adapter.requests.last.data, {
+        'type': BangumiCollectionType.doing, 'comment': 'Review',
+      });
+    });
+
+    test('creates a collection for a first rating without a review', () async {
+      final adapter = _Adapter((request) => request.method == 'PATCH'
+          ? (404, {'title': 'subject not collected'})
+          : (204, null));
+      final api = _api(adapter, token: 'personal-token');
+      await api.saveSubjectReview(42, null,
+        rate: 7,
+        initialCollectionType: BangumiCollectionType.doing,
+      );
+      expect(adapter.requests.map((request) => request.method), ['PATCH', 'POST']);
+      expect(adapter.requests.last.data, {
+        'type': BangumiCollectionType.doing,
+        'rate': 7,
+      });
+    });
+
+    test('posts the comment and verification only to official Bangumi', () async {
+      final oldNext = appdata.settings['bangumiNextApiBase'];
+      addTearDown(() => appdata.settings['bangumiNextApiBase'] = oldNext);
+      appdata.settings['bangumiNextApiBase'] = 'https://mirror.example/';
+      final adapter = _Adapter((_) => (200, {'id': 9}));
+      await _api(adapter, token: 'personal-token').postEpisodeComment(
+        123, content: 'My comment', turnstileToken: 'verified',
+      );
+      final request = adapter.requests.single;
+      expect(request.uri.toString(), 'https://next.bgm.tv/p1/episodes/123/comments');
+      expect(request.method, 'POST');
+      expect(request.data, {'content': 'My comment', 'turnstileToken': 'verified'});
+      expect(request.headers['Authorization'], 'Bearer personal-token');
+      expect(request.extra['maskDataInLog'], isTrue);
+      expect(request.followRedirects, isFalse);
+    });
+
+    test('posting preserves missing scope and requires a confirmed ID', () async {
+      final adapter = _Adapter((request) => request.uri.path.contains('/123/')
+          ? (403, {'code': 'MISSING_SCOPE'})
+          : (200, {'message': 'Unexpected response'}));
+      final api = _api(adapter);
+      await expectLater(
+        api.postEpisodeComment(123, content: 'Text', turnstileToken: 'verified'),
+        throwsA(isA<BangumiException>()
+            .having((e) => e.code, 'code', 'MISSING_SCOPE')),
+      );
+      await expectLater(
+        api.postEpisodeComment(124, content: 'Text', turnstileToken: 'verified'),
+        throwsA(isA<BangumiException>()),
+      );
+    });
+
     test('loads public comments with paging and no token', () async {
       var adapter = _Adapter(
         (o) => (

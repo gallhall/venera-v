@@ -17,6 +17,9 @@ class HistoryImageProvider
   final History history;
 
   @override
+  bool get handleLoadingErrorsLocally => true;
+
+  @override
   Future<Uint8List> load(chunkEvents, checkStop) async {
     var url = history.cover;
     if (!url.contains('/')) {

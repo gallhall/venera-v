@@ -164,6 +164,41 @@ void main() {
   setUp(() { f = Fixture(); });
   tearDown(() { f.matcher.dispose(); });
 
+  test('stopping the matcher discards an in-flight result before disposal',
+      () async {
+    final response = Completer<Page>();
+    f.search.pages[('a', subject.nameCn)] = () => response.future;
+    f.matcher.syncSources([source('a')]);
+    await flush();
+    expect(f.matcher.rows.single.loading, isTrue);
+
+    f.matcher.stop();
+    response.complete(result([comic('a')]));
+    await flush();
+
+    expect(f.matcher.current, isNull);
+    expect(f.matcher.candidates, isEmpty);
+    expect(f.cache.read(subject.id, 'a'), isNull);
+    expect(f.memory.writes, isEmpty);
+  });
+
+  test('a new alias updates matches among previously returned titles', () async {
+    const alias = 'A Carefully Chosen Alias';
+    f.answer('a', subject.nameCn, [
+      comic('a'),
+      comic('a', 'alternate', alias),
+    ]);
+    final a = source('a');
+    f.matcher.syncSources([a]);
+    await flush();
+    expect(identities(f.matcher.candidates), ['a:item']);
+
+    f.memory.aliases.add(alias);
+    f.matcher.syncSources([a, source('b')]);
+    await flush();
+    expect(identities(f.matcher.candidates), ['a:item', 'a:alternate']);
+  });
+
   test('unavailable sniffing sources stay visible and settled without searching', () async {
     var previous = PlatformCapabilities.instance;
     addTearDown(() {

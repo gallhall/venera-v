@@ -38,7 +38,17 @@ class DanmakuEpisode {
   /// Bilibili only: the length, which gives the number of comment segments.
   final Duration? duration;
 
-  const DanmakuEpisode(this.id, this.title, this.number, {this.duration});
+  /// Bilibili's video ID for discussion, distinct from the danmaku CID.
+  final int? bilibiliAid;
+
+  /// Position in the season before trailers have been removed.
+  final int? bilibiliIndex;
+
+  const DanmakuEpisode(this.id, this.title, this.number, {
+    this.duration,
+    this.bilibiliAid,
+    this.bilibiliIndex,
+  });
 
   factory DanmakuEpisode.fromJson(Map json) => DanmakuEpisode(
     (json['episodeId'] as num).toInt(),
@@ -169,6 +179,9 @@ DanmakuEpisode? matchDanmakuEpisode(
         return episode;
       }
     }
+  }
+  if (episodes.any((episode) => episode.bilibiliIndex != null)) {
+    return episodes.where((episode) => episode.bilibiliIndex == index).firstOrNull;
   }
   return index >= 0 && index < episodes.length ? episodes[index] : null;
 }

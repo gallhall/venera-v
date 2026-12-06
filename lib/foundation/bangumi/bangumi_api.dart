@@ -13,8 +13,9 @@ class BangumiException implements Exception {
   final int? statusCode;
 
   final String message;
+  final String? code;
 
-  const BangumiException(this.statusCode, this.message);
+  const BangumiException(this.statusCode, this.message, {this.code});
 
   @override
   String toString() => message;
@@ -134,6 +135,31 @@ class BangumiApi {
     ));
   }
 
+  Future<void> postEpisodeComment(
+    int episodeId, {
+    required String content,
+    required String turnstileToken,
+  }) async {
+    // Verification is issued for Bangumi's official origin.
+    final result = await _request(
+      'POST',
+      'https://next.bgm.tv/p1/episodes/$episodeId/comments',
+      body: {'content': content, 'turnstileToken': turnstileToken},
+      protectBody: true,
+    );
+    if (result is! Map || result['id'] is! int) {
+      throw BangumiException(null, 'Bangumi did not confirm the comment'.tl);
+    }
+  }
+
+  Future<void> deleteEpisodeComment(int commentId) async {
+    await _request(
+      'DELETE',
+      'https://next.bgm.tv/p1/episodes/-/comments/$commentId',
+      protectBody: true,
+    );
+  }
+
   /// The main episodes of a subject, in order.
   Future<List<BangumiEpisode>> episodes(int subjectId) async {
     const limit = 200;
@@ -187,6 +213,36 @@ class BangumiApi {
       '/v0/users/-/collections/$subjectId',
       body: {'type': ?type, 'rate': ?rate, 'ep_status': ?epStatus},
     );
+  }
+
+  /// Updates only the changed fields. An initial status is used only when
+  /// creating a collection. An empty comment clears the published review.
+  Future<void> saveSubjectReview(
+    int subjectId,
+    String? comment, {
+    int? rate,
+    int? type,
+    int? initialCollectionType,
+  }) async {
+    final changes = {'comment': ?comment, 'rate': ?rate, 'type': ?type};
+    if (changes.isEmpty) return;
+    final path = '/v0/users/-/collections/$subjectId';
+    try {
+      await _request(
+        'PATCH',
+        path,
+        body: changes,
+        protectBody: true,
+      );
+    } on BangumiException catch (e) {
+      if (e.statusCode != 404 || initialCollectionType == null) rethrow;
+      await _request(
+        'POST',
+        path,
+        body: {'type': initialCollectionType, ...changes},
+        protectBody: true,
+      );
+    }
   }
 
   /// How the main episodes of a subject are in the collection of the
@@ -291,6 +347,7 @@ class BangumiApi {
     Map<String, dynamic>? query,
     Object? body,
     bool allowNotFound = false,
+    bool protectBody = false,
   }) async {
     Response response;
     try {
@@ -300,6 +357,7 @@ class BangumiApi {
         queryParameters: query,
         options: Options(
           method: method,
+          followRedirects: !protectBody,
           responseType: ResponseType.plain,
           validateStatus: (_) => true,
           headers: {
@@ -312,6 +370,7 @@ class BangumiApi {
           },
           extra: {
             'maskHeadersInLog': ['Authorization'],
+            if (protectBody) 'maskDataInLog': true,
             'connectTimeout': const Duration(seconds: 8),
           },
         ),
@@ -335,7 +394,12 @@ class BangumiApi {
     var data = _decode(response.data);
     if (status >= 200 && status < 300) return data;
     if (allowNotFound && status == 404) return null;
-    throw BangumiException(status, _errorMessage(status, data));
+    final code = data is Map ? data['code'] : null;
+    throw BangumiException(
+      status,
+      _errorMessage(status, data),
+      code: code is String ? code : null,
+    );
   }
 
   static dynamic _decode(Object? data) {

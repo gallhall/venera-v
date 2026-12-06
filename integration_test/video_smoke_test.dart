@@ -26,6 +26,8 @@ import 'package:venera/pages/video/video_player_page.dart';
 import 'package:venera/utils/import_video.dart';
 import 'package:venera/utils/translations.dart';
 
+import 'linux_video_sniffer_fixture.dart' show verifyLinuxVideoSniffing;
+
 /// Runs the whole app and goes through the video features as a user would:
 /// online playback, web page sniffing, importing a local video, playing it
 /// in the player page and exporting it. Made for the macOS CI runner (see
@@ -173,6 +175,10 @@ void main() {
       reason: 'the main page',
     );
     debugPrint('SMOKE: app started on ${Platform.operatingSystem}');
+    if (Platform.isLinux) {
+      await verifyLinuxVideoSniffing();
+      debugPrint('SMOKE: WebKitGTK sniffing PASS');
+    }
     temp = await Directory.systemTemp.createTemp('venera_smoke');
     final artifacts = await Directory(
       '${App.cachePath}/smoke',
@@ -291,9 +297,8 @@ https://test-streams.mux.dev/x36xhzz/url_0/url_464/193039199_mp4_h264_aac_hd_7.t
       debugPrint('SMOKE: HLS stream played, video $videoSize');
     }
 
-    // Web page sniffing, with WKWebView on macOS.
-    debugPrint('SMOKE: sniffing $_sniffPage');
-    if (VideoSniffer.isSupported) {
+    if (!Platform.isLinux && VideoSniffer.isSupported) {
+      debugPrint('SMOKE: sniffing $_sniffPage');
       var result = await pumpFuture(
         tester,
         VideoSniffer.sniff(_sniffPage, timeout: const Duration(seconds: 40)),
@@ -304,7 +309,7 @@ https://test-streams.mux.dev/x36xhzz/url_0/url_464/193039199_mp4_h264_aac_hd_7.t
       debugPrint('SMOKE: sniffed ${result.url}');
       await playStream(VideoStreamRequest(result.url), 'sniffed HLS');
       debugPrint('SMOKE: sniffing PASS');
-    } else {
+    } else if (!Platform.isLinux) {
       debugPrint(
         'SMOKE: sniffing SKIP: VideoSniffer is unsupported on ${Platform.operatingSystem}',
       );

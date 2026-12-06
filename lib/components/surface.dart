@@ -77,6 +77,31 @@ class AppCard extends StatelessWidget {
   }
 }
 
+class AppAccountTile extends StatelessWidget {
+  const AppAccountTile({
+    super.key,
+    required this.title,
+    required this.status,
+    required this.actionLabel,
+    required this.onAction,
+  });
+
+  final String title;
+  final String status;
+  final String actionLabel;
+  final VoidCallback? onAction;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    title: Text(title),
+    subtitle: Text(status),
+    trailing: FilledButton.tonal(
+      onPressed: onAction,
+      child: Text(actionLabel),
+    ).minimumHeight(32),
+  );
+}
+
 class AppBadge extends StatelessWidget {
   const AppBadge(
     this.text, {
@@ -279,6 +304,19 @@ Future<T?> showOptionsSheet<T>(
     ),
   );
 }
+
+/// Opens a bottom-aligned form with room for the keyboard and outside dismissal.
+Future<T?> showFormSheet<T>(
+  BuildContext context, {
+  required WidgetBuilder builder,
+}) => showModalBottomSheet<T>(
+  context: context,
+  isScrollControlled: true,
+  useSafeArea: true,
+  enableDrag: false,
+  constraints: const BoxConstraints(maxWidth: 800),
+  builder: builder,
+);
 
 /// Actions always use a bottom sheet on mobile, including tablets.
 Future<void> showActionSheet(
@@ -854,23 +892,15 @@ class PosterHeader extends StatelessWidget {
                         color: colors.surface,
                         child: backdrop == null
                             ? null
-                            : RepaintBoundary(
-                                child: Opacity(
-                                  opacity: 0.45,
-                                  child: ImageFiltered(
-                                    imageFilter: ui.ImageFilter.blur(
-                                      sigmaX: 24,
-                                      sigmaY: 24,
+                            : LayoutBuilder(
+                                builder: (context, constraints) =>
+                                    _BlurredPoster(
+                                      provider: backdrop!,
+                                      size: Size(
+                                        constraints.maxWidth,
+                                        constraints.maxHeight - overscroll,
+                                      ),
                                     ),
-                                    child: Image(
-                                      image: backdrop!,
-                                      fit: BoxFit.cover,
-                                      excludeFromSemantics: true,
-                                      errorBuilder: (context, error, stack) =>
-                                          const SizedBox.shrink(),
-                                    ),
-                                  ),
-                                ),
                               ),
                       ),
                     ),
@@ -907,23 +937,10 @@ class PosterHeader extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
+            SizedBox(
               width: coverHeight * 0.72,
               height: coverHeight,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Colors.black26,
-                    blurRadius: 12,
-                    offset: Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                child: cover,
-              ),
+              child: _buildCover(),
             ),
             const SizedBox(width: 16),
             Expanded(
@@ -943,6 +960,148 @@ class PosterHeader extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildCover() {
+    const radius = BorderRadius.all(Radius.circular(AppRadius.md));
+    // Windows showed a slow first raster frame for the blurred BoxShadow
+    // during the slide. Elevation keeps the shadow without that blur.
+    if (App.isWindows) {
+      return PhysicalModel(
+        color: Colors.transparent,
+        shadowColor: Colors.black54,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        elevation: 8,
+        child: cover,
+      );
+    }
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        borderRadius: radius,
+        boxShadow: [
+          BoxShadow(color: Colors.black26, blurRadius: 12, offset: Offset(0, 4)),
+        ],
+      ),
+      child: ClipRRect(borderRadius: radius, child: cover),
+    );
+  }
+}
+
+/// Rasterizes the blur at reduced resolution once per cover and size.
+class _BlurredPoster extends StatefulWidget {
+  const _BlurredPoster({required this.provider, required this.size});
+
+  final ImageProvider provider;
+  final Size size;
+
+  @override
+  State<_BlurredPoster> createState() => _BlurredPosterState();
+}
+
+class _BlurredPosterState extends State<_BlurredPoster> {
+  // This bitmap is only used behind the sharp cover. One pixel per four
+  // logical pixels is enough for a 24-logical-pixel blur radius.
+  static const _scale = 0.25;
+  ImageStream? _stream;
+  ImageInfo? _cover;
+  ui.Image? _blurred;
+  int _revision = 0;
+
+  late final _listener = ImageStreamListener(
+    _onImage,
+    onError: (error, stack) {},
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _resolveCover();
+  }
+
+  @override
+  void didUpdateWidget(covariant _BlurredPoster oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.provider != widget.provider) {
+      _resolveCover();
+    } else if (oldWidget.size != widget.size) {
+      _renderBlur();
+    }
+  }
+
+  void _resolveCover() {
+    final next = widget.provider.resolve(createLocalImageConfiguration(context));
+    if (_stream?.key == next.key) return;
+    _revision++;
+    _stream?.removeListener(_listener);
+    _cover?.dispose();
+    _cover = null;
+    _blurred?.dispose();
+    _blurred = null;
+    _stream = next..addListener(_listener);
+  }
+
+  void _onImage(ImageInfo image, bool synchronousCall) {
+    _cover?.dispose();
+    _cover = image;
+    _renderBlur();
+  }
+
+  Future<void> _renderBlur() async {
+    final revision = ++_revision;
+    final cover = _cover;
+    if (cover == null || widget.size.isEmpty) return;
+
+    final width = (widget.size.width * _scale).ceil();
+    final height = (widget.size.height * _scale).ceil();
+    final bounds = Rect.fromLTWH(0, 0, width.toDouble(), height.toDouble());
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder, bounds);
+    canvas.saveLayer(
+      bounds,
+      Paint()
+        ..imageFilter = ui.ImageFilter.blur(
+          sigmaX: 24 * _scale,
+          sigmaY: 24 * _scale,
+        ),
+    );
+    paintImage(
+      canvas: canvas,
+      rect: bounds,
+      image: cover.image,
+      fit: BoxFit.cover,
+    );
+    canvas.restore();
+    final picture = recorder.endRecording();
+
+    try {
+      final blurred = await picture.toImage(width, height);
+      if (!mounted || revision != _revision) {
+        blurred.dispose();
+        return;
+      }
+      setState(() {
+        _blurred?.dispose();
+        _blurred = blurred;
+      });
+    } finally {
+      picture.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    _stream?.removeListener(_listener);
+    _cover?.dispose();
+    _blurred?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RawImage(
+    image: _blurred,
+    fit: BoxFit.fill,
+    opacity: const AlwaysStoppedAnimation(0.45),
+  );
 }
 
 /// The poster and floating back button shown while details are loading.
@@ -975,16 +1134,19 @@ class DetailsLoadingView extends StatelessWidget {
       children: [
         Column(
           children: [
-            PosterHeader(
-              topInset: MediaQuery.paddingOf(context).top + 56,
-              backdrop: cover,
-              cover: coverWidget,
-              title: title == null
-                  ? const SizedBox.shrink()
-                  : Text(
-                      title!,
-                      style: ts.s20.copyWith(fontWeight: FontWeight.w600),
-                    ),
+            AppContentWidth(
+              child: PosterHeader(
+                topInset: MediaQuery.paddingOf(context).top +
+                    MediaQuery.textScalerOf(context).scale(56),
+                backdrop: cover,
+                cover: coverWidget,
+                title: title == null
+                    ? const SizedBox.shrink()
+                    : Text(
+                        title!,
+                        style: ts.s20.copyWith(fontWeight: FontWeight.w600),
+                      ),
+              ),
             ),
             const _DetailsLoadingIndicator(),
           ],
