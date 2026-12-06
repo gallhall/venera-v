@@ -14,6 +14,8 @@ namespace {
 constexpr char kChannel[] = "venera/linux_video_sniffer";
 constexpr char kPageData[] = "venera-sniff-page";
 constexpr char kLastRequest[] = "venera-sniff-request";
+// G_CONNECT_DEFAULT is only available starting with GLib 2.74.
+constexpr auto kDefaultSignalFlags = static_cast<GConnectFlags>(0);
 
 struct Page {
   Page(FlMethodChannel* channel, int64_t job) : job(job) {
@@ -119,10 +121,10 @@ void on_resource_started(WebKitWebView* view, WebKitWebResource* resource,
                          WebKitURIRequest* request, gpointer) {
   remember_request(resource, request);
   g_signal_connect_object(resource, "sent-request", G_CALLBACK(on_sent_request),
-                          view, G_CONNECT_DEFAULT);
+                          view, kDefaultSignalFlags);
   g_signal_connect_object(resource, "notify::response",
                           G_CALLBACK(on_resource_response), view,
-                          G_CONNECT_DEFAULT);
+                          kDefaultSignalFlags);
 }
 
 void on_load_changed(WebKitWebView* view, WebKitLoadEvent event, gpointer) {
@@ -177,7 +179,7 @@ void open_page(FlMethodChannel* channel, Session& session, int64_t id,
   g_object_set_data_full(G_OBJECT(view), "venera-page-script",
                          g_strdup(string_arg(args, "script")), g_free);
   g_signal_connect_object(manager, "script-message-received::veneraSniff",
-                          G_CALLBACK(on_script_message), view, G_CONNECT_DEFAULT);
+                          G_CALLBACK(on_script_message), view, kDefaultSignalFlags);
   webkit_user_content_manager_register_script_message_handler(manager, "veneraSniff");
   auto* bridge = webkit_user_script_new(
       string_arg(args, "frameScript"), WEBKIT_USER_CONTENT_INJECT_ALL_FRAMES,
