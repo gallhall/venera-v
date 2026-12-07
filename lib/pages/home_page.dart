@@ -1,3 +1,4 @@
+import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'package:flutter/material.dart';
 import 'package:sliver_tools/sliver_tools.dart';
 import 'package:url_launcher/url_launcher_string.dart';
@@ -236,7 +237,14 @@ class _SyncDataWidgetState extends State<_SyncDataWidget> {
       title: 'Download data'.tl,
       content:
           'Replace the data on this device with the full backup on WebDAV?'.tl,
-      onConfirm: () => DataSync().restore(),
+      onConfirm: () async {
+        final result = await DataSync().restore();
+        if (!mounted) return;
+        context.showMessage(
+          message: result.errorMessage ??
+              (result.data ? 'Done'.tl : 'No backup operation was completed'.tl),
+        );
+      },
     );
   }
 
@@ -451,7 +459,7 @@ class _HomeBentoGrid extends StatelessWidget {
     ComicSourceManager().availableUpdates.forEach((key, version) {
       var source = ComicSource.find(key);
       if (source != null && source.isEnabled) {
-        if (ComicSourcePage.isNewer(source, version)) {
+        if (SourceInstallation.isNewer(source, version)) {
           c++;
         }
       }

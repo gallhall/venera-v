@@ -1,3 +1,4 @@
+import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
 
@@ -16,10 +17,10 @@ import 'package:venera/foundation/sync/sync_service.dart';
 import 'package:venera/network/cookie_jar.dart';
 import 'package:venera/foundation/platform/app_channel.dart';
 import 'package:venera/network/download_notification.dart';
-import 'package:venera/pages/comic_source_page.dart';
 import 'package:venera/pages/follow_updates_page.dart';
 import 'package:venera/pages/settings/settings_page.dart';
 import 'package:venera/utils/app_links.dart';
+import 'package:venera/utils/backup_restore.dart';
 import 'package:venera/utils/handle_text_share.dart';
 import 'package:venera/utils/opencc.dart';
 import 'package:venera/utils/tags_translation.dart';
@@ -58,6 +59,7 @@ Future<void> init() async {
     "venera-v ${App.version} on ${Platform.operatingSystem} "
         "${Platform.operatingSystemVersion}",
   );
+  BackupRestoreFiles(App.dataPath).recover();
   await _step("Cookies", SingleInstanceCookieJar.createInstance);
   try {
     var futures = [
@@ -145,7 +147,7 @@ Future<void> _checkAppUpdates() async {
   }
   appdata.implicitData['lastCheckUpdate'] = now;
   appdata.writeImplicitData();
-  ComicSourcePage.checkComicSourceUpdate();
+  SourceInstallation.checkUpdates();
   if (appdata.settings['checkUpdateOnStart']) {
     await checkUpdateUi(false, true);
   }

@@ -1,11 +1,18 @@
 name: Linux smoke test
 on:
   workflow_dispatch: {}
-  # Checks changes to the workflow itself. Other branches run it by hand:
-  # gh workflow run linux_smoke.yml --ref <branch>
   pull_request:
     paths:
-      - .github/workflows/linux_smoke.yml
+      - '.github/workflows/linux_smoke.yml'
+      - 'integration_test/**'
+      - 'linux/**'
+      - 'packages/**'
+      - 'lib/foundation/platform/**'
+      - 'lib/foundation/video/**'
+      - 'lib/pages/video/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'rust-toolchain.toml'
 
 # Builds the Linux app, runs the video smoke test in it under a virtual X
 # display, and uploads the release bundle, which runs without installing

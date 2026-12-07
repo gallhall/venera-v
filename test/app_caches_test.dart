@@ -61,29 +61,32 @@ void main() {
     expect(await all.totalSize(), 155);
   });
 
-  test('clearing everything keeps image favorites and files of others', () async {
-    await write('danmaku/1.json', 10);
-    await write('ad_free_hls/a.m3u8', 3);
-    await write('temp_data/history.db', 20);
-    await write('comics_export.zip', 5);
-    await write('1700000000.venera', 5);
-    await write('archive_downloading/comic.zip', 9);
-    await write('image_favorites/abc', 1000);
-    await write('WebView/Cache/data', 1000);
-    var all = caches();
-    await all.clearAll();
-    expect(imagesCleared, 1);
-    expect(torrentsCleared, 1);
-    expect(exists('danmaku/1.json'), isFalse);
-    expect(exists('ad_free_hls/a.m3u8'), isFalse);
-    expect(exists('temp_data/history.db'), isFalse);
-    expect(exists('comics_export.zip'), isFalse);
-    expect(exists('1700000000.venera'), isFalse);
-    expect(exists('archive_downloading/comic.zip'), isFalse);
-    expect(exists('image_favorites/abc'), isTrue);
-    expect(exists('WebView/Cache/data'), isTrue);
-    expect(await all.totalSize(), 7);
-  });
+  test(
+    'clearing everything keeps image favorites and files of others',
+    () async {
+      await write('danmaku/1.json', 10);
+      await write('ad_free_hls/a.m3u8', 3);
+      await write('temp_data/history.db', 20);
+      await write('comics_export.zip', 5);
+      await write('1700000000.venera', 5);
+      await write('archive_downloading/comic.zip', 9);
+      await write('image_favorites/abc', 1000);
+      await write('WebView/Cache/data', 1000);
+      var all = caches();
+      await all.clearAll();
+      expect(imagesCleared, 1);
+      expect(torrentsCleared, 1);
+      expect(exists('danmaku/1.json'), isFalse);
+      expect(exists('ad_free_hls/a.m3u8'), isFalse);
+      expect(exists('temp_data/history.db'), isFalse);
+      expect(exists('comics_export.zip'), isFalse);
+      expect(exists('1700000000.venera'), isFalse);
+      expect(exists('archive_downloading/comic.zip'), isFalse);
+      expect(exists('image_favorites/abc'), isTrue);
+      expect(exists('WebView/Cache/data'), isTrue);
+      expect(await all.totalSize(), 7);
+    },
+  );
 
   test('the archive of a running download is left alone', () async {
     await write('archive_downloading/comic.zip', 9);
@@ -111,6 +114,36 @@ void main() {
     await temporary.clear();
     expect(exists('1700000000.venera'), isFalse);
     expect(exists('temp_data/history.db'), isFalse);
+  });
+
+  test('clearing temporary files keeps two live operations', () async {
+    await write('venera-operation-orphan/.in-use', 1);
+    await write('venera-operation-orphan/data.venera', 5);
+    final temporary = named(caches(), 'Import and export temporary files');
+    late Directory first;
+    late Directory second;
+    await caches().withTemporaryDirectory((directory) async {
+      first = directory;
+      await File('${first.path}/data.venera').writeAsString('first backup');
+      await caches().withTemporaryDirectory((directory) async {
+        second = directory;
+        expect(first.path, isNot(second.path));
+        final input = await File(
+          '${second.path}/data.venera',
+        ).writeAsString('second backup');
+        expect(await temporary.size(), 5);
+        await temporary.clear();
+        expect(exists('venera-operation-orphan'), isFalse);
+        expect(await input.readAsString(), 'second backup');
+        expect(
+          await File('${first.path}/data.venera').readAsString(),
+          'first backup',
+        );
+      });
+      expect(second.existsSync(), isFalse);
+      expect(first.existsSync(), isTrue);
+    });
+    expect(first.existsSync(), isFalse);
   });
 
   test('a cache that fails to clear does not keep the others', () async {

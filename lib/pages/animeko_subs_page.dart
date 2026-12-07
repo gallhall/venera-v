@@ -1,3 +1,4 @@
+import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'package:flutter/material.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -6,7 +7,6 @@ import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/utils/translations.dart';
 
-import 'comic_source_page.dart';
 import 'source_repo_page.dart';
 
 class AnimekoSubsPage extends StatefulWidget {
@@ -71,17 +71,8 @@ class _AnimekoSubsPageState extends State<AnimekoSubsPage> {
   }
 
   Future<void> install(AnimekoSourceConfig entry) async {
-    var installed = ComicSource.find(entry.key);
-    if (installed == null) {
-      ComicSourcePage.onSourceAdded(
-        await AnimekoSource.install(entry, entry.subscription),
-      );
-    } else {
-      await AnimekoSource.saveUpdate(installed, entry);
-      ComicSourceManager().availableUpdates.remove(entry.key);
-      await ComicSourceManager().reload();
-      App.forceRebuild();
-    }
+    await SourceInstallation.installAnimeko(entry);
+    App.forceRebuild();
   }
 
   @override
@@ -118,7 +109,7 @@ class _AnimekoSubsPageState extends State<AnimekoSubsPage> {
             isSupported: entry.isSupported,
             isInstalled: installed != null,
             hasUpdate: installed != null &&
-                ComicSourcePage.isNewer(installed, entry.version),
+                SourceInstallation.isNewer(installed, entry.version),
           );
         },
         perform: () => install(entry),

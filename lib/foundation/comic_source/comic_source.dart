@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_qjs/flutter_qjs.dart';
+import 'package:uuid/uuid.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'source_enablement.dart';
@@ -123,6 +124,7 @@ class ComicSourceManager with ChangeNotifier, Init {
 
   void remove(String key) {
     _sources.removeWhere((element) => element.key == key);
+    _availableUpdates.remove(key);
     notifyListeners();
   }
 
@@ -131,9 +133,20 @@ class ComicSourceManager with ChangeNotifier, Init {
   /// Key is the source key, value is the version.
   final _availableUpdates = <String, String>{};
 
-  void updateAvailableUpdates(Map<String, String> updates) {
-    _availableUpdates.addAll(updates);
+  void updateAvailableUpdates(Map<String, String?> checked) {
+    for (final entry in checked.entries) {
+      if (entry.value case final version?) {
+        _availableUpdates[entry.key] = version;
+      } else {
+        _availableUpdates.remove(entry.key);
+      }
+    }
     notifyListeners();
+  }
+
+  void replaceInstalledSource(ComicSource source, {String? remainingUpdate}) {
+    replaceSyncedSource(source.key, source);
+    updateAvailableUpdates({source.key: remainingUpdate});
   }
 
   Map<String, String> get availableUpdates => Map.from(_availableUpdates);

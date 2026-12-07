@@ -58,6 +58,58 @@ class AppCaches {
   final bool Function() _downloading;
   final bool Function() _syncing;
 
+  static const _operationPrefix = 'venera-operation-';
+  static const _leaseName = '.in-use';
+  static final _activeDirectories = <String>{};
+
+  /// Owns temporary data throughout [use], including while a file is being
+  /// read by a picker or uploaded. A stopped process leaves a reclaimable
+  /// directory in the cache.
+  Future<T> withTemporaryDirectory<T>(
+    Future<T> Function(Directory directory) use,
+  ) async {
+    final directory = Directory(root).createTempSync(_operationPrefix);
+    final path = directory.absolute.path;
+    _activeDirectories.add(path);
+    RandomAccessFile? lease;
+    try {
+      lease = directory.joinFile(_leaseName).openSync(mode: FileMode.write);
+      lease.lockSync(FileLock.exclusive);
+      lease.writeByteSync(1);
+      lease.flushSync();
+      return await use(directory);
+    } finally {
+      try {
+        lease?.closeSync();
+      } finally {
+        try {
+          await directory.deleteIgnoreError(recursive: true);
+        } finally {
+          _activeDirectories.remove(path);
+        }
+      }
+    }
+  }
+
+  static bool _canReclaim(Directory directory) {
+    if (_activeDirectories.contains(directory.absolute.path)) return false;
+    final marker = directory.joinFile(_leaseName);
+    // A second process can see the directory just before its owner locks it.
+    // The marker is written with the lock held.
+    try {
+      if (marker.lengthSync() == 0) return false;
+      final lease = marker.openSync(mode: FileMode.append);
+      try {
+        lease.lockSync(FileLock.exclusive);
+        return true;
+      } finally {
+        lease.closeSync();
+      }
+    } on FileSystemException {
+      return false;
+    }
+  }
+
   static Future<void> _clearIdleTorrents() async {
     var streamer = TorrentStreamer.instance;
     if (streamer is DartTorrentStreamer) {
@@ -128,7 +180,11 @@ class AppCaches {
     try {
       await for (var entry in Directory(root).list(followLinks: false)) {
         // Backups, and files imported through a copy.
-        if (entry is File &&
+        if (entry is Directory && entry.name.startsWith(_operationPrefix)) {
+          if (_canReclaim(entry)) {
+            names.add(entry.name);
+          }
+        } else if (entry is File &&
             (!syncing && entry.name.endsWith('.venera') ||
                 entry.name.startsWith('import_'))) {
           names.add(entry.name);
@@ -154,7 +210,7 @@ class AppCaches {
         if (await Directory(path).exists()) {
           await for (var entry in Directory(path)
               .list(recursive: true, followLinks: false)) {
-            if (entry is File) {
+            if (entry is File && entry.name != _leaseName) {
               try {
                 total += await entry.length();
               } on FileSystemException {
@@ -180,7 +236,12 @@ class AppCaches {
         if (await FileSystemEntity.isLink(path)) {
           continue;
         }
-        if (await Directory(path).exists()) {
+        if (name.startsWith(_operationPrefix)) {
+          final directory = Directory(path);
+          if (_canReclaim(directory)) {
+            await directory.deleteIfExists(recursive: true);
+          }
+        } else if (await Directory(path).exists()) {
           await for (var entry in Directory(path).list(followLinks: false)) {
             try {
               await entry.delete(recursive: true);

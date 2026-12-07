@@ -10,6 +10,7 @@ import 'package:venera/pages/webview.dart';
 
 import 'web_sniffing_unsupported_exception.dart';
 import 'linux_video_sniff_session.dart';
+import 'video_sniff_operation.dart';
 
 export 'web_sniffing_unsupported_exception.dart';
 
@@ -373,23 +374,9 @@ class VideoSniffer {
     if (!isSupported) {
       throw const WebSniffingUnsupportedException();
     }
-    if (!App.isLinux) {
-      await AppWebview.prepareEnvironment();
-      if (initialCookies.isNotEmpty) {
-        final manager = CookieManager.instance(
-          webViewEnvironment: AppWebview.webViewEnvironment,
-        );
-        for (final entry in initialCookies.entries) {
-          await manager.setCookie(
-            url: WebUri(url),
-            name: entry.key,
-            value: entry.value,
-            path: '/',
-          );
-        }
-      }
-    }
-    var completer = Completer<VideoSniffResult>();
+    final operation = VideoSniffOperation<VideoSniffResult>(
+      (error, stack) => Log.warning('Video Sniffer', 'Could not close page: $error'),
+    );
     InAppWebViewController? controller;
     // What the page loaded, for the log when no stream is found.
     var seen = <String>{};
@@ -397,8 +384,6 @@ class VideoSniffer {
     var intercepted = <String, Map<String, String>>{};
     Timer? embeddedTimer;
     var nestedPages = <String>{url};
-    var children = <HeadlessInAppWebView>[];
-    var disposed = false;
     LinuxVideoSniffSession? linux;
     late Future<void> Function(String) loadPage;
 
@@ -409,7 +394,7 @@ class VideoSniffer {
       String kind = 'request',
       String? policy,
     ]) async {
-      if (disposed || completer.isCompleted) return;
+      if (operation.finished) return;
       if (seen.length < 200) seen.add("$kind $streamUrl");
       if (nested?.hasMatch(streamUrl) ?? false) {
         // Frames already run our script. Plain requests need a browsing
@@ -481,9 +466,9 @@ class VideoSniffer {
       } catch (e) {
         Log.warning("Video Sniffer", "Failed to read the page's headers: $e");
       }
-      if (disposed || completer.isCompleted) return;
+      if (operation.finished) return;
       Log.info("Video Sniffer", "Found $streamUrl in $url");
-      completer.complete(
+      operation.found(
         VideoSniffResult(streamUrl, replay, switch (kind) {
           'm3u8' => VideoStreamType.hls,
           'mpd' => VideoStreamType.dash,
@@ -510,6 +495,7 @@ class VideoSniffer {
         ),
       ]),
       onWebViewCreated: (c) {
+        if (operation.finished) return;
         controller = c;
         c.addJavaScriptHandler(
           handlerName: _handlerName,
@@ -527,6 +513,7 @@ class VideoSniffer {
         );
       },
       shouldInterceptRequest: (c, request) async {
+        if (operation.finished) return null;
         var requestUrl = request.url.toString();
         if (intercepted.length < 1000) {
           intercepted[requestUrl] = request.headers ?? const {};
@@ -539,7 +526,7 @@ class VideoSniffer {
         if (resourceUrl != null) found(resourceUrl, null, null);
       },
       onLoadStop: (c, _) async {
-        if (script == null || completer.isCompleted) return;
+        if (script == null || operation.finished) return;
         try {
           await c.evaluateJavascript(source: script);
         } catch (e) {
@@ -566,6 +553,7 @@ class VideoSniffer {
         unawaited(found(reported, headers, frame, kind, policy));
       });
       linux = session;
+      operation.onClose(session.close);
       loadPage = (pageUrl) => session.open(
         pageUrl,
         frameScript: _frameScript,
@@ -575,31 +563,57 @@ class VideoSniffer {
       );
     } else {
       loadPage = (pageUrl) {
+        if (operation.finished) return Future<void>.value();
         final webview = createWebview(pageUrl);
-        children.add(webview);
-        return webview.run();
+        final starting = webview.run();
+        operation.onClose(() async {
+          if (!webview.isRunning()) {
+            // Some platforms only support disposal after the native view starts.
+            try {
+              await starting;
+            } finally {
+              await webview.dispose();
+            }
+          } else {
+            await webview.dispose();
+          }
+        });
+        return starting;
       };
     }
-    try {
-      await linux?.setCookies(url, initialCookies, timeout);
-      await loadPage(url);
-      return await completer.future.timeout(
-        timeout,
-        onTimeout: () {
-          Log.warning(
-            "Video Sniffer",
-            "No video found in $url. Loaded:\n${seen.join('\n')}",
-          );
-          throw "No video found in $url";
-        },
-      );
-    } finally {
-      disposed = true;
-      embeddedTimer?.cancel();
-      for (var child in children) {
-        await child.dispose();
-      }
-      await linux?.close();
-    }
+    operation.onClose(() => embeddedTimer?.cancel());
+    return operation.run(
+      timeout: timeout,
+      start: () async {
+        if (linux case final session?) {
+          await session.setCookies(url, initialCookies);
+        } else {
+          await AppWebview.prepareEnvironment();
+          if (operation.finished) return;
+          if (initialCookies.isNotEmpty) {
+            final manager = CookieManager.instance(
+              webViewEnvironment: AppWebview.webViewEnvironment,
+            );
+            for (final entry in initialCookies.entries) {
+              if (operation.finished) return;
+              await manager.setCookie(
+                url: WebUri(url),
+                name: entry.key,
+                value: entry.value,
+                path: '/',
+              );
+            }
+          }
+        }
+        if (!operation.finished) await loadPage(url);
+      },
+      timeoutError: () {
+        Log.warning(
+          "Video Sniffer",
+          "No video found in $url. Loaded:\n${seen.join('\n')}",
+        );
+        return "No video found in $url";
+      },
+    );
   }
 }

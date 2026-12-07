@@ -1,3 +1,4 @@
+import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'dart:async';
 import 'dart:io' show FileSystemException;
 
@@ -10,7 +11,6 @@ import 'package:venera/foundation/log.dart';
 import 'package:venera/network/network_error.dart';
 import 'package:venera/utils/translations.dart';
 
-import 'comic_source_page.dart';
 import 'source_repo_page.dart';
 
 /// The rules of a Kazumi rule repository, to install or update them.
@@ -118,7 +118,7 @@ class _KazumiRulesPageState extends State<KazumiRulesPage> {
     final installed = ComicSource.find(item.key);
     if (installed != null) {
       if (!fromCache) {
-        await ComicSourcePage.update(installed, false);
+        await SourceInstallation.update(installed);
         App.forceRebuild();
       }
       return;
@@ -132,10 +132,10 @@ class _KazumiRulesPageState extends State<KazumiRulesPage> {
       final json = cached ?? await KazumiSource.download(url);
       if (!mounted || ComicSource.find(item.key) != null) return;
       ruleFiles[item.key] = json;
-      final source = await KazumiSource.install(json);
+      await SourceInstallation.installFile(json, item.name, expectedKey: item.key);
       ruleFiles.remove(item.key);
       ruleErrors.remove(item.key);
-      ComicSourcePage.onSourceAdded(source);
+      App.forceRebuild();
     } catch (cause) {
       if (cause is! FileSystemException) ruleFiles.remove(item.key);
       if (mounted) {
@@ -194,7 +194,7 @@ class _KazumiRulesPageState extends State<KazumiRulesPage> {
               isInstalled: installed != null,
               hasUpdate:
                   installed != null &&
-                  ComicSourcePage.isNewer(installed, item.version),
+                  SourceInstallation.isNewer(installed, item.version),
             );
           },
           perform: () => install(item, url),

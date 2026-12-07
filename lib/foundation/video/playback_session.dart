@@ -1,3 +1,5 @@
+import 'playback_event_scope.dart';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -120,7 +122,7 @@ class PlaybackSession extends ChangeNotifier {
 
   final _failedSources = <int>{};
   final _retriedSources = <int>{};
-  final _playbackSubscriptions = <StreamSubscription>[];
+  final _playbackEvents = PlaybackEventScope();
   StreamStartupWatch? _startupWatch;
   Timer? _retryTimer;
   (String, int?)? _leaseInput;
@@ -202,26 +204,19 @@ class PlaybackSession extends ChangeNotifier {
   }
 
   void _listenTo(VideoPlayback p) {
-    for (var subscription in _playbackSubscriptions) {
-      subscription.cancel();
-    }
-    _playbackSubscriptions.clear();
-    var token = _openToken;
-    void Function(T) ifActive<T>(void Function(T) f) => (v) {
-      if (!_disposed && !_paused && token == _openToken && identical(_active, p)) {
-        f(v);
-      }
-    };
-    _playbackSubscriptions.addAll([
-      p.errors.listen(ifActive(_onPlayerError)),
-      p.interrupted.listen(ifActive(_onInterrupted)),
-      p.duration.listen(ifActive((d) {
+    final token = _openToken;
+    _playbackEvents
+      ..follow(() =>
+          !_disposed && !_paused && token == _openToken && identical(_active, p))
+      ..listen(p.errors, _onPlayerError)
+      ..listen(p.interrupted, _onInterrupted)
+      ..listen(p.duration, (d) {
         _duration = d;
         if (d > Duration.zero && !_started && !autoSwitch()) {
           _markStarted();
         }
-      })),
-      p.completed.listen(ifActive((completed) {
+      })
+      ..listen(p.completed, (completed) {
         // A stream opened near its end may finish before its position
         // is seen to advance; with a known duration it did play.
         if (completed && !_playbackAdvanced && _duration > Duration.zero) {
@@ -236,8 +231,8 @@ class PlaybackSession extends ChangeNotifier {
         }
         _recovery = null;
         _emit(PlaybackEnded());
-      })),
-      p.position.listen(ifActive((position) {
+      })
+      ..listen(p.position, (position) {
         if (!_playbackAdvanced &&
             p.isPlaying && !p.isBuffering && position > _openedAt) {
           _playbackAdvanced = true;
@@ -251,8 +246,7 @@ class PlaybackSession extends ChangeNotifier {
         if (r != null && r.restored && position > r.position + _recovered) {
           _recovery = null;
         }
-      })),
-    ]);
+      });
   }
 
   void _markStarted() {
@@ -690,9 +684,7 @@ class PlaybackSession extends ChangeNotifier {
     ++_loadToken;
     cancelStartupWatch();
     _retryTimer?.cancel();
-    for (var subscription in _playbackSubscriptions) {
-      subscription.cancel();
-    }
+    _playbackEvents.clear();
     super.dispose();
     await _releaseLease();
     await _events.close();

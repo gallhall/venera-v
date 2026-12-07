@@ -1,0 +1,243 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:rhttp/rhttp.dart' show Rhttp;
+import 'package:venera/foundation/animeko/animeko_source.dart';
+import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/comic_source/comic_source.dart';
+import 'package:venera/foundation/comic_source/source_installation.dart';
+import 'package:venera/foundation/js_engine.dart';
+import 'package:venera/foundation/kazumi/kazumi_source.dart';
+import 'package:venera/utils/translations.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  final manager = ComicSourceManager();
+  late Directory directory;
+  late HttpServer server;
+  late Map<String, FutureOr<String> Function()> resources;
+  late Map<String, dynamic> settings;
+
+  setUpAll(() async {
+    if (Platform.environment['VENERA_NETWORK_TESTS'] == '1') {
+      await Rhttp.init();
+      await AppTranslation.init();
+    }
+  });
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('source-installation-');
+    settings = appdata.backupSettingsSnapshot();
+    App.dataPath = App.cachePath = directory.path;
+    appdata.settings['proxy'] = 'direct';
+    server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    resources = {};
+    server.listen((request) async {
+      final respond = resources[request.uri.path];
+      if (respond == null) {
+        request.response.statusCode = HttpStatus.notFound;
+      } else {
+        request.response.write(await respond());
+      }
+      await request.response.close();
+    });
+  });
+
+  tearDown(() async {
+    for (final source in manager.all()) {
+      manager.remove(source.key);
+    }
+    appdata.applyBackupSettings(settings);
+    await server.close(force: true);
+    await directory.delete(recursive: true);
+  });
+
+  String url(String path) => 'http://127.0.0.1:${server.port}/$path';
+  String js(String version, {String key = 'fixture', String extra = ''}) =>
+      '''
+class Fixture extends ComicSource {
+  name = 'Fixture';
+  key = '$key';
+  version = '$version';
+  url = '${url('fixture.js')}';
+  $extra
+}
+''';
+
+  test(
+    'invalid or cancelled script updates preserve the running source',
+    () async {
+      JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());
+      await JsEngine().init();
+      await SourceInstallation.installFile(js('1.0.0'), 'fixture.js');
+      final source = manager.find('fixture')!;
+      final file = File(source.filePath);
+      manager.updateAvailableUpdates({'fixture': '2.0.0'});
+
+      resources['/fixture.js'] = () =>
+          js('2.0.0', extra: "comic = {idMatch: '['};");
+      await expectLater(
+        SourceInstallation.update(source),
+        throwsA(isA<FormatException>()),
+      );
+      expect(manager.find(source.key), same(source));
+      expect(
+        JsEngine().runCode('ComicSource.sources.fixture.version'),
+        '1.0.0',
+      );
+      expect(await file.readAsString(), js('1.0.0'));
+      expect(manager.availableUpdates[source.key], '2.0.0');
+
+      final requested = Completer<void>();
+      final response = Completer<String>();
+      resources['/fixture.js'] = () {
+        requested.complete();
+        return response.future;
+      };
+      final cancel = CancelToken();
+      final update = SourceInstallation.update(source, cancelToken: cancel);
+      final failed = expectLater(update, throwsA(isA<DioException>()));
+      await requested.future;
+      cancel.cancel();
+      response.complete(js('2.0.0'));
+      await failed;
+      expect(manager.find(source.key), same(source));
+      expect(await file.readAsString(), js('1.0.0'));
+
+      resources['/fixture.js'] = () => js('2.0.0');
+      expect(await SourceInstallation.update(source), isTrue);
+      expect(manager.find(source.key)?.version, '2.0.0');
+      expect(
+        JsEngine().runCode('ComicSource.sources.fixture.version'),
+        '2.0.0',
+      );
+      expect(manager.availableUpdates, isEmpty);
+    },
+    skip: !_jsAvailable(),
+  );
+
+  test('updates an installed script whose update URL is empty', () async {
+    JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());
+    await JsEngine().init();
+    await SourceInstallation.installFile(
+      js('2.4.0').replaceFirst("url = '${url('fixture.js')}'", "url = ''"),
+      'local-copy.js',
+    );
+    final source = manager.find('fixture')!;
+    appdata.settings['comicSourceListUrl'] = url('catalog/index.json');
+    resources['/catalog/index.json'] = () => jsonEncode([
+      {'key': 'fixture', 'version': '2.4.1', 'fileName': 'fixture.js'},
+    ]);
+    resources['/catalog/fixture.js'] = () => js('2.3.9');
+
+    expect(await SourceInstallation.checkUpdates(), 1);
+    expect(await SourceInstallation.update(source), isFalse);
+    expect(manager.find('fixture'), same(source));
+    expect(manager.availableUpdates['fixture'], '2.4.1');
+
+    resources['/catalog/fixture.js'] = () => js('2.4.1');
+    expect(await SourceInstallation.update(source), isTrue);
+    expect(manager.find('fixture')?.version, '2.4.1');
+    expect(manager.find('fixture')?.filePath, source.filePath);
+    expect(manager.availableUpdates, isEmpty);
+  }, skip: !_jsAvailable());
+
+  test(
+    'Kazumi updates validate the rule identity before replacing it',
+    () async {
+      appdata.settings['kazumiRuleRepoUrl'] = url('');
+      String rule(String name, String version) => jsonEncode({
+        'api': '1',
+        'type': 'anime',
+        'name': name,
+        'version': version,
+        'baseURL': 'https://example.com/',
+        'searchURL': 'https://example.com/search?wd=@keyword',
+        'searchList': '//div',
+        'searchName': '//a',
+        'searchResult': '//a',
+        'chapterRoads': '//ul',
+        'chapterResult': '//li/a',
+      });
+      const key = 'kazumi_fixture';
+      await SourceInstallation.installFile(
+        rule('fixture', '1.0'),
+        'fixture',
+        expectedKey: key,
+      );
+      final source = manager.find(key)!;
+      expect(source.url, KazumiSource.ruleUrl('fixture'));
+      expect(source.url, url('fixture.json'));
+      manager.updateAvailableUpdates({key: '2.0'});
+      resources['/fixture.json'] = () => rule('other', '2.0');
+      await expectLater(
+        SourceInstallation.update(source),
+        throwsA(isA<String>()),
+      );
+      expect(manager.find(key), same(source));
+      expect(
+        await File(source.filePath).readAsString(),
+        rule('fixture', '1.0'),
+      );
+      expect(manager.availableUpdates[key], '2.0');
+
+      resources['/fixture.json'] = () => rule('fixture', '2.0');
+      expect(await SourceInstallation.update(source), isTrue);
+      expect(manager.find(key)?.version, '2.0');
+      expect(manager.availableUpdates, isEmpty);
+    },
+    skip: Platform.environment['VENERA_NETWORK_TESTS'] != '1',
+  );
+
+  test(
+    'Animeko keeps old contents when a subscription removes an entry',
+    () async {
+      AnimekoSourceConfig entry(String name) => AnimekoSourceConfig({
+        'id': 'fixture',
+        'factoryId': 'rss',
+        'arguments': {'name': name},
+      }, url('subscription'));
+      final original = entry('Original');
+      final updated = entry('Updated');
+      await SourceInstallation.installAnimeko(original);
+      final source = manager.find(original.key)!;
+      final saved = await File(source.filePath).readAsString();
+      manager.updateAvailableUpdates({source.key: updated.version});
+      resources['/subscription'] = () => '{"mediaSources":[]}';
+      await expectLater(
+        SourceInstallation.update(source),
+        throwsA(isA<String>()),
+      );
+      expect(manager.find(source.key), same(source));
+      expect(await File(source.filePath).readAsString(), saved);
+      expect(manager.availableUpdates[source.key], updated.version);
+
+      await SourceInstallation.installAnimeko(updated);
+      expect(manager.find(source.key)?.version, updated.version);
+      expect(
+        manager.find(source.key)?.animekoSource?.subscription,
+        url('subscription'),
+      );
+      expect(manager.availableUpdates, isEmpty);
+    },
+    skip: Platform.environment['VENERA_NETWORK_TESTS'] != '1',
+  );
+}
+
+bool _jsAvailable() {
+  if (Platform.environment['VENERA_NETWORK_TESTS'] != '1' ||
+      !Platform.isWindows) {
+    return false;
+  }
+  try {
+    DynamicLibrary.open('flutter_qjs_plugin.dll');
+    return true;
+  } on ArgumentError {
+    return false;
+  }
+}
