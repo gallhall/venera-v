@@ -56,3 +56,13 @@ add_translation.py
 
 #Skill
 .scratch/
+
+# Local WebDAV sync documentation and agent instructions
+/docs/adr/0001-per-device-state-files-with-version-vectors.md
+/docs/adr/0002-sync-metadata-in-sync-db.md
+/docs/sync/hash-vectors.json
+/docs/sync/limitations.md
+/docs/sync/protocol.md
+/docs/sync/spec.md
+/docs/sync/testing.md
+/AGENTS.md
