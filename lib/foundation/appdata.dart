@@ -245,6 +245,14 @@ final appdata = Appdata._create();
 class Settings with ChangeNotifier {
   Settings._create();
 
+  static const _defaultBtCacheLimitMb = 2 * 1024;
+
+  int get btCacheLimitMb =>
+      parseCacheLimitMb('${this['btMaxCacheGB']}') ?? _defaultBtCacheLimitMb;
+
+  set btCacheLimitMb(int value) =>
+      this['btMaxCacheGB'] = formatCacheLimitGb(value);
+
   final _data = <String, dynamic>{
     'comicDisplayMode': 'detailed', // detailed, brief
     'comicTileScale': 1.00, // 0.75-1.25
@@ -329,7 +337,7 @@ class Settings with ChangeNotifier {
     'videoSubtitle': 'auto', // auto, no, or the title of the chosen track
     'btDownloadWifiOnly': false,
     'btConcurrentDownloads': 2,
-    'btMaxCacheGB': '2',
+    'btMaxCacheGB': formatCacheLimitGb(_defaultBtCacheLimitMb),
     'btDownloadLimitKB': '0',
     'btUploadLimitKB': '0',
     'btMeteredUploadLimitKB': '10',

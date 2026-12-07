@@ -464,6 +464,27 @@ String bytesToReadableString(int bytes) {
   }
 }
 
+/// Converts the GB shown in cache settings to its stored whole-MB limit.
+int? parseCacheLimitMb(String value) {
+  final gigabytes = double.tryParse(value.trim().replaceAll(',', '.'));
+  if (gigabytes == null || !gigabytes.isFinite || gigabytes < 0) return null;
+  final megabytes = gigabytes * 1024;
+  if (!megabytes.isFinite) return null;
+  final size = megabytes.round();
+  // Both cache managers convert the limit to bytes in a signed 64-bit int.
+  return size < (1 << 43) ? size : null;
+}
+
+String formatCacheLimitGb(int megabytes) {
+  final gigabytes = megabytes / 1024;
+  // Use the shortest decimal that maps back to the same whole MB limit.
+  for (var decimals = 0; decimals < 4; decimals++) {
+    final value = gigabytes.toStringAsFixed(decimals);
+    if (parseCacheLimitMb(value) == megabytes) return value;
+  }
+  return gigabytes.toStringAsFixed(4);
+}
+
 class FileSelectResult {
   final String path;
 
