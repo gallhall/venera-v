@@ -6,6 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/danmaku/danmaku_match_memory.dart';
+import 'package:venera/foundation/danmaku/danmaku_provider.dart';
 import 'package:venera/foundation/danmaku/bilibili_account.dart';
 import 'package:venera/foundation/danmaku/bilibili_danmaku_api.dart';
 import 'package:venera/foundation/danmaku/dandanplay_api.dart';
@@ -1790,13 +1792,20 @@ void main() {
         appdata.settings['danmakuEnabled'] = false;
         session = DanmakuSession(failures.add, api: dandanplay(), bilibili: bili);
         session.setTarget(target);
-        expect(await session.bilibiliDiscussionAid(target), 46089002);
+        final lookup = BilibiliEpisodeLookup(
+          BilibiliDanmakuProvider(bili), DanmakuMatchMemory(appdata.implicitData));
+        final results = await Future.wait([
+          lookup.discussionAid(target),
+          lookup.discussionAid(target),
+        ]);
+        expect(results, [46089002, 46089002]);
+        expect(bili.queries, [('葬送的芙莉莲', false)]);
         expect(bili.loaded, isEmpty);
         final next = DanmakuTarget(key: target.key, episodeKey: '${target.key}:3',
             title: target.title, ep: 3, index: 2);
         bili.queries.clear();
         session.setTarget(next);
-        expect(await session.bilibiliDiscussionAid(next), 46089003);
+        expect(await lookup.discussionAid(next), 46089003);
         expect(bili.queries, isEmpty);
         expect(bili.loaded, isEmpty);
       });

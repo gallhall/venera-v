@@ -125,37 +125,62 @@ class _AppSettingsState extends State<AppSettings> {
             _CallbackSetting(
               title: "Export App Data".tl,
               callback: () async {
-                var controller = showLoadingDialog(context);
-                var file = await exportAppData(false);
-                await saveFile(filename: "data.venera", file: file);
-                controller.close();
+                final controller = showLoadingDialog(context);
+                try {
+                  await exportAppData(
+                    (file) => saveFile(filename: 'data.venera', file: file),
+                    sync: false,
+                  );
+                } catch (error, stack) {
+                  Log.error('Export data', error, stack);
+                  if (context.mounted) {
+                    context.showMessage(message: 'Failed to export data'.tl);
+                  }
+                } finally {
+                  controller.close();
+                }
               },
               actionTitle: 'Export'.tl,
             ),
             _CallbackSetting(
               title: "Import App Data".tl,
               callback: () async {
-                var controller = showLoadingDialog(context);
-                var file = await selectFile(ext: ['venera', 'picadata']);
-                if (file != null) {
-                  var cacheFile =
-                      File(FilePath.join(App.cachePath, "import_data_temp"));
-                  await file.saveTo(cacheFile.path);
-                  try {
-                    if (file.name.endsWith('picadata')) {
+                final file = await selectFile(ext: ['venera', 'picadata']);
+                if (file == null || !context.mounted) return;
+                final isPica = file.name.toLowerCase().endsWith('.picadata');
+                if (!isPica) {
+                  var confirmed = false;
+                  await showConfirmDialog(
+                    context: context,
+                    title: 'Restore Full Backup'.tl,
+                    content: 'Replace the data on this device with this full backup?'.tl,
+                    onConfirm: () => confirmed = true,
+                  );
+                  if (!confirmed || !context.mounted) return;
+                }
+                final controller = showLoadingDialog(context);
+                try {
+                  await AppCaches().withTemporaryDirectory((temporary) async {
+                    final cacheFile = temporary.joinFile('backup');
+                    await file.saveTo(cacheFile.path);
+                    if (isPica) {
                       await importPicaData(cacheFile);
                     } else {
                       await importAppData(cacheFile);
                     }
-                  } catch (e, s) {
-                    Log.error("Import data", e.toString(), s);
-                    context.showMessage(message: "Failed to import data".tl);
-                  } finally {
-                    cacheFile.deleteIgnoreError();
-                    App.forceRebuild();
+                  });
+                  if (context.mounted) {
+                    context.showMessage(message: 'Done'.tl);
                   }
+                } catch (e, s) {
+                  Log.error('Import data', e.toString(), s);
+                  if (context.mounted) {
+                    context.showMessage(message: 'Failed to import data'.tl);
+                  }
+                } finally {
+                  controller.close();
+                  App.forceRebuild();
                 }
-                controller.close();
               },
               actionTitle: 'Import'.tl,
             ),
@@ -717,7 +742,8 @@ class _WebdavSettingsState extends State<WebdavSettings> {
       final result = restore ? await backup.restore() : await backup.backup();
       if (!mounted) return;
       context.showMessage(
-        message: result.error ? result.errorMessage! : "Done".tl,
+        message: result.errorMessage ??
+            (result.data ? 'Done'.tl : 'No backup operation was completed'.tl),
       );
     } finally {
       if (mounted) setState(() => working = false);

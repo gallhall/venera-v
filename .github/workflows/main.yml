@@ -2,11 +2,29 @@ name: Build ALL
 run-name: Build ALL
 on:
   workflow_dispatch: {}
+  pull_request:
+    paths:
+      - '.github/workflows/main.yml'
+      - '.github/scripts/check_release_assets.sh'
+      - '.github/scripts/dart_defines.py'
+      - '.github/scripts/set_version.sh'
+      - 'linux/**'
+      - 'debian/**'
+      - 'packages/**'
+      - 'lib/**'
+      - 'patch/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'rust-toolchain.toml'
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 jobs:
   Build_MacOS:
+    if: github.event_name != 'pull_request'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v3
@@ -67,6 +85,7 @@ jobs:
           name: macos_build
           path: result/
   Build_IOS:
+    if: github.event_name != 'pull_request'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v3
@@ -103,6 +122,7 @@ jobs:
           name: ios_build
           path: result/
   Build_Android:
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v3
@@ -142,6 +162,7 @@ jobs:
           name: apks
           path: build/app/outputs/apk/release
   Build_Windows:
+    if: github.event_name != 'pull_request'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v3
@@ -229,10 +250,12 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: deb_build
+          if-no-files-found: error
           path: build/linux/x64/release/debian
       - uses: actions/upload-artifact@v4
         with:
           name: arch_build
+          if-no-files-found: error
           path: build/linux/arch/
   Build_Linux_ARM64:
     runs-on: ubuntu-22.04-arm
@@ -264,6 +287,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: deb_arm64_build
+          if-no-files-found: error
           path: build/linux/x64/release/debian # This is a bug related to flutter_to_debian, but it's not a big deal.
 
   Release:
@@ -273,6 +297,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
           name: macos_build
@@ -301,9 +328,13 @@ jobs:
         with:
           name: deb_arm64_build
           path: outputs
+      - name: Verify the complete installer set
+        shell: bash
+        run: bash .github/scripts/check_release_assets.sh outputs "$GITHUB_REF_NAME"
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
+          fail_on_unmatched_files: true
           files: |
             outputs/*.ipa
             outputs/*.dmg
@@ -312,7 +343,6 @@ jobs:
             outputs/*.exe
             outputs/*.deb
             outputs/*.zst
-            outputs/*.AppImage
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # Use the default branch's Telegram publishing script.

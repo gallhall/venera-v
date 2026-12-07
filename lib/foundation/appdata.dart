@@ -23,38 +23,50 @@ class Appdata with Init {
 
   bool _isSavingData = false;
 
-  Future<void> saveData([bool sync = true]) async {
+  Future<T> withDataWriteLock<T>(Future<T> Function() write) async {
     while (_isSavingData) {
-      await Future.delayed(const Duration(milliseconds: 20));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
     }
     _isSavingData = true;
     try {
-      var futures = <Future>[];
-      var json = toJson();
-      var data = jsonEncode(json);
-      var file = File(FilePath.join(App.dataPath, 'appdata.json'));
-      futures.add(writeStringAtomically(file, data));
-
-      var disableSyncFields = json["settings"]["disableSyncFields"] as String;
-      if (disableSyncFields.isNotEmpty) {
-        var json4sync = jsonDecode(data);
-        List<String> customDisableSync = splitField(disableSyncFields);
-        for (var field in customDisableSync) {
-          json4sync["settings"].remove(field);
-        }
-        var data4sync = jsonEncode(json4sync);
-        var file4sync = File(FilePath.join(App.dataPath, 'syncdata.json'));
-        futures.add(writeStringAtomically(file4sync, data4sync));
-      }
-
-      await Future.wait(futures);
+      return await write();
     } finally {
       _isSavingData = false;
     }
+  }
+
+  Future<void> saveData([bool sync = true]) async {
+    await withDataWriteLock(persistCurrentSettings);
     if (sync) {
       // Uploads only with automatic backup on.
       DataSync().onDataChanged();
     }
+  }
+
+  /// Writes settings while the caller holds the data write lock.
+  Future<void> persistCurrentSettings() async {
+    final data = toJson();
+    await Future.wait([
+      writeStringAtomically(
+        File(FilePath.join(App.dataPath, 'appdata.json')),
+        jsonEncode(data),
+      ),
+      if (dataForWebDav(data) case final filtered?)
+        writeStringAtomically(
+          File(FilePath.join(App.dataPath, 'syncdata.json')),
+          jsonEncode(filtered),
+        ),
+    ]);
+  }
+
+  Map<String, dynamic>? dataForWebDav(Map<String, dynamic> data) {
+    final values = Map<String, dynamic>.from(data['settings'] as Map);
+    final excluded = values['disableSyncFields'] as String;
+    if (excluded.isEmpty) return null;
+    for (final key in splitField(excluded)) {
+      values.remove(key);
+    }
+    return {...data, 'settings': values};
   }
 
   void addSearchHistory(String keyword) {
@@ -102,24 +114,44 @@ class Appdata with Init {
     "syncedVideoSearchMigrated",
   ];
 
-  /// Sync data from another device
-  void syncData(Map<String, dynamic> data) {
-    if (data['settings'] is Map) {
-      var settings = data['settings'] as Map<String, dynamic>;
+  Map<String, dynamic> backupSettingsSnapshot() => {
+    'settings': Map<String, dynamic>.of(settings._data),
+    'searchHistory': List<String>.of(searchHistory),
+  };
 
-      List<String> customDisableSync = splitField(
-        this.settings["disableSyncFields"] as String,
-      );
-
-      for (var key in settings.keys) {
-        if (!_disableSync.contains(key) && !customDisableSync.contains(key)) {
-          this.settings[key] = settings[key];
-        }
+  /// Applies the existing per-device exclusions to the incoming settings.
+  /// Retain the local version counter when deliberately restoring an older copy.
+  Map<String, dynamic> prepareBackupSettings(Map<String, dynamic> data) {
+    final values = Map<String, dynamic>.of(settings._data);
+    final excluded = {
+      ..._disableSync,
+      ...splitField(settings['disableSyncFields'] as String),
+    };
+    if (data['settings'] case final Map incoming) {
+      for (final entry in incoming.entries) {
+        if (!excluded.contains(entry.key)) values[entry.key as String] = entry.value;
       }
     }
-    searchHistory = List.from(data['searchHistory'] ?? []);
-    saveData();
+    final localVersion = settings['dataVersion'];
+    final incomingVersion = values['dataVersion'];
+    if (localVersion is int &&
+        (incomingVersion is! int || incomingVersion < localVersion)) {
+      values['dataVersion'] = localVersion;
+    }
+    return {
+      'settings': values,
+      'searchHistory': List<String>.from(data['searchHistory'] ?? searchHistory),
+    };
   }
+
+  void applyBackupSettings(Map<String, dynamic> snapshot) {
+    settings._data
+      ..clear()
+      ..addAll(snapshot['settings'] as Map<String, dynamic>);
+    searchHistory = snapshot['searchHistory'] as List<String>;
+  }
+
+  void notifyBackupSettingsChanged() => settings._backupRestored();
 
   var implicitData = <String, dynamic>{};
 
@@ -339,6 +371,8 @@ class Settings with ChangeNotifier {
     'bangumiBindings': <String, dynamic>{}, // "<id>@<source key>": subject
     'showBangumiCalendar': true, // today's anime on the home page
   };
+
+  void _backupRestored() => notifyListeners();
 
   operator [](String key) {
     return _data[key];

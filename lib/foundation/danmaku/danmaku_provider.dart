@@ -200,17 +200,30 @@ class BilibiliDanmakuProvider implements DanmakuProvider {
     return _match(target, a, selected: selected, automatic: true);
   }
 
+  final _pendingSeasons = <(String, int?, int), Future<DanmakuAnime>>{};
+
   Future<DanmakuAnime> resolveSeason(
       DanmakuTarget target, DanmakuMatchMemory memory) async {
-    var saved = memory.savedAnime(source, target.key);
-    if (saved != null) {
-      return anime(saved);
-    }
-    if (memory.noMatchRecent(source, target.key)) {
+    final saved = memory.savedAnime(source, target.key);
+    if (saved == null && memory.noMatchRecent(source, target.key)) {
       throw const DanmakuNoMatch();
     }
-    return _byName(target, memory);
+    final revision = api.account.revision;
+    final key = (target.key, saved, revision);
+    final pending = _pendingSeasons[key];
+    if (pending != null) return pending;
+    final request = saved == null ? _byName(target, memory, revision) : anime(saved);
+    _pendingSeasons[key] = request;
+    try {
+      return await request;
+    } finally {
+      _pendingSeasons.remove(key);
+    }
   }
+
+  DanmakuEpisode? _episode(DanmakuAnime season, DanmakuTarget target) =>
+      matchDanmakuEpisode(season.episodes,
+          ep: target.ep, sort: target.sort, index: target.index);
 
   @override
   Future<DanmakuMatch> match(DanmakuTarget target, DanmakuAnime chosen,
@@ -218,8 +231,7 @@ class BilibiliDanmakuProvider implements DanmakuProvider {
 
   Future<DanmakuMatch> _match(DanmakuTarget target, DanmakuAnime a,
       {DanmakuEpisode? selected, bool automatic = false}) async {
-    var e = selected ?? matchDanmakuEpisode(a.episodes,
-        ep: target.ep, sort: target.sort, index: target.index);
+    var e = selected ?? _episode(a, target);
     if (e == null) {
       throw const DanmakuNoMatch();
     }
@@ -235,7 +247,7 @@ class BilibiliDanmakuProvider implements DanmakuProvider {
       caseSensitive: false);
 
   Future<DanmakuAnime> _byName(
-      DanmakuTarget target, DanmakuMatchMemory memory) async {
+      DanmakuTarget target, DanmakuMatchMemory memory, int revision) async {
     var candidates = <int, DanmakuAnime>{};
     for (var query in danmakuTitleVariants(target.searchNames).take(4)) {
       for (var movies in [false, if (target.episodeCount == 1) true]) {
@@ -253,10 +265,39 @@ class BilibiliDanmakuProvider implements DanmakuProvider {
     }
     var chosen = chooseDanmakuAnime(candidates.values, target);
     if (chosen == null) {
-      memory.rememberNoMatch(source, target.key);
+      if (revision == api.account.revision) {
+        memory.rememberNoMatch(source, target.key);
+      }
       throw const DanmakuNoMatch();
     }
     return api.season(chosen.id);
+  }
+}
+
+/// Resolves the discussion identity without starting timed comment playback.
+class BilibiliEpisodeLookup {
+  BilibiliEpisodeLookup(this.provider, this.memory);
+
+  final BilibiliDanmakuProvider provider;
+  final DanmakuMatchMemory memory;
+  BilibiliDanmakuApi get api => provider.api;
+
+  Future<int?> discussionAid(DanmakuTarget target) async {
+    await api.account.ready;
+    final revision = api.account.revision;
+    final previous = memory.savedAnime(provider.source, target.key);
+    try {
+      final season = await provider.resolveSeason(target, memory);
+      if (revision != api.account.revision) return null;
+      final aid = provider._episode(season, target)?.bilibiliAid;
+      if (aid != null && previous == null &&
+          memory.savedAnime(provider.source, target.key) == null) {
+        memory.remember(provider.source, target.key, season.id);
+      }
+      return aid;
+    } on DanmakuNoMatch {
+      return null;
+    }
   }
 }
 

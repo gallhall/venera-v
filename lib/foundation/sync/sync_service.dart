@@ -122,6 +122,7 @@ abstract final class SyncService {
   static String get restoreDir => '${App.dataPath}/sync_restore_points';
 
   static bool _restoringBackup = false;
+  static bool get restoringBackup => _restoringBackup;
   static bool _syncingSources = false;
   static bool get syncingSources => _syncingSources;
 

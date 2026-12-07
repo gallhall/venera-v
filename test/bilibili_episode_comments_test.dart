@@ -10,7 +10,8 @@ import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/danmaku/bilibili_account.dart';
 import 'package:venera/foundation/danmaku/bilibili_danmaku_api.dart';
 import 'package:venera/foundation/danmaku/bilibili_discussion.dart';
-import 'package:venera/foundation/danmaku/danmaku_session.dart';
+import 'package:venera/foundation/danmaku/danmaku_match_memory.dart';
+import 'package:venera/foundation/danmaku/danmaku_provider.dart';
 import 'package:venera/foundation/image_provider/cached_image.dart';
 import 'package:venera/network/app_dio.dart';
 import 'package:venera/pages/video/bilibili_episode_comments.dart';
@@ -104,13 +105,12 @@ void main() {
     'main comments automatically load the next page near the bottom',
     (tester) async {
       final api = _PagedApi();
-      final session = DanmakuSession((_) {}, bilibili: api);
-      addTearDown(session.dispose);
+      final lookup = BilibiliEpisodeLookup(BilibiliDanmakuProvider(api), DanmakuMatchMemory({}));
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: BilibiliEpisodeComments(
-              session: session,
+              lookup: lookup,
               target: null,
               active: true,
               matchedAid: 42,
@@ -212,13 +212,12 @@ void main() {
         }
       });
       final api = _DiscussionApi();
-      final session = DanmakuSession((_) {}, bilibili: api);
-      addTearDown(session.dispose);
+      final lookup = BilibiliEpisodeLookup(BilibiliDanmakuProvider(api), DanmakuMatchMemory({}));
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: BilibiliEpisodeComments(
-              session: session,
+              lookup: lookup,
               target: null,
               active: true,
               matchedAid: 42,

@@ -17,11 +17,12 @@ class DanmakuSession extends ChangeNotifier {
   DanmakuSession(this.onFailure, {
     DanDanPlayApi? api,
     BilibiliDanmakuApi? bilibili,
+    BilibiliDanmakuProvider? bilibiliProvider,
     DateTime Function()? now,
     List<DanmakuProvider>? providers,
     DanmakuMatchMemory? memory,
   }) : _providers = providers ?? [
-         BilibiliDanmakuProvider(bilibili ?? BilibiliDanmakuApi()),
+         bilibiliProvider ?? BilibiliDanmakuProvider(bilibili ?? BilibiliDanmakuApi()),
          DanDanPlayDanmakuProvider(api ?? DanDanPlayApi()),
        ],
        _memory = memory ?? DanmakuMatchMemory(appdata.implicitData,
@@ -141,39 +142,6 @@ class DanmakuSession extends ChangeNotifier {
 
   DanmakuProvider _provider(DanmakuSource source) =>
       _providers.firstWhere((provider) => provider.source == source);
-
-  BilibiliDanmakuProvider? get _bilibili =>
-      _providers.whereType<BilibiliDanmakuProvider>().firstOrNull;
-
-  BilibiliDanmakuApi? get bilibiliApi => _bilibili?.api;
-
-  /// Resolve the same episode without depending on the danmaku setting
-  /// or downloading its timed comments.
-  Future<int?> bilibiliDiscussionAid(DanmakuTarget target) async {
-    final currentAid = episode?.bilibiliAid;
-    if (this.target?.episodeKey == target.episodeKey &&
-        anime?.source == DanmakuSource.bilibili &&
-        currentAid != null) {
-      return currentAid;
-    }
-    final provider = _bilibili;
-    if (provider == null) return null;
-    final previous = _memory.savedAnime(DanmakuSource.bilibili, target.key);
-    try {
-      final season = await provider.resolveSeason(target, _memory);
-      final match = manualEpisode(season, target);
-      if (match?.bilibiliAid case final int aid) {
-        if (!_disposed && previous == null &&
-            _memory.savedAnime(DanmakuSource.bilibili, target.key) == null) {
-          _memory.remember(DanmakuSource.bilibili, target.key, season.id);
-        }
-        return aid;
-      }
-      return null;
-    } on DanmakuNoMatch {
-      return null;
-    }
-  }
 
   Future<DanmakuAnime> details(DanmakuAnime chosen) =>
       _provider(chosen.source).anime(chosen.id);

@@ -1,10 +1,10 @@
+import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/widgets.dart';
 import 'package:venera/utils/data_sync.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/log.dart';
-import 'package:venera/pages/comic_source_page.dart';
 import 'package:venera/init.dart';
 import 'package:venera/foundation/follow_updates.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -39,12 +39,20 @@ Future<void> runHeadlessMode(List<String> args) async {
     case 'webdav':
       if (subCommand == 'up') {
         cliPrint({'status': 'running', 'message': 'Uploading WebDAV data...'});
-        await DataSync().uploadData();
-        cliPrint({'status': 'success', 'message': 'Upload complete.'});
+        final result = await DataSync().uploadData();
+        cliPrint({
+          'status': result.error ? 'error' : 'success',
+          'message': result.errorMessage ??
+              (result.data ? 'Upload complete.' : 'No backup was uploaded.'),
+        });
       } else if (subCommand == 'down') {
         cliPrint({'status': 'running', 'message': 'Downloading WebDAV data...'});
-        await DataSync().downloadData();
-        cliPrint({'status': 'success', 'message': 'Download complete.'});
+        final result = await DataSync().downloadData();
+        cliPrint({
+          'status': result.error ? 'error' : 'success',
+          'message': result.errorMessage ??
+              (result.data ? 'Download complete.' : 'No newer backup was applied.'),
+        });
       } else {
         cliPrint({'status': 'error', 'message': 'Invalid webdav command. Use "up" or "down".'});
         exit(1);
@@ -53,7 +61,11 @@ Future<void> runHeadlessMode(List<String> args) async {
     case 'updatescript':
       if (subCommand == 'all') {
         cliPrint({'status': 'running', 'message': 'Checking for comic source script updates...'});
-        await ComicSourcePage.checkComicSourceUpdate();
+        final count = await SourceInstallation.checkUpdates();
+        if (count < 0) {
+          cliPrint({'status': 'error', 'message': 'Source update check failed.'});
+          exit(1);
+        }
         var updates = ComicSourceManager().availableUpdates;
         if (updates.isEmpty) {
           cliPrint({'status': 'success', 'message': 'No updates found.'});
@@ -87,8 +99,7 @@ Future<void> runHeadlessMode(List<String> args) async {
                 }
               };
               try {
-                await ComicSourcePage.update(source, false);
-                updated++;
+                if (await SourceInstallation.update(source)) updated++;
                 cliPrint({
                   'status': 'running',
                   'message': 'Progress',

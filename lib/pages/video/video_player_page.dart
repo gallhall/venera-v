@@ -17,6 +17,9 @@ import 'package:venera/foundation/bangumi/release_lines.dart';
 import 'package:venera/foundation/bangumi/playback_context.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/comic_type.dart';
+import 'package:venera/foundation/danmaku/bilibili_danmaku_api.dart';
+import 'package:venera/foundation/danmaku/danmaku_match_memory.dart';
+import 'package:venera/foundation/danmaku/danmaku_provider.dart' show BilibiliDanmakuProvider, BilibiliEpisodeLookup;
 import 'package:venera/foundation/danmaku/danmaku_session.dart';
 import 'package:venera/foundation/duration_records.dart';
 import 'package:venera/foundation/reading_activity.dart';
@@ -39,6 +42,7 @@ import 'package:venera/foundation/video/now_playing.dart';
 import 'package:venera/foundation/video/resolution_label.dart';
 import 'package:venera/foundation/video/stream_lease.dart';
 import 'package:venera/foundation/video/system_subtitle_fonts.dart';
+import 'package:venera/foundation/video/playback_event_scope.dart';
 import 'package:venera/foundation/video/playback_session.dart';
 import 'package:venera/pages/video/danmaku_icon.dart';
 import 'package:venera/pages/video/danmaku_overlay.dart';
@@ -140,7 +144,6 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   PlayerService? player;
 
   PlayerService? listenedPlayer;
-  int listenerToken = 0;
 
   PlayerService? get active => playback.active as PlayerService?;
   VideoPlayInfo? get playInfo => playback.playInfo;
@@ -157,7 +160,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
   int get current => playback.current;
 
-  final playbackSubscriptions = <StreamSubscription>[];
+  final _playbackEvents = PlaybackEventScope();
 
   late final nowPlaying = NowPlaying(onCommand: onNowPlayingCommand);
   Timer? nowPlayingTimer;
@@ -286,13 +289,22 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   /// after every build of this page.
   late final controls = ValueNotifier<PlayerControls>(buildControls());
 
+  late final _danmakuMemory = DanmakuMatchMemory(
+    appdata.implicitData,
+    save: appdata.writeImplicitData,
+  );
+  late final _bilibiliProvider = BilibiliDanmakuProvider(BilibiliDanmakuApi());
+  late final _bilibiliEpisodes = BilibiliEpisodeLookup(
+    _bilibiliProvider, _danmakuMemory,
+  );
+
   late final danmaku = DanmakuSession((message) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         context.showMessage(message: message);
       }
     });
-  });
+  }, bilibiliProvider: _bilibiliProvider, memory: _danmakuMemory);
 
   var _danmakuOverlayKey = GlobalKey<VideoDanmakuOverlayState>();
   int _lastDanmakuSeek = -1;
@@ -645,7 +657,6 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     subscriptions.addAll([
       // Engine warnings say why a stream failed, e.g. which request.
       p.logs.listen((line) => Log.info('Video', line)),
-      p.tracks.listen((v) => setState(() => tracks = v)),
       p.anime4kGuardEvents.listen((event) {
         if (mounted && identical(active, p)) {
           context.showMessage(
@@ -673,59 +684,38 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
   /// Follows [p] while it is the [active] player.
   void listenTo(PlayerService p) {
-    for (var subscription in playbackSubscriptions) {
-      subscription.cancel();
-    }
-    playbackSubscriptions.clear();
-    var token = ++listenerToken;
-    void Function(T) ifActive<T>(void Function(T) f) {
-      return (v) {
-        if (mounted && token == listenerToken && identical(active, p)) {
-          f(v);
+    tracks = p.currentTracks;
+    _playbackEvents
+      ..follow(() => mounted && identical(active, p))
+      ..listen(p.tracks, (v) => setState(() => tracks = v))
+      ..listen(p.videoSize, (size) => setState(() => videoSize = size))
+      ..listen(p.duration, (d) {
+        duration = d;
+        refreshNowPlaying();
+      })
+      ..listen(p.playing, (playing) {
+        refreshNowPlaying();
+        historyTimer?.cancel();
+        if (playing) {
+          playback.resumeStartupWatch();
+          watchProgress.playing();
+          historyTimer = Timer.periodic(
+            const Duration(seconds: 15),
+            (_) => saveHistory(),
+          );
+        } else {
+          saveHistory();
         }
-      };
-    }
-
-    playbackSubscriptions.addAll([
-      p.videoSize.listen(ifActive((size) {
-        setState(() => videoSize = size);
-      })),
-      p.duration.listen(
-        ifActive((d) {
-          duration = d;
-          refreshNowPlaying();
-        }),
-      ),
-      p.playing.listen(
-        ifActive((playing) {
-          refreshNowPlaying();
-          historyTimer?.cancel();
-          if (playing) {
-            playback.resumeStartupWatch();
-            watchProgress.playing();
-            historyTimer = Timer.periodic(
-              const Duration(seconds: 15),
-              (_) => saveHistory(),
-            );
-          } else {
-            saveHistory();
-          }
-        }),
-      ),
-      p.rate.listen(ifActive((v) {
+      })
+      ..listen(p.rate, (v) {
         setState(() => rate = v);
         refreshNowPlaying();
-      })),
-      p.seeked.listen(ifActive((position) {
-        refreshNowPlaying(position: position);
-      })),
-      p.position.listen(
-        ifActive((position) {
-          checkSkip(position);
-          checkWatched(position);
-        }),
-      ),
-    ]);
+      })
+      ..listen(p.seeked, (position) => refreshNowPlaying(position: position))
+      ..listen(p.position, (position) {
+        checkSkip(position);
+        checkWatched(position);
+      });
   }
 
   void onStarted(PlaybackStarted event) {
@@ -767,6 +757,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       if (p != null) {
         listenTo(p);
         danmaku.seek(openedAt);
+      } else {
+        _playbackEvents.clear();
       }
     }
     setState(() {});
@@ -841,9 +833,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     playbackSignals.dispose();
     playback.dispose();
     historyTimer?.cancel();
-    for (var s in playbackSubscriptions) {
-      s.cancel();
-    }
+    _playbackEvents.clear();
     unlockTimer?.cancel();
     _airborneTimer?.cancel();
     if (isFullscreen) applyFullscreen(false);
@@ -1696,7 +1686,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                             onLink: () => pickLinkedSource(forComments: true),
                           ),
                           BilibiliEpisodeComments(
-                            session: danmaku,
+                            lookup: _bilibiliEpisodes,
                             target: danmaku.target,
                             active: contentTab == 1 && _showBilibiliComments,
                             matchedAid: danmaku.episode?.bilibiliAid,

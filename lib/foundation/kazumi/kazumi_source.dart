@@ -115,29 +115,26 @@ abstract final class KazumiSource {
     return res.data!;
   }
 
-  /// Saves [json], a rule, and returns its source, not yet added to the
-  /// [ComicSourceManager].
-  static Future<ComicSource> install(String json) async {
-    var rule = KazumiRule.parse(json);
-    if (ComicSource.find(rule.key) != null) {
+  static Future<ComicSource> prepare(
+    String json, {
+    ComicSource? replacing,
+    String? expectedKey,
+  }) async {
+    final rule = KazumiRule.parse(json);
+    final key = replacing?.key ?? expectedKey;
+    if (key != null && rule.key != key) {
+      throw 'Unexpected source key'.tl;
+    }
+    if (replacing == null && ComicSource.find(rule.key) != null) {
       throw "Rule @name is already installed".tlParams({"name": rule.name});
     }
-    var file = File(
-      FilePath.join(App.dataPath, "comic_source", "${rule.key}$fileExtension"),
+    final source = create(
+      rule,
+      replacing?.filePath ??
+          FilePath.join(App.dataPath, 'comic_source', '${rule.key}$fileExtension'),
     );
-    var source = create(rule, file.path);
     await source.loadData();
-    await writeStringAtomically(file, json);
     return source;
-  }
-
-  /// Replaces the rule of [source] by [json], a newer version.
-  static Future<void> saveUpdate(ComicSource source, String json) async {
-    var rule = KazumiRule.parse(json);
-    if (rule.key != source.key) {
-      throw "Rule @a is not @b".tlParams({"a": rule.name, "b": source.name});
-    }
-    await File(source.filePath).writeAsString(json);
   }
 
   static Future<ComicSource> load(File file) async {

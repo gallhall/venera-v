@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/reading_activity.dart';
 import 'package:venera/foundation/video/episode_playback.dart';
+import 'package:venera/foundation/video/playback_event_scope.dart';
 import 'package:venera/foundation/video/player_service.dart';
 
 /// [PlaybackSignals] of an [EpisodePlayback]: its events, and the state of
@@ -17,7 +18,7 @@ class EpisodePlaybackSignals implements PlaybackSignals {
 
   final _running = StreamController<bool>.broadcast(sync: true);
   final _position = StreamController<Duration>.broadcast(sync: true);
-  final _subscriptions = <StreamSubscription>[];
+  final _playerEvents = PlaybackEventScope();
 
   VideoPlayback? _player;
   bool _playing = false;
@@ -51,38 +52,33 @@ class EpisodePlaybackSignals implements PlaybackSignals {
   void _follow() {
     var player = _playback.active;
     if (identical(player, _player)) return;
-    for (var s in _subscriptions) {
-      s.cancel();
-    }
-    _subscriptions.clear();
     _player = player;
     if (player == null) {
+      _playerEvents.clear();
       _emitRunning();
       return;
     }
     _playing = player.isPlaying;
     _buffering = player.isBuffering;
     _duration = player.currentDuration;
-    _subscriptions.addAll([
-      player.playing.listen((v) {
+    _playerEvents
+      ..follow(() => identical(_playback.active, player))
+      ..listen(player.playing, (v) {
         _playing = v;
         _emitRunning();
-      }),
-      player.buffering.listen((v) {
+      })
+      ..listen(player.buffering, (v) {
         _buffering = v;
         _emitRunning();
-      }),
-      player.duration.listen((v) => _duration = v),
-      player.position.listen(_position.add),
-    ]);
+      })
+      ..listen(player.duration, (v) => _duration = v)
+      ..listen(player.position, _position.add);
     _emitRunning();
   }
 
   void dispose() {
     _playback.removeListener(_follow);
-    for (var s in _subscriptions) {
-      s.cancel();
-    }
+    _playerEvents.clear();
     _running.close();
     _position.close();
   }

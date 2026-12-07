@@ -1,0 +1,333 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart';
+import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/history.dart';
+import 'package:venera/utils/backup_restore.dart';
+import 'package:venera/utils/data.dart';
+import 'package:venera/utils/webdav_backup.dart';
+import 'package:webdav_client/webdav_client.dart' as dav;
+
+void main() {
+  late Directory dir;
+
+  setUp(() async {
+    dir = await Directory.systemTemp.createTemp('full-backup-test-');
+  });
+
+  tearDown(() => dir.delete(recursive: true));
+
+  File dataFile(String name) => File(p.join(dir.path, name));
+  File stageFile(Directory stage, String name) =>
+      File(p.join(stage.path, name));
+
+  File archiveWith(List<ArchiveFile> entries) {
+    final archive = Archive();
+    for (final entry in entries) {
+      archive.addFile(entry);
+    }
+    return dataFile('backup.venera')
+      ..writeAsBytesSync(ZipEncoder().encode(archive));
+  }
+
+  test('an interrupted restore is rolled back at startup', () async {
+    dataFile('appdata.json').writeAsStringSync('old settings');
+    dataFile('history.db').writeAsStringSync('old history');
+    dataFile('history.db-wal').writeAsStringSync('old sidecar');
+    final sources = Directory(p.join(dir.path, 'comic_source'))..createSync();
+    File(p.join(sources.path, 'old.js')).writeAsStringSync('old source');
+    final files = BackupRestoreFiles(dir.path);
+    await expectLater(
+      files.prepare((stage) async {
+        stageFile(stage, 'appdata.json').writeAsStringSync('new settings');
+        stageFile(stage, 'history.db').writeAsStringSync('new history');
+        stageFile(
+          stage,
+          'syncdata.json',
+        ).writeAsStringSync('new filtered settings');
+        final stagedSources = Directory(p.join(stage.path, 'comic_source'))
+          ..createSync();
+        File(
+          p.join(stagedSources.path, 'new.js'),
+        ).writeAsStringSync('new source');
+        files.apply([
+          'appdata.json',
+          'history.db',
+          'syncdata.json',
+          'comic_source',
+        ]);
+        expect(dataFile('history.db').readAsStringSync(), 'new history');
+        expect(dataFile('history.db-wal').existsSync(), isFalse);
+        throw StateError('simulated interruption');
+      }),
+      throwsStateError,
+    );
+
+    BackupRestoreFiles(dir.path).recover();
+    BackupRestoreFiles(dir.path).recover();
+    expect(dataFile('appdata.json').readAsStringSync(), 'old settings');
+    expect(dataFile('history.db').readAsStringSync(), 'old history');
+    expect(dataFile('history.db-wal').readAsStringSync(), 'old sidecar');
+    expect(dataFile('syncdata.json').existsSync(), isFalse);
+    expect(
+      File(p.join(sources.path, 'old.js')).readAsStringSync(),
+      'old source',
+    );
+    expect(File(p.join(sources.path, 'new.js')).existsSync(), isFalse);
+  });
+
+  test('a committed restore is kept at startup', () async {
+    dataFile('appdata.json').writeAsStringSync('old settings');
+    final files = BackupRestoreFiles(dir.path);
+    await files.prepare((stage) async {
+      stageFile(stage, 'appdata.json').writeAsStringSync('new settings');
+      files.apply(['appdata.json']);
+      files.commit();
+    });
+    BackupRestoreFiles(dir.path).recover();
+    expect(dataFile('appdata.json').readAsStringSync(), 'new settings');
+  });
+
+  test(
+    'an invalid archive is rejected before any app data is replaced',
+    () async {
+      dataFile('history.db').writeAsStringSync('original contents');
+      final archive = archiveWith([
+        ArchiveFile.string('history.db', 'This is not SQLite'),
+      ]);
+      final files = BackupRestoreFiles(dir.path);
+      await expectLater(
+        files.prepare(
+          (stage) async => unpackFullBackup(archive.path, stage.path),
+        ),
+        throwsA(isA<SqliteException>()),
+      );
+      expect(dataFile('history.db').readAsStringSync(), 'original contents');
+    },
+  );
+
+  test('checks a real SQLite backup and accepts its source directory', () {
+    final dbFile = dataFile('fixture.db');
+    final db = sqlite3.open(dbFile.path);
+    db.execute('CREATE TABLE history (id TEXT)');
+    db.dispose();
+    final archive = archiveWith([
+      ArchiveFile.bytes('history.db', dbFile.readAsBytesSync()),
+      ArchiveFile.string('comic_source/example.js', 'source contents'),
+    ]);
+    final stage = Directory(p.join(dir.path, 'stage'))..createSync();
+    expect(unpackFullBackup(archive.path, stage.path), isNull);
+    expect(stageFile(stage, 'history.db').existsSync(), isTrue);
+    expect(
+      stageFile(stage, 'comic_source/example.js').readAsStringSync(),
+      'source contents',
+    );
+  });
+
+  test(
+    'manual import accepts older settings and preserves local exclusions',
+    () async {
+      App.dataPath = dir.path;
+      final before = appdata.backupSettingsSnapshot();
+      addTearDown(() => appdata.applyBackupSettings(before));
+      appdata.settings['dataVersion'] = 20;
+      appdata.settings['proxy'] = 'direct';
+      appdata.searchHistory = ['Current'];
+      final archive = archiveWith([
+        ArchiveFile.string(
+          'appdata.json',
+          jsonEncode({
+            'settings': {'dataVersion': 12, 'proxy': 'old proxy'},
+            'searchHistory': ['Older'],
+          }),
+        ),
+      ]);
+
+      expect(await importAppData(archive, checkVersion: true), isFalse);
+      expect(appdata.searchHistory, ['Current']);
+      expect(dataFile('appdata.json').existsSync(), isFalse);
+      expect(await importAppData(archive), isTrue);
+      expect(appdata.searchHistory, ['Older']);
+      expect(appdata.settings['dataVersion'], 20);
+      expect(appdata.settings['proxy'], 'direct');
+      expect(
+        jsonDecode(
+          dataFile('appdata.json').readAsStringSync(),
+        )['searchHistory'],
+        ['Older'],
+      );
+    },
+  );
+
+  test('restore rolls back if a database cannot be reopened', () async {
+    App.dataPath = dir.path;
+    final history = HistoryManager();
+    await history.init();
+    final before = appdata.backupSettingsSnapshot();
+    addTearDown(() {
+      history.close();
+      appdata.applyBackupSettings(before);
+    });
+    history.database.execute("INSERT INTO history (id) VALUES ('original')");
+    dataFile('appdata.json').writeAsStringSync('Original settings');
+    appdata.searchHistory = ['Original'];
+    final fixture = dataFile('incompatible.db');
+    final incompatible = sqlite3.open(fixture.path);
+    incompatible.execute('CREATE TABLE history (id TEXT)');
+    incompatible.execute('CREATE TABLE duration_records (record_id INTEGER)');
+    incompatible.dispose();
+    final archive = archiveWith([
+      ArchiveFile.bytes('history.db', fixture.readAsBytesSync()),
+      ArchiveFile.string(
+        'appdata.json',
+        jsonEncode({
+          'settings': <String, Object>{},
+          'searchHistory': ['Backup'],
+        }),
+      ),
+    ]);
+
+    await expectLater(importAppData(archive), throwsA(isA<SqliteException>()));
+
+    expect(
+      history.database.select('SELECT id FROM history').single['id'],
+      'original',
+    );
+    expect(appdata.searchHistory, ['Original']);
+    expect(dataFile('appdata.json').readAsStringSync(), 'Original settings');
+  });
+
+  test('new exports preserve an empty source directory', () async {
+    App.dataPath = dir.path;
+    App.cachePath = dir.path;
+    Directory(p.join(dir.path, 'comic_source')).createSync();
+    dataFile('appdata.json').writeAsStringSync('{"settings": {}}');
+    for (final entry in backupDatabases.entries) {
+      final db = sqlite3.open(dataFile(entry.key).path);
+      db.execute('CREATE TABLE ${entry.value} (id TEXT)');
+      db.dispose();
+    }
+    await exportAppData((backup) async {
+      final stage = Directory(p.join(dir.path, 'stage'))..createSync();
+      expect(unpackFullBackup(backup.path, stage.path), {
+        'settings': <String, Object>{},
+      });
+      expect(Directory(p.join(stage.path, 'comic_source')).listSync(), isEmpty);
+    }, sync: false);
+  });
+
+  test('WebDAV keeps the old backup if sending the new one fails', () async {
+    final client = _BackupDav(['100-2.venera'])..failUpload = true;
+    final backup = WebDavBackupFile('100-10-new.venera');
+    await expectLater(
+      backup.upload(client, Uint8List.fromList([1])),
+      throwsStateError,
+    );
+    expect(client.calls, [
+      'PUT 100-10-new.venera.uploading',
+      'DELETE 100-10-new.venera.uploading',
+    ]);
+    expect(client.backups, ['100-2.venera']);
+  });
+
+  test('WebDAV keeps the old backup if publishing the new one fails', () async {
+    final client = _BackupDav(['100-2.venera'])..failRename = true;
+    final backup = WebDavBackupFile('100-10-new.venera');
+    await expectLater(
+      backup.upload(client, Uint8List.fromList([1])),
+      throwsStateError,
+    );
+    expect(client.calls, [
+      'PUT 100-10-new.venera.uploading',
+      'MOVE 100-10-new.venera.uploading 100-10-new.venera',
+      'DELETE 100-10-new.venera.uploading',
+    ]);
+    expect(client.backups, ['100-2.venera']);
+  });
+
+  test(
+    'WebDAV confirms the new backup before rotating older versions',
+    () async {
+      final client = _BackupDav([
+        '100-2.venera',
+        '100-9.venera',
+        '100-10-concurrent.venera',
+        '101-1.venera',
+      ]);
+      final backup = WebDavBackupFile('100-10-new.venera');
+      await backup.upload(client, Uint8List.fromList([1]));
+      expect(client.calls, [
+        'PUT 100-10-new.venera.uploading',
+        'MOVE 100-10-new.venera.uploading 100-10-new.venera',
+        'LIST',
+        'DELETE 100-2.venera',
+        'DELETE 100-9.venera',
+      ]);
+      expect(client.backups, [
+        '100-10-concurrent.venera',
+        '101-1.venera',
+        '100-10-new.venera',
+      ]);
+    },
+  );
+}
+
+class _BackupDav implements dav.Client {
+  _BackupDav(this.backups);
+
+  final List<String> backups;
+  final calls = <String>[];
+  bool failUpload = false;
+  bool failRename = false;
+
+  @override
+  Future<void> write(
+    String path,
+    Uint8List data, {
+    void Function(int, int)? onProgress,
+    CancelToken? cancelToken,
+  }) async {
+    calls.add('PUT $path');
+    backups.add(path);
+    if (failUpload) throw StateError('Upload failed');
+  }
+
+  @override
+  Future<void> rename(
+    String oldPath,
+    String newPath,
+    bool overwrite, [
+    CancelToken? cancelToken,
+  ]) async {
+    calls.add('MOVE $oldPath $newPath');
+    if (failRename) throw StateError('Rename failed');
+    expect(overwrite, isFalse);
+    backups.remove(oldPath);
+    backups.add(newPath);
+  }
+
+  @override
+  Future<List<dav.File>> readDir(
+    String path, [
+    CancelToken? cancelToken,
+  ]) async {
+    calls.add('LIST');
+    return [for (final backup in backups) dav.File(name: backup)];
+  }
+
+  @override
+  Future<void> remove(String path, [CancelToken? cancelToken]) async {
+    calls.add('DELETE $path');
+    backups.remove(path);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}

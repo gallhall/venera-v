@@ -230,39 +230,27 @@ abstract final class AnimekoSource {
   static String _stored(AnimekoSourceConfig entry, String url) =>
       jsonEncode({'subscription': url, 'source': entry.source});
 
-  static Future<ComicSource> install(
-    AnimekoSourceConfig entry,
-    String subscriptionUrl,
-  ) async {
+  static Future<({ComicSource source, String contents})> prepare(
+    AnimekoSourceConfig entry, {
+    ComicSource? replacing,
+  }) async {
     if (!entry.isSupported) {
       throw entry.unsupportedReason!.tl;
     }
-    if (ComicSource.find(entry.key) != null) {
-      throw 'Source @name is already installed'.tlParams({'name': entry.name});
-    }
-    var file = File(
-      FilePath.join(App.dataPath, 'comic_source', '${entry.key}$fileExtension'),
-    );
-    await file.parent.create(recursive: true);
-    await file.writeAsString(_stored(entry, subscriptionUrl));
-    var source = create(
-      AnimekoSourceConfig(entry.source, subscriptionUrl),
-      file.path,
-    );
-    await source.loadData();
-    return source;
-  }
-
-  static Future<void> saveUpdate(
-    ComicSource source,
-    AnimekoSourceConfig entry,
-  ) async {
-    if (entry.key != source.key || !entry.isSupported) {
+    if (replacing != null && (!replacing.isAnimeko || replacing.key != entry.key)) {
       throw 'Invalid Animeko source update'.tl;
     }
-    await File(
-      source.filePath,
-    ).writeAsString(_stored(entry, source.animekoSource!.subscription));
+    if (replacing == null && ComicSource.find(entry.key) != null) {
+      throw 'Source @name is already installed'.tlParams({'name': entry.name});
+    }
+    final url = replacing?.animekoSource?.subscription ?? entry.subscription;
+    final source = create(
+      AnimekoSourceConfig(entry.source, url),
+      replacing?.filePath ??
+          FilePath.join(App.dataPath, 'comic_source', '${entry.key}$fileExtension'),
+    );
+    await source.loadData();
+    return (source: source, contents: _stored(entry, url));
   }
 
   static Future<ComicSource> load(File file) async {
