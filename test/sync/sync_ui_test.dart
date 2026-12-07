@@ -534,6 +534,9 @@ void main() {
         expect(conflicts(store), hasLength(3));
         await tester.tap(allFolders);
         await tester.pumpAndSettle();
+        final shownNow = find.text('Shown now');
+        expect(shownNow, findsOneWidget);
+        expect(tester.widget<Text>(shownNow).style?.fontWeight, FontWeight.bold);
         const kept = '1. Weekend reading\n2. Unknown folder\n3. Read later';
         const discarded =
             '1. Read later\n2. Unknown folder\n3. Weekend reading';
