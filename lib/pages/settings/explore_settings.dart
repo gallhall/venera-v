@@ -74,7 +74,7 @@ class _ExploreSettingsState extends State<ExploreSettings> {
                 ...((){
                   var map = <String, String>{};
                   for (var c in ComicSource.all()) {
-                    if (!c.isEnabled || c.isSubscriptionSource || c.searchPageData == null) {
+                    if (!c.isEnabled || !c.supportsComicSearch) {
                       continue;
                     }
                     map[c.key] = c.name;
@@ -253,10 +253,10 @@ Widget setFavoritesPagesWidget() {
   );
 }
 
-Widget setSearchSourcesWidget() {
+Widget setSearchSourcesWidget({bool comicsOnly = false}) {
   var pages = <String, String>{};
   for (var c in ComicSource.all()) {
-    if (c.searchPageData != null) {
+    if (comicsOnly ? c.supportsComicSearch : c.searchPageData != null) {
       pages[c.key] = c.name;
     }
   }
@@ -264,6 +264,7 @@ Widget setSearchSourcesWidget() {
     title: "Search Sources".tl,
     settingsIndex: "searchSources",
     pages: pages,
+    visiblePagesOnly: comicsOnly,
   );
 }
 

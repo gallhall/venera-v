@@ -165,6 +165,24 @@ class ComicSource {
     appdata.settings['disabledComicSources'],
   );
 
+  /// Enabled search sources in the user's configured order.
+  static List<ComicSource> configuredSearchSources({
+    SourceMediaType mediaType = SourceMediaType.comic,
+  }) {
+    final searchable = {
+      for (final source in enabled())
+        if (mediaType == SourceMediaType.comic
+            ? source.supportsComicSearch
+            : source.isVideoSource && source.searchPageData != null)
+          source.key: source,
+    };
+    final configured = appdata.settings['searchSources'] as List? ?? const [];
+    return [
+      for (final key in configured)
+        if (searchable[key] case final source?) source,
+    ];
+  }
+
   bool get isEnabled =>
       comicSourceIsEnabled(key, appdata.settings['disabledComicSources']);
 
@@ -278,6 +296,9 @@ class ComicSource {
   final SourceMediaType mediaType;
 
   bool get isVideoSource => mediaType == SourceMediaType.video;
+
+  bool get supportsComicSearch =>
+      !isVideoSource && !isSubscriptionSource && searchPageData != null;
 
   /// Load the streams of an episode. Only set for video sources.
   final LoadVideoPlayInfoFunc? loadVideoPlayInfo;
