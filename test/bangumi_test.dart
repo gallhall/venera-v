@@ -1212,6 +1212,26 @@ void main() {
       expect(request.followRedirects, isFalse);
     });
 
+    test('posts an episode reply with the parent comment ID', () async {
+      final adapter = _Adapter((_) => (200, {'id': 9}));
+      final api = _api(adapter, token: 'personal-token');
+      await api.postEpisodeComment(
+        123,
+        content: 'My reply',
+        turnstileToken: 'verified',
+        replyTo: 456,
+      );
+      final request = adapter.requests.single;
+      expect(request.uri.toString(), 'https://next.bgm.tv/p1/episodes/123/comments');
+      expect(request.method, 'POST');
+      expect(request.data, {
+        'content': 'My reply',
+        'turnstileToken': 'verified',
+        'replyTo': 456,
+      });
+      expect(request.extra['maskDataInLog'], isTrue);
+    });
+
     test('posting preserves missing scope and requires a confirmed ID', () async {
       final adapter = _Adapter((request) => request.uri.path.contains('/123/')
           ? (403, {'code': 'MISSING_SCOPE'})

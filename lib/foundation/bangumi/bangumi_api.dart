@@ -139,12 +139,17 @@ class BangumiApi {
     int episodeId, {
     required String content,
     required String turnstileToken,
+    int? replyTo,
   }) async {
     // Verification is issued for Bangumi's official origin.
     final result = await _request(
       'POST',
       'https://next.bgm.tv/p1/episodes/$episodeId/comments',
-      body: {'content': content, 'turnstileToken': turnstileToken},
+      body: {
+        'content': content,
+        'turnstileToken': turnstileToken,
+        if (replyTo != null) 'replyTo': replyTo,
+      },
       protectBody: true,
     );
     if (result is! Map || result['id'] is! int) {

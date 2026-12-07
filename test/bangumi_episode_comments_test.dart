@@ -11,6 +11,7 @@ import 'package:venera/foundation/bangumi/bangumi.dart' show BangumiManager;
 import 'package:venera/foundation/bangumi/bangumi_api.dart';
 import 'package:venera/foundation/bangumi/bangumi_models.dart';
 import 'package:venera/network/app_dio.dart';
+import 'package:venera/pages/comments/comments.dart';
 import 'package:venera/pages/video/episode_comments.dart';
 import 'package:venera/utils/translations.dart';
 
@@ -18,7 +19,7 @@ class _CommentApi extends BangumiApi {
   _CommentApi({this.episodeCommentList = const []}) : super(dio: Dio());
 
   final List<BangumiEpisodeComment> episodeCommentList;
-  final sent = <(int, String, String)>[];
+  final sent = <(int, String, String, int?)>[];
   final loaded = <int>[];
   final deleted = <int>[];
 
@@ -34,8 +35,9 @@ class _CommentApi extends BangumiApi {
   Future<void> postEpisodeComment(int episodeId, {
     required String content,
     required String turnstileToken,
+    int? replyTo,
   }) async {
-    sent.add((episodeId, content, turnstileToken));
+    sent.add((episodeId, content, turnstileToken, replyTo));
   }
 
   @override
@@ -193,12 +195,167 @@ void main() {
     await tester.pump();
     verification.complete('valid verification');
     await tester.pumpAndSettle();
-    expect(api.sent, [(101, 'First episode draft', 'valid verification')]);
+    expect(api.sent, [(101, 'First episode draft', 'valid verification', null)]);
     expect(api.loaded, [101, 102, 101, 101]);
     expect(find.byType(TextField), findsNothing);
     expect(writeButton, findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('replies to a comment and keeps the thread open after sending', (
+    tester,
+  ) async {
+    final api = _CommentApi(episodeCommentList: const [
+      BangumiEpisodeComment(
+        id: 11,
+        user: BangumiUser(username: 'alice', nickname: 'Alice'),
+        content: 'Original comment',
+        replies: [
+          BangumiEpisodeComment(
+            id: 12,
+            user: BangumiUser(username: 'bob', nickname: 'Bob'),
+            content: 'Existing reply',
+          ),
+        ],
+      ),
+    ]);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: EpisodeComments(
+          episodeId: 101,
+          binding: const BangumiBinding(
+            subjectId: 1,
+            type: BangumiSubjectType.anime,
+            name: 'Anime',
+          ),
+          onLink: () {},
+          api: api,
+          manager: _CommentManager(),
+          verify: (_) async => 'verified',
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    Finder replyButton(String name) => find.descendant(
+      of: find.byWidgetPredicate(
+        (widget) => widget is CommentCard && widget.name == name,
+      ),
+      matching: find.widgetWithText(TextButton, 'Reply'.tl),
+    );
+    final field = find.byType(TextField);
+    final writeButton = find.byType(FloatingActionButton);
+
+    await tester.tap(writeButton);
+    await tester.pumpAndSettle();
+    await tester.enterText(field, 'Independent top-level draft');
+    await tester.tap(replyButton('Alice'));
+    await tester.pumpAndSettle();
+    expect(find.text('Replying to @name'.tlParams({'name': 'Alice'})),
+        findsOneWidget);
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    await tester.enterText(field, 'Reply to Alice');
+    await tester.tap(find.byTooltip('Close'.tl));
+    await tester.pumpAndSettle();
+    await tester.tap(replyButton('Alice'));
+    await tester.pumpAndSettle();
+    expect(find.text('Reply to Alice'), findsOneWidget);
+    await tester.tap(find.byTooltip('Send'.tl));
+    await tester.pumpAndSettle();
+
+    expect(api.sent, [(101, 'Reply to Alice', 'verified', 11)]);
+    expect(api.loaded, [101, 101]);
+    expect(find.text('Existing reply'), findsOneWidget);
+    expect(field, findsNothing);
+
+    await tester.tap(replyButton('Bob'));
+    await tester.pumpAndSettle();
+    expect(find.text('Replying to @name'.tlParams({'name': 'Bob'})),
+        findsOneWidget);
+    await tester.enterText(field, 'Thanks!');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Send'.tl));
+    await tester.pumpAndSettle();
+    expect(api.sent.last, (101, '@Bob Thanks!', 'verified', 11));
+    expect(find.text('Existing reply'), findsOneWidget);
+
+    await tester.tap(writeButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Independent top-level draft'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('reply actions precede expansion and keep a narrow thread readable', (
+    tester,
+  ) async {
+    final longReply = List.filled(4, '这是一段用来检查窄栏正文宽度的楼中楼回复。').join();
+    final api = _CommentApi(episodeCommentList: [
+      BangumiEpisodeComment(
+        id: 11,
+        content: 'A comment with a reply',
+        user: const BangumiUser(username: 'alice'),
+        replies: [
+          BangumiEpisodeComment(
+            id: 12,
+            user: const BangumiUser(username: 'reader'),
+            content: longReply,
+          ),
+        ],
+      ),
+    ]);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.centerLeft,
+          child: SizedBox(
+            width: 320,
+            child: MediaQuery.withClampedTextScaling(
+              minScaleFactor: 1.25,
+              maxScaleFactor: 1.25,
+              child: EpisodeComments(
+                episodeId: 101,
+                binding: const BangumiBinding(
+                  subjectId: 1,
+                  type: BangumiSubjectType.anime,
+                  name: 'Anime',
+                ),
+                onLink: () {},
+                api: api,
+                manager: _CommentManager(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    void expectReplyBefore(Finder reply, Finder disclosure) {
+      final first = tester.getTopLeft(reply);
+      final second = tester.getTopLeft(disclosure);
+      expect(
+        first.dy < second.dy || (first.dy == second.dy && first.dx < second.dx),
+        isTrue,
+      );
+    }
+
+    final expand = find.widgetWithText(TextButton, 'Show 1 reply'.tl);
+    final reply = find.widgetWithText(TextButton, 'Reply'.tl);
+    expectReplyBefore(reply, expand);
+    await tester.tap(expand);
+    await tester.pumpAndSettle();
+
+    final body = find.byWidgetPredicate(
+      (widget) => widget is RichCommentContent && widget.text == longReply,
+    );
+    expect(tester.getSize(body).width, greaterThanOrEqualTo(230));
+    expect(tester.takeException(), isNull);
+    expect(find.byTooltip('Delete comment'.tl), findsOneWidget);
+    expectReplyBefore(
+      reply.first,
+      find.widgetWithText(TextButton, 'Hide replies'.tl),
+    );
   });
 
   testWidgets('only the author can delete their comment after confirmation', (
