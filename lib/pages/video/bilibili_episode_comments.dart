@@ -8,7 +8,7 @@ import 'package:venera/foundation/widget_utils.dart';
 import 'package:venera/foundation/danmaku/bilibili_comment_paging.dart';
 import 'package:venera/foundation/danmaku/bilibili_danmaku_api.dart';
 import 'package:venera/foundation/danmaku/bilibili_discussion.dart';
-import 'package:venera/foundation/danmaku/danmaku_session.dart';
+import 'package:venera/foundation/danmaku/danmaku_provider.dart';
 import 'package:venera/foundation/image_provider/cached_image.dart';
 import 'package:venera/pages/bilibili/bilibili_account_widgets.dart';
 import 'package:venera/pages/video/episode_comment_layout.dart';
@@ -17,13 +17,13 @@ import 'package:venera/utils/translations.dart';
 class BilibiliEpisodeComments extends StatefulWidget {
   const BilibiliEpisodeComments({
     super.key,
-    required this.session,
+    required this.lookup,
     required this.target,
     required this.active,
     this.matchedAid,
   });
 
-  final DanmakuSession session;
+  final BilibiliEpisodeLookup lookup;
   final DanmakuTarget? target;
   final bool active;
   final int? matchedAid;
@@ -39,15 +39,31 @@ class _BilibiliEpisodeCommentsState extends State<BilibiliEpisodeComments> {
   Future<int?> _resolve() async {
     if (widget.matchedAid case final aid?) return aid;
     final target = widget.target;
-    return target == null ? null : widget.session.bilibiliDiscussionAid(target);
+    return target == null ? null : widget.lookup.discussionAid(target);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    widget.lookup.api.account.addListener(_accountChanged);
+  }
+
+  void _accountChanged() {
+    setState(() {
+      _aid = widget.active ? _resolve() : null;
+    });
   }
 
   @override
   void didUpdateWidget(covariant BilibiliEpisodeComments oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.target?.episodeKey != oldWidget.target?.episodeKey ||
-        (widget.matchedAid != null &&
-            widget.matchedAid != oldWidget.matchedAid)) {
+    if (!identical(widget.lookup, oldWidget.lookup)) {
+      oldWidget.lookup.api.account.removeListener(_accountChanged);
+      widget.lookup.api.account.addListener(_accountChanged);
+    }
+    if (!identical(widget.lookup, oldWidget.lookup) ||
+        widget.target?.episodeKey != oldWidget.target?.episodeKey ||
+        widget.matchedAid != oldWidget.matchedAid) {
       _aid = widget.active ? _resolve() : null;
     } else if (widget.active && _aid == null) {
       _aid = _resolve();
@@ -55,9 +71,15 @@ class _BilibiliEpisodeCommentsState extends State<BilibiliEpisodeComments> {
   }
 
   @override
+  void dispose() {
+    widget.lookup.api.account.removeListener(_accountChanged);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     if (_aid == null) return const SizedBox.shrink();
-    final api = widget.session.bilibiliApi;
+    final api = widget.lookup.api;
     final body = FutureBuilder<int?>(
       future: _aid,
       builder: (context, snapshot) {
@@ -67,12 +89,14 @@ class _BilibiliEpisodeCommentsState extends State<BilibiliEpisodeComments> {
         if (snapshot.hasError) {
           return AppErrorView(
             message: 'Could not load Bilibili comments'.tl,
-            retry: () => setState(() => _aid = _resolve()),
+            retry: () => setState(() {
+              _aid = _resolve();
+            }),
             withAppbar: false,
           );
         }
         final aid = snapshot.data;
-        if (aid == null || api == null) {
+        if (aid == null) {
           return AppEmptyView(text: 'No matching episode on Bilibili'.tl);
         }
         return _BilibiliRepliesList(
@@ -83,7 +107,6 @@ class _BilibiliEpisodeCommentsState extends State<BilibiliEpisodeComments> {
         );
       },
     );
-    if (api == null) return body;
     final account = api.account;
     return FutureBuilder<void>(
       future: account.ready,

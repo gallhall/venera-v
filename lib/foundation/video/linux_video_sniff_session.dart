@@ -25,6 +25,7 @@ class LinuxVideoSniffSession {
   final int _id;
   final LinuxSniffReport _report;
   String? userAgent;
+  bool _closed = false;
 
   static Future<void> _onEvent(MethodCall call) async {
     final args = call.arguments;
@@ -96,20 +97,15 @@ class LinuxVideoSniffSession {
     'script': script,
   });
 
-  Future<void> setCookies(
-    String url,
-    Map<String, String> cookies,
-    Duration timeout,
-  ) async {
+  Future<void> setCookies(String url, Map<String, String> cookies) async {
     for (final entry in cookies.entries) {
-      await _channel
-          .invokeMethod<void>('setCookie', {
-            'job': _id,
-            'url': url,
-            'name': entry.key,
-            'value': entry.value,
-          })
-          .timeout(timeout);
+      if (_closed) return;
+      await _channel.invokeMethod<void>('setCookie', {
+        'job': _id,
+        'url': url,
+        'name': entry.key,
+        'value': entry.value,
+      });
     }
   }
 
@@ -117,6 +113,8 @@ class LinuxVideoSniffSession {
       _channel.invokeMethod<String>('cookies', {'job': _id, 'url': url});
 
   Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
     _sessions.remove(_id);
     if (_sessions.isEmpty) _channel.setMethodCallHandler(null);
     await _channel.invokeMethod<void>('close', {'job': _id});

@@ -1,3 +1,4 @@
+import 'package:venera/foundation/app_caches.dart';
 import 'package:flutter/foundation.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/components/window_frame.dart';
@@ -7,19 +8,20 @@ import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/favorites.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/res.dart';
+import 'package:venera/foundation/sync/sync_service.dart';
 import 'package:venera/foundation/watch_later.dart';
 import 'package:venera/network/app_dio.dart';
 import 'package:venera/utils/data.dart';
-import 'package:venera/utils/ext.dart';
 import 'package:webdav_client/webdav_client.dart' hide File;
 import 'package:venera/utils/translations.dart';
 
 import 'io.dart';
+import 'webdav_backup.dart';
 
 /// The 完整备份 on WebDAV: a `.venera` snapshot of all data.
 ///
 /// Restoring one replaces local data, so it only ever happens when the user
-/// asks for it ([downloadData] from a button). Uploading one happens on the
+/// asks for it ([restore] from a button). Uploading one happens on the
 /// user's request ([uploadData]) or, with automatic backup on, when data
 /// changes ([onDataChanged]); nothing else uploads.
 class DataSync with ChangeNotifier {
@@ -60,13 +62,14 @@ class DataSync with ChangeNotifier {
 
   /// Data changed: upload a full backup if automatic backup is on.
   void onDataChanged() {
-    if (isEnabled) {
+    if (isEnabled && !SyncService.restoringBackup) {
       (_upload ?? uploadData)();
     }
   }
 
   /// The user asked to restore the full backup from WebDAV.
-  Future<Res<bool>> restore() => (_download ?? downloadData)();
+  Future<Res<bool>> restore() =>
+      _download?.call() ?? downloadData(allowOlder: true);
 
   /// The user asked to upload a full backup to WebDAV.
   Future<Res<bool>> backup() => (_upload ?? uploadData)();
@@ -138,8 +141,8 @@ class DataSync with ChangeNotifier {
   }
 
   Future<Res<bool>> uploadData() async {
-    if (isDownloading) return const Res(true);
-    if (_haveWaitingTask) return const Res(true);
+    if (isDownloading || SyncService.restoringBackup) return const Res(false);
+    if (_haveWaitingTask) return const Res(false);
     while (isUploading) {
       _haveWaitingTask = true;
       await Future.delayed(const Duration(milliseconds: 100));
@@ -155,7 +158,7 @@ class DataSync with ChangeNotifier {
         return const Res.error('Invalid WebDAV configuration');
       }
       if (config.isEmpty) {
-        return const Res(true);
+        return const Res(false);
       }
       String url = config[0];
       String user = config[1];
@@ -171,27 +174,13 @@ class DataSync with ChangeNotifier {
       try {
         appdata.settings['dataVersion']++;
         await appdata.saveData(false);
-        var data = await exportAppData(
-            appdata.settings['disableSyncFields'].toString().isNotEmpty
+        final backup = WebDavBackupFile.create(
+          appdata.settings['dataVersion'] as int,
         );
-        var time =
-            (DateTime.now().millisecondsSinceEpoch ~/ 86400000).toString();
-        var filename = time;
-        filename += '-';
-        filename += appdata.settings['dataVersion'].toString();
-        filename += '.venera';
-        var files = await client.readDir('/');
-        files = files.where((e) => e.name!.endsWith('.venera')).toList();
-        var old = files.firstWhereOrNull((e) => e.name!.startsWith("$time-"));
-        if (old != null) {
-          await client.remove(old.name!);
-        }
-        if (files.length >= 10) {
-          files.sort((a, b) => a.name!.compareTo(b.name!));
-          await client.remove(files.first.name!);
-        }
-        await client.write(filename, await data.readAsBytes());
-        data.deleteIgnoreError();
+        await exportAppData(
+          (data) async => backup.upload(client, await data.readAsBytes()),
+          sync: appdata.settings['disableSyncFields'].toString().isNotEmpty,
+        );
         Log.info("Upload Data", "Data uploaded successfully");
         return const Res(true);
       } catch (e, s) {
@@ -205,8 +194,8 @@ class DataSync with ChangeNotifier {
     }
   }
 
-  Future<Res<bool>> downloadData() async {
-    if (_haveWaitingTask) return const Res(true);
+  Future<Res<bool>> downloadData({bool allowOlder = false}) async {
+    if (_haveWaitingTask || SyncService.restoringBackup) return const Res(false);
     while (isDownloading || isUploading) {
       _haveWaitingTask = true;
       await Future.delayed(const Duration(milliseconds: 100));
@@ -222,7 +211,7 @@ class DataSync with ChangeNotifier {
         return const Res.error('Invalid WebDAV configuration');
       }
       if (config.isEmpty) {
-        return const Res(true);
+        return const Res(false);
       }
       String url = config[0];
       String user = config[1];
@@ -236,28 +225,29 @@ class DataSync with ChangeNotifier {
       );
 
       try {
-        var files = await client.readDir('/');
-        files.sort((a, b) => b.name!.compareTo(a.name!));
-        var file = files.firstWhereOrNull((e) => e.name!.endsWith('.venera'));
-        if (file == null) {
-          throw 'No data file found';
+        final files = await WebDavBackupFile.list(client);
+        if (files.isEmpty) throw 'No data file found';
+        final backup = files.last;
+        final currentVersion = appdata.settings['dataVersion'];
+        final version = backup.version;
+        if (!allowOlder &&
+            version != null &&
+            currentVersion is int &&
+            version <= currentVersion) {
+          Log.info('Data Sync', 'No new data to download');
+          return const Res(false);
         }
-        var version =
-            file.name!.split('-').elementAtOrNull(1)?.split('.').first;
-        if (version != null && int.tryParse(version) != null) {
-          var currentVersion = appdata.settings['dataVersion'];
-          if (currentVersion != null && int.parse(version) <= currentVersion) {
-            Log.info("Data Sync", 'No new data to download');
-            return const Res(true);
-          }
-        }
-        Log.info("Data Sync", "Downloading data from WebDAV server");
-        var localFile = File(FilePath.join(App.cachePath, file.name!));
-        await client.read2File(file.name!, localFile.path);
-        await importAppData(localFile, true);
-        await localFile.delete();
-        Log.info("Data Sync", "Data downloaded successfully");
-        return const Res(true);
+        return await AppCaches().withTemporaryDirectory((directory) async {
+          final localFile = directory.joinFile('backup.venera');
+          await client.read2File(backup.name, localFile.path);
+          final applied = await importAppData(
+            localFile,
+            checkVersion: !allowOlder,
+            backupVersion: version,
+          );
+          if (applied) Log.info('Data Sync', 'Data downloaded successfully');
+          return Res(applied);
+        });
       } catch (e, s) {
         Log.error("Data Sync", e, s);
         _lastError = e.toString();

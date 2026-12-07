@@ -1,3 +1,4 @@
+import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'dart:convert';
 import 'dart:io' as io;
 import 'package:flutter/material.dart';
@@ -7,7 +8,6 @@ import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
-import 'package:venera/foundation/kazumi/kazumi_source.dart';
 import 'package:venera/foundation/animeko/animeko_source.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/sync/source_vault/login_cookies.dart';
@@ -18,163 +18,12 @@ import 'package:venera/pages/kazumi_rules_page.dart';
 import 'package:venera/pages/animeko_subs_page.dart';
 import 'package:venera/pages/webview.dart';
 import 'package:venera/pages/source_repo_page.dart';
-import 'package:venera/utils/ext.dart';
 import 'package:venera/utils/io.dart';
 import 'package:venera/network/network_error.dart';
 import 'package:venera/utils/translations.dart';
 
 class ComicSourcePage extends StatelessWidget {
   const ComicSourcePage({super.key});
-
-  static Future<void> update(
-    ComicSource source, [
-    bool showLoading = true,
-  ]) async {
-    var updateUrl = source.isAnimeko
-        ? (source.animekoSource!.subscription.isEmpty
-            ? AnimekoSource.subscriptionUrl : source.animekoSource!.subscription)
-        : source.url;
-    if (!updateUrl.isURL) {
-      if (showLoading) {
-        App.rootContext.showMessage(message: "Invalid url config".tl);
-        return;
-      } else {
-        throw Exception("Invalid url config");
-      }
-    }
-    ComicSourceManager().remove(source.key);
-    try {
-      bool cancel = false;
-      LoadingDialogController? controller;
-      if (showLoading) {
-        controller = showLoadingDialog(
-          App.rootContext,
-          onCancel: () => cancel = true,
-          barrierDismissible: false,
-        );
-      }
-      try {
-        var res = await AppDio().get<String>(
-          updateUrl,
-          options: Options(
-            responseType: ResponseType.plain,
-            headers: {"cache-time": "no"},
-          ),
-        );
-        if (cancel) {
-          return;
-        }
-        controller?.close();
-        if (source.isAnimeko) {
-          var entry = AnimekoSourceConfig.parse(res.data!).where(
-            (e) => e.key == source.key && e.isSupported,
-          ).firstOrNull;
-          if (entry == null) {
-            throw 'Source is missing or unsupported in the subscription'.tl;
-          }
-          await AnimekoSource.saveUpdate(source, entry);
-        } else if (source.isKazumi) {
-          await KazumiSource.saveUpdate(source, res.data!);
-        } else {
-          await ComicSourceParser().parse(res.data!, source.filePath);
-          await io.File(source.filePath).writeAsString(res.data!);
-        }
-        if (ComicSourceManager().availableUpdates.containsKey(source.key)) {
-          ComicSourceManager().availableUpdates.remove(source.key);
-        }
-      } catch (e) {
-        if (cancel) {
-          return;
-        }
-        if (showLoading) {
-          App.rootContext.showMessage(
-            message: friendlyError(e.toString(), cause: e).summary,
-          );
-        } else {
-          rethrow;
-        }
-      }
-    } finally {
-      await ComicSourceManager().reload();
-      if (showLoading) {
-        App.forceRebuild();
-      }
-    }
-  }
-
-  /// Whether [version] is newer than the version of [source].
-  static bool isNewer(ComicSource source, String version) {
-    if (source.isAnimeko) {
-      return version != source.version;
-    }
-    return source.isKazumi
-        ? KazumiRule.isNewer(version, source.version)
-        : compareSemVer(version, source.version);
-  }
-
-  /// Adds a source the user just installed, with its pages.
-  static void onSourceAdded(ComicSource source) {
-    ComicSourceManager().add(source);
-    _addAllPagesWithComicSource(source);
-    appdata.saveData();
-    App.forceRebuild();
-  }
-
-  static Future<int> checkComicSourceUpdate() async {
-    if (ComicSource.all().isEmpty) {
-      return 0;
-    }
-    var versions = <String, String>{};
-    if (ComicSource.all().any((s) => !s.isSubscriptionSource)) {
-      var dio = AppDio();
-      var res = await dio.get<String>(appdata.settings['comicSourceListUrl']);
-      if (res.statusCode != 200) {
-        return -1;
-      }
-      var list = jsonDecode(res.data!) as List;
-      for (var source in list) {
-        versions[source['key']] = source['version'];
-      }
-    }
-    if (ComicSource.all().any((s) => s.isKazumi)) {
-      try {
-        versions.addAll(await KazumiSource.repoVersions());
-      } catch (e) {
-        Log.error("Kazumi", "Failed to check rule updates: $e");
-      }
-    }
-    var subscriptions = <String, List<AnimekoSourceConfig>>{};
-    for (var source in ComicSource.all().where((s) => s.isAnimeko)) {
-      var url = source.animekoSource!.subscription;
-      if (url.isEmpty) {
-        url = AnimekoSource.subscriptionUrl;
-      }
-      try {
-        var entries = subscriptions[url] ??= await AnimekoSource.loadSubscription(url);
-        var entry = entries.where((e) => e.key == source.key && e.isSupported).firstOrNull;
-        if (entry != null) {
-          versions[source.key] = entry.version;
-        }
-      } catch (e) {
-        Log.error('Animeko', 'Failed to check subscription updates: $e');
-      }
-    }
-    var shouldUpdate = <String>[];
-    for (var source in ComicSource.all()) {
-      if (versions.containsKey(source.key) &&
-          isNewer(source, versions[source.key]!)) {
-        shouldUpdate.add(source.key);
-      }
-    }
-    if (shouldUpdate.isNotEmpty) {
-      var updates = <String, String>{};
-      for (var key in shouldUpdate) {
-        updates[key] = versions[key]!;
-      }
-      ComicSourceManager().updateAvailableUpdates(updates);
-    }
-    return shouldUpdate.length;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -207,7 +56,7 @@ enum _SourceGroup {
 
 bool _hasSourceUpdate(ComicSource source) {
   var version = ComicSourceManager().availableUpdates[source.key];
-  return version != null && ComicSourcePage.isNewer(source, version);
+  return version != null && SourceInstallation.isNewer(source, version);
 }
 
 class _SourceGroupHeader extends StatelessWidget {
@@ -481,8 +330,23 @@ class _BodyState extends State<_Body> {
     );
   }
 
-  void update(ComicSource source, [bool showLoading = true]) {
-    ComicSourcePage.update(source, showLoading);
+  Future<void> update(ComicSource source) async {
+    final token = CancelToken();
+    final controller = showLoadingDialog(
+      context,
+      onCancel: token.cancel,
+      barrierDismissible: false,
+    );
+    try {
+      await SourceInstallation.update(source, cancelToken: token);
+      if (mounted) App.forceRebuild();
+    } catch (error) {
+      if (mounted && !token.isCancelled) {
+        context.showMessage(message: friendlyError(error.toString(), cause: error).summary);
+      }
+    } finally {
+      if (!token.isCancelled) controller.close();
+    }
   }
 
   Widget buildCard(BuildContext context) {
@@ -657,7 +521,8 @@ class _BodyState extends State<_Body> {
       }
       for (var entry in entries) {
         try {
-          ComicSourcePage.onSourceAdded(await AnimekoSource.install(entry, subscription));
+          await SourceInstallation.installAnimeko(entry);
+          App.forceRebuild();
         } catch (e, s) {
           Log.error('Animeko', 'Failed to import ${entry.name}: $e\n$s');
           App.rootContext.showMessage(
@@ -667,10 +532,8 @@ class _BodyState extends State<_Body> {
       }
       return;
     }
-    var comicSource = KazumiSource.isRule(js)
-        ? await KazumiSource.install(js)
-        : await ComicSourceParser().createAndParse(js, fileName);
-    ComicSourcePage.onSourceAdded(comicSource);
+    await SourceInstallation.installFile(js, fileName);
+    App.forceRebuild();
   }
 }
 
@@ -744,28 +607,20 @@ class _ComicSourceListState extends State<_ComicSourceList> {
   }
 
   Future<void> install(Map<String, dynamic> item, String repoUrl) async {
-    var installed = ComicSource.find(item['key'] as String);
+    final installed = ComicSource.find(item['key'] as String);
+    final url = SourceInstallation.repositorySourceUrl(repoUrl, item);
     if (installed != null) {
-      await ComicSourcePage.update(installed, false);
+      await SourceInstallation.update(installed, repositoryUrl: url);
       App.forceRebuild();
       return;
     }
-    var url = item['url']?.toString();
-    if (url == null || !url.isURL) {
-      url = Uri.parse(repoUrl).resolve(item['fileName'] as String).toString();
-    }
-    var res = await AppDio().get<String>(
-      url,
-      options: Options(
-        responseType: ResponseType.plain,
-        headers: {'cache-time': 'no'},
-      ),
+    final contents = await SourceInstallation.download(url);
+    await SourceInstallation.installFile(
+      contents,
+      Uri.parse(url).pathSegments.last,
+      expectedKey: item['key'] as String,
     );
-    var fileName = Uri.parse(url).pathSegments.last;
-    var source = KazumiSource.isRule(res.data!)
-        ? await KazumiSource.install(res.data!)
-        : await ComicSourceParser().createAndParse(res.data!, fileName);
-    ComicSourcePage.onSourceAdded(source);
+    App.forceRebuild();
   }
 
   @override
@@ -808,7 +663,7 @@ class _ComicSourceListState extends State<_ComicSourceList> {
             return SourceRepoStatus(
               isInstalled: installed != null,
               hasUpdate: installed != null &&
-                  ComicSourcePage.isNewer(installed, version),
+                  SourceInstallation.isNewer(installed, version),
             );
           },
           perform: () => install(item, repoUrl),
@@ -857,36 +712,6 @@ void _validatePages() {
   appdata.settings['explore_pages'] = explorePages.toSet().toList();
   appdata.settings['categories'] = categoryPages.toSet().toList();
   appdata.settings['favorites'] = networkFavorites.toSet().toList();
-
-  appdata.saveData();
-}
-
-void _addAllPagesWithComicSource(ComicSource source) {
-  var explorePages = appdata.settings['explore_pages'];
-  var categoryPages = appdata.settings['categories'];
-  var networkFavorites = appdata.settings['favorites'];
-
-  if (source.explorePages.isNotEmpty) {
-    for (var page in source.explorePages) {
-      if (!explorePages.contains(page.title)) {
-        explorePages.add(page.title);
-      }
-    }
-  }
-  if (source.categoryData != null &&
-      !categoryPages.contains(source.categoryData!.key)) {
-    categoryPages.add(source.categoryData!.key);
-  }
-  if (source.favoriteData != null &&
-      !networkFavorites.contains(source.favoriteData!.key)) {
-    networkFavorites.add(source.favoriteData!.key);
-  }
-  appdata.settings['explore_pages'] = explorePages.toSet().toList();
-  appdata.settings['categories'] = categoryPages.toSet().toList();
-  appdata.settings['favorites'] = networkFavorites.toSet().toList();
-  if (source.searchPageData != null) {
-    appdata.settings.includeSearchSources([source.key]);
-  }
 
   appdata.saveData();
 }
@@ -951,7 +776,8 @@ class _CheckUpdatesButtonState extends State<_CheckUpdatesButton> {
     setState(() {
       isLoading = true;
     });
-    var count = await ComicSourcePage.checkComicSourceUpdate();
+    var count = await SourceInstallation.checkUpdates();
+    if (!mounted) return;
     if (count == -1) {
       context.showMessage(message: "Network error".tl);
     } else if (count == 0) {
@@ -966,9 +792,7 @@ class _CheckUpdatesButtonState extends State<_CheckUpdatesButton> {
 
   void showUpdateDialog() async {
     var text = ComicSourceManager().availableUpdates.entries
-        .map((e) {
-          return "${ComicSource.find(e.key)!.name}: ${e.value}";
-        })
+        .map((e) => "${ComicSource.find(e.key)?.name ?? e.key}: ${e.value}")
         .join("\n");
     bool doUpdate = false;
     await showDialog(
@@ -1000,8 +824,8 @@ class _CheckUpdatesButtonState extends State<_CheckUpdatesButton> {
       try {
         var shouldUpdate = ComicSourceManager().availableUpdates.keys.toList();
         for (var key in shouldUpdate) {
-          var source = ComicSource.find(key)!;
-          await ComicSourcePage.update(source, false);
+          final source = ComicSource.find(key);
+          if (source != null) await SourceInstallation.update(source);
           current++;
           loadingController.setProgress(current / total);
         }
@@ -1109,7 +933,7 @@ class _ComicSourceCardState extends State<_ComicSourceCard> {
   Widget build(BuildContext context) {
     var newVersion = ComicSourceManager().availableUpdates[source.key];
     bool hasUpdate =
-        newVersion != null && ComicSourcePage.isNewer(source, newVersion);
+        newVersion != null && SourceInstallation.isNewer(source, newVersion);
 
     var enabled = source.isEnabled;
     var settings = source.getSettingsDynamic() ?? source.settings;

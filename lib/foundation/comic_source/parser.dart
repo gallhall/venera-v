@@ -56,38 +56,66 @@ class ComicSourceParser {
 
   String? _name;
 
-  Future<ComicSource> createAndParse(String js, String fileName) async {
-    if (!fileName.endsWith("js")) {
-      fileName = "$fileName.js";
-    }
-    var file = File(FilePath.join(App.dataPath, "comic_source", fileName));
-    if (file.existsSync()) {
-      int i = 0;
-      while (file.existsSync()) {
-        file = File(
-          FilePath.join(
-            App.dataPath,
-            "comic_source",
-            "${fileName.split('.').first}($i).js",
-          ),
-        );
-        i++;
-      }
-    }
-    await file.writeAsString(js);
-    try {
-      return await parse(js, file.path);
-    } catch (e) {
-      await file.delete();
-      rethrow;
-    }
-  }
+  final _prepared =
+      'globalThis[${jsonEncode('venera-source-${const Uuid().v4()}')}]';
 
   Future<ComicSource> parse(
     String js,
     String filePath, {
     String? replacingSyncedKey,
   }) async {
+    final prepared = await prepare(
+      js,
+      filePath,
+      replacingKey: replacingSyncedKey,
+    );
+    try {
+      prepared.activate();
+      return prepared.source;
+    } finally {
+      prepared.discard();
+    }
+  }
+
+  Future<
+    ({ComicSource source, void Function() activate, void Function() discard})
+  >
+  prepare(
+    String js,
+    String filePath, {
+    String? replacingKey,
+    String? expectedKey,
+  }) async {
+    void discard() => JsEngine().runCode('delete $_prepared');
+    try {
+      final source = await _prepare(js, filePath, replacingKey, expectedKey);
+      final hasInit = _checkExists('init');
+      return (
+        source: source,
+        activate: () {
+          JsEngine().runCode('ComicSource.sources.$_key = $_prepared');
+          if (hasInit) {
+            Future.delayed(const Duration(milliseconds: 50), () {
+              if (identical(ComicSource.find(source.key), source)) {
+                _js.run('init');
+              }
+            });
+          }
+        },
+        discard: discard,
+      );
+    } catch (_) {
+      discard();
+      rethrow;
+    }
+  }
+
+  Future<ComicSource> _prepare(
+    String js,
+    String filePath,
+    String? replacingKey,
+    String? expectedKey,
+  ) async {
     js = js.replaceAll("\r\n", "\n");
     var line1 = js
         .split('\n')
@@ -100,20 +128,20 @@ class ComicSourceParser {
     var className = line1.split("class")[1].split("extends ComicSource").first;
     className = className.trim();
     JsEngine().runCode("""(() => { $js
-        this['temp'] = new $className()
+        $_prepared = new $className()
       }).call()
     """, className);
     _name =
-        JsEngine().runCode("this['temp'].name") ??
+        JsEngine().runCode("$_prepared.name") ??
         (throw ComicSourceParseException('name is required'));
     var key =
-        JsEngine().runCode("this['temp'].key") ??
+        JsEngine().runCode("$_prepared.key") ??
         (throw ComicSourceParseException('key is required'));
     var version =
-        JsEngine().runCode("this['temp'].version") ??
+        JsEngine().runCode("$_prepared.version") ??
         (throw ComicSourceParseException('version is required'));
-    var minAppVersion = JsEngine().runCode("this['temp'].minAppVersion");
-    var url = JsEngine().runCode("this['temp'].url");
+    var minAppVersion = JsEngine().runCode("$_prepared.minAppVersion");
+    var url = JsEngine().runCode("$_prepared.url");
     if (minAppVersion != null && minAppVersion != "") {
       if (compareSemVer(minAppVersion, App.version.split('-').first)) {
         throw ComicSourceParseException(
@@ -123,11 +151,12 @@ class ComicSourceParser {
         );
       }
     }
-    if (replacingSyncedKey != null && key != replacingSyncedKey) {
+    if ((replacingKey ?? expectedKey) != null &&
+        key != (replacingKey ?? expectedKey)) {
       throw ComicSourceParseException("Unexpected source key");
     }
     for (var source in ComicSource.all()) {
-      if (source.key == key && key != replacingSyncedKey) {
+      if (source.key == key && key != replacingKey) {
         throw ComicSourceParseException("key($key) already exists");
       }
     }
@@ -135,21 +164,17 @@ class ComicSourceParser {
     _checkKeyValidation();
     _js = SourceScript(key);
     var mediaType = SourceMediaType.parse(
-      JsEngine().runCode("this['temp'].mediaType"),
+      JsEngine().runCode("$_prepared.mediaType"),
     );
     if (mediaType == SourceMediaType.video &&
         JsEngine().runCode(
-              "typeof this['temp'].video?.loadPlayInfo === 'function'",
+              "typeof $_prepared.video?.loadPlayInfo === 'function'",
             ) !=
             true) {
       throw ComicSourceParseException(
         "video.loadPlayInfo is required for video sources",
       );
     }
-
-    JsEngine().runCode("""
-      ComicSource.sources.$_key = this['temp'];
-    """);
 
     var source = ComicSource(
       _name!,
@@ -191,12 +216,6 @@ class ComicSourceParser {
 
     await source.loadData();
 
-    if (_checkExists("init")) {
-      Future.delayed(const Duration(milliseconds: 50), () {
-        _js.run("init");
-      });
-    }
-
     return source;
   }
 
@@ -215,8 +234,8 @@ class ComicSourceParser {
   bool _checkExists(String index) {
     try {
       return JsEngine().runCode(
-        "ComicSource.sources.$_key.$index !== null "
-        "&& ComicSource.sources.$_key.$index !== undefined",
+        "$_prepared.$index !== null "
+        "&& $_prepared.$index !== undefined",
       );
     } on JSError {
       // A missing parent, e.g. `search.onTagSuggestionSelected` in a source
@@ -227,7 +246,7 @@ class ComicSourceParser {
 
   dynamic _getValue(String index) {
     try {
-      return JsEngine().runCode("ComicSource.sources.$_key.$index");
+      return JsEngine().runCode("$_prepared.$index");
     } on JSError {
       // A missing parent, as in [_checkExists].
       return null;
@@ -280,7 +299,9 @@ class ComicSourceParser {
     if (_checkExists('account.loginWithCookies?.validate')) {
       validateCookies = (cookies) async {
         try {
-          var res = await _js.run("account.loginWithCookies.validate", [cookies]);
+          var res = await _js.run("account.loginWithCookies.validate", [
+            cookies,
+          ]);
           return res;
         } catch (e) {
           Log.error("Network", "Cookie validation failed (${e.runtimeType})");
@@ -305,7 +326,7 @@ class ComicSourceParser {
     if (!_checkExists("explore")) {
       return const [];
     }
-    var length = JsEngine().runCode("ComicSource.sources.$_key.explore.length");
+    var length = JsEngine().runCode("$_prepared.explore.length");
     var pages = <ExplorePageData>[];
     for (int i = 0; i < length; i++) {
       final String title = _getValue("explore[$i].title");
@@ -556,7 +577,10 @@ class ComicSourceParser {
     if (_checkExists("categoryComics.optionLoader")) {
       optionLoader = (category, param) async {
         try {
-          dynamic res = _js.run("categoryComics.optionLoader", [category, param]);
+          dynamic res = _js.run("categoryComics.optionLoader", [
+            category,
+            param,
+          ]);
           if (res is Future) {
             res = await res;
           }
@@ -619,7 +643,10 @@ class ComicSourceParser {
       if (_checkExists("categoryComics.ranking.load")) {
         load = (option, page) async {
           return SourceScript.guard(() async {
-            var res = await _js.run("categoryComics.ranking.load", [option, page]);
+            var res = await _js.run("categoryComics.ranking.load", [
+              option,
+              page,
+            ]);
             return Res(
               List.generate(
                 res["comics"].length,
@@ -632,7 +659,10 @@ class ComicSourceParser {
       } else {
         loadWithNext = (option, next) async {
           return SourceScript.guard(() async {
-            var res = await _js.run("categoryComics.ranking.loadWithNext", [option, next]);
+            var res = await _js.run("categoryComics.ranking.loadWithNext", [
+              option,
+              next,
+            ]);
             return Res(
               List.generate(
                 res["comics"].length,
@@ -655,7 +685,12 @@ class ComicSourceParser {
       optionsLoader: optionLoader,
       load: (category, param, options, page) async {
         return SourceScript.guard(() async {
-          var res = await _js.run("categoryComics.load", [category, param, options, page]);
+          var res = await _js.run("categoryComics.load", [
+            category,
+            param,
+            options,
+            page,
+          ]);
           return Res(
             List.generate(
               res["comics"].length,
@@ -713,7 +748,11 @@ class ComicSourceParser {
     } else {
       loadNext = (keyword, next, searchOption) async {
         return SourceScript.guard(() async {
-          var res = await _js.run("search.loadNext", [keyword, searchOption, next]);
+          var res = await _js.run("search.loadNext", [
+            keyword,
+            searchOption,
+            next,
+          ]);
           return Res(
             List.generate(
               res["comics"].length,
@@ -787,7 +826,11 @@ class ComicSourceParser {
     ) async {
       func() async {
         return SourceScript.guard(() async {
-          await _js.run("favorites.addOrDelFavorite", [comicId, folderId, isAdding]);
+          await _js.run("favorites.addOrDelFavorite", [
+            comicId,
+            folderId,
+            isAdding,
+          ]);
           return const Res(true);
         });
       }
@@ -895,7 +938,12 @@ class ComicSourceParser {
     if (!_checkExists("comic.loadComments")) return null;
     return (id, subId, page, replyTo) async {
       return SourceScript.guard(() async {
-        var res = await _js.run("comic.loadComments", [id, subId, page, replyTo]);
+        var res = await _js.run("comic.loadComments", [
+          id,
+          subId,
+          page,
+          replyTo,
+        ]);
         return Res(
           (res["comments"] as List).map((e) => Comment.fromJson(e)).toList(),
           subData: res["maxPage"],
@@ -922,7 +970,12 @@ class ComicSourceParser {
     if (!_checkExists("comic.loadChapterComments")) return null;
     return (comicId, epId, page, replyTo) async {
       return SourceScript.guard(() async {
-        var res = await _js.run("comic.loadChapterComments", [comicId, epId, page, replyTo]);
+        var res = await _js.run("comic.loadChapterComments", [
+          comicId,
+          epId,
+          page,
+          replyTo,
+        ]);
         return Res(
           (res["comments"] as List).map((e) => Comment.fromJson(e)).toList(),
           subData: res["maxPage"],
@@ -936,7 +989,12 @@ class ComicSourceParser {
     return (comicId, epId, content, replyTo) async {
       Future<Res<bool>> func() async {
         return SourceScript.guard(() async {
-          await _js.run("comic.sendChapterComment", [comicId, epId, content, replyTo]);
+          await _js.run("comic.sendChapterComment", [
+            comicId,
+            epId,
+            content,
+            replyTo,
+          ]);
           return const Res(true);
         });
       }
@@ -1002,7 +1060,13 @@ class ComicSourceParser {
     }
     return (id, subId, commentId, isUp, isCancel) async {
       return SourceScript.guard(() async {
-        var res = await _js.run("comic.voteComment", [id, subId, commentId, isUp, isCancel]);
+        var res = await _js.run("comic.voteComment", [
+          id,
+          subId,
+          commentId,
+          isUp,
+          isCancel,
+        ]);
         return Res(res is num ? res.toInt() : 0);
       });
     };
@@ -1014,7 +1078,12 @@ class ComicSourceParser {
     }
     return (id, subId, commentId, isLiking) async {
       return SourceScript.guard(() async {
-        var res = await _js.run("comic.likeComment", [id, subId, commentId, isLiking]);
+        var res = await _js.run("comic.likeComment", [
+          id,
+          subId,
+          commentId,
+          isLiking,
+        ]);
         return Res(res is num ? res.toInt() : 0);
       });
     };

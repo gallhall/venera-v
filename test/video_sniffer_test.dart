@@ -1,8 +1,47 @@
+import 'dart:async';
+
+import 'package:venera/foundation/video/video_sniff_operation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/video/video_sniffer.dart';
 
 void main() {
+  test('the sniff deadline includes a page that never finishes opening', () async {
+    final opening = Completer<void>();
+    final released = <String>[];
+    final operation = VideoSniffOperation<String>((error, stack) => fail('$error'));
+    operation.onClose(() => released.add('native context'));
+    final result = operation.run(
+      timeout: Duration.zero,
+      start: () => opening.future,
+      timeoutError: () => TimeoutException('open'),
+    );
+
+    await expectLater(result, throwsA(isA<TimeoutException>()));
+    expect(released, ['native context']);
+    opening.completeError(StateError('late platform failure'));
+    await Future<void>.delayed(Duration.zero);
+    expect(operation.finished, isTrue);
+  });
+
+  test('one failed page cleanup does not stop the remaining cleanup', () async {
+    final errors = <Object>[];
+    final released = <String>[];
+    final operation = VideoSniffOperation<String>((error, stack) => errors.add(error));
+    operation.onClose(() => throw StateError('first page'));
+    operation.onClose(() => released.add('second page'));
+    operation.onClose(() => released.add('native context'));
+
+    expect(await operation.run(
+      timeout: const Duration(seconds: 1),
+      start: () async => operation.found('stream'),
+      timeoutError: () => TimeoutException('stream'),
+    ), 'stream');
+    expect(errors, [isA<StateError>()]);
+    expect(released, ['second page', 'native context']);
+  });
+
+
   test('custom video match extracts v and nested pages take priority', () {
     const url = 'https://player.test/?url=https://cdn.test/a.m3u8';
     var match = RegExp(r'url=(?<v>https://cdn\.test/[^&]+)');
