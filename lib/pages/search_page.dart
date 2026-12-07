@@ -195,20 +195,9 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   void findSearchSources() {
-    var enabled = ComicSource.enabled();
-    enabledSourceState = enabled.map((e) => e.key).join('\n');
-    var all = enabled
-        .where((e) => e.searchPageData != null && !e.isSubscriptionSource)
-        .map((e) => e.key)
-        .toList();
-    var settings = appdata.settings['searchSources'] as List;
-    var sources = <String>[];
-    for (var source in settings) {
-      if (all.contains(source)) {
-        sources.add(source);
-      }
-    }
-    searchSources = sources;
+    enabledSourceState = ComicSource.enabled().map((e) => e.key).join('\n');
+    searchSources =
+        ComicSource.configuredSearchSources().map((e) => e.key).toList();
     if (!searchSources.contains(searchTarget)) {
       searchTarget = searchSources.firstOrNull ?? "";
     }
@@ -227,7 +216,7 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   void manageSearchSources() {
-    showSubPage(App.rootContext, setSearchSourcesWidget());
+    showSubPage(App.rootContext, setSearchSourcesWidget(comicsOnly: true));
   }
 
   Widget buildEmpty() {

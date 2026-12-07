@@ -463,11 +463,9 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
 
   @override
   Widget build(BuildContext context) {
-    var sources = ComicSource.enabled();
-    var enabled = appdata.settings['searchSources'] as List;
-    sources.removeWhere((e) {
-      return !enabled.contains(e.key);
-    });
+    final sources = ComicSource.configuredSearchSources(
+      mediaType: ComicSource.find(searchTarget)?.mediaType ?? SourceMediaType.comic,
+    );
     return ContentDialog(
       title: "Settings".tl,
       content: Column(

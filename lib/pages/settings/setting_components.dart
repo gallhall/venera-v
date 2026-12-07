@@ -254,6 +254,7 @@ class _MultiPagesFilter extends StatefulWidget {
     required this.title,
     required this.settingsIndex,
     required this.pages,
+    this.visiblePagesOnly = false,
   });
 
   final String title;
@@ -262,6 +263,7 @@ class _MultiPagesFilter extends StatefulWidget {
 
   // key - name
   final Map<String, String> pages;
+  final bool visiblePagesOnly;
 
   @override
   State<_MultiPagesFilter> createState() => _MultiPagesFilterState();
@@ -269,11 +271,16 @@ class _MultiPagesFilter extends StatefulWidget {
 
 class _MultiPagesFilterState extends State<_MultiPagesFilter> {
   late List<String> keys;
+  List<String>? initialVisibleKeys;
 
   @override
   void initState() {
     keys = List.from(appdata.settings[widget.settingsIndex]);
     keys.remove("");
+    if (widget.visiblePagesOnly) {
+      keys.retainWhere(widget.pages.containsKey);
+      initialVisibleKeys = List.of(keys);
+    }
     super.initState();
   }
 
@@ -443,7 +450,24 @@ class _MultiPagesFilterState extends State<_MultiPagesFilter> {
   }
 
   void updateSetting() {
-    appdata.settings[widget.settingsIndex] = keys;
+    var updated = keys;
+    if (widget.visiblePagesOnly) {
+      if (listEquals(initialVisibleKeys, keys)) return;
+      final configured = List<String>.from(appdata.settings[widget.settingsIndex]);
+      final remaining = keys.iterator;
+      // The same setting supplies animation sources to Bangumi playback.
+      updated = [
+        for (final key in configured)
+          if (!widget.pages.containsKey(key))
+            key
+          else if (remaining.moveNext())
+            remaining.current,
+      ];
+      while (remaining.moveNext()) {
+        updated.add(remaining.current);
+      }
+    }
+    appdata.settings[widget.settingsIndex] = updated;
     appdata.saveData();
   }
 }

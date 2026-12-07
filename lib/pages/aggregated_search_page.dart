@@ -47,8 +47,12 @@ class _AggregatedSearchPageState extends State<AggregatedSearchPage> {
   }
 
   void findSources() {
+    if (!widget.videoOnly) {
+      sources = ComicSource.configuredSearchSources();
+      return;
+    }
     var all = ComicSource.enabled()
-        .where((e) => e.searchPageData != null && (widget.videoOnly || !e.isSubscriptionSource))
+        .where((e) => e.searchPageData != null)
         .map((e) => e.key)
         .toList();
     var settings = appdata.settings['searchSources'] as List;
@@ -59,7 +63,7 @@ class _AggregatedSearchPageState extends State<AggregatedSearchPage> {
       }
     }
     sources = keys.map((e) => ComicSource.find(e)!).toList();
-    if (widget.videoOnly && sources.any((e) => e.isVideoSource)) {
+    if (sources.any((e) => e.isVideoSource)) {
       sources.removeWhere((e) => !e.isVideoSource);
     }
   }
