@@ -17,7 +17,7 @@ class WebDavBackupFile implements Comparable<WebDavBackupFile> {
 
   static WebDavBackupFile create(int version) {
     final day = DateTime.now().millisecondsSinceEpoch ~/ 86400000;
-    return WebDavBackupFile('$day-$version-${const Uuid().v4()}.venera');
+    return WebDavBackupFile('$day-$version.venera');
   }
 
   static Future<List<WebDavBackupFile>> list(Client client) async {
@@ -41,8 +41,9 @@ class WebDavBackupFile implements Comparable<WebDavBackupFile> {
   }
 
   Future<void> upload(Client client, Uint8List contents) async {
-    // The temporary name keeps incomplete uploads out of the restore list.
-    final temporary = '$name.uploading';
+    // Separate staging names let two devices upload the same backup version.
+    final uploadId = const Uuid().v4().replaceAll('-', '').substring(0, 12);
+    final temporary = '$name.$uploadId.uploading';
     try {
       await client.write(temporary, contents);
       await client.rename(temporary, name, false);

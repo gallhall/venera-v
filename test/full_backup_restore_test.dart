@@ -223,31 +223,36 @@ void main() {
     }, sync: false);
   });
 
+  test('WebDAV gives new backups a short name', () {
+    final backup = WebDavBackupFile.create(10);
+    expect(backup.name, '${backup.day}-10.venera');
+  });
+
   test('WebDAV keeps the old backup if sending the new one fails', () async {
     final client = _BackupDav(['100-2.venera'])..failUpload = true;
-    final backup = WebDavBackupFile('100-10-new.venera');
+    final backup = WebDavBackupFile('100-10.venera');
     await expectLater(
       backup.upload(client, Uint8List.fromList([1])),
       throwsStateError,
     );
     expect(client.calls, [
-      'PUT 100-10-new.venera.uploading',
-      'DELETE 100-10-new.venera.uploading',
+      'PUT ${client.stagedPath}',
+      'DELETE ${client.stagedPath}',
     ]);
     expect(client.backups, ['100-2.venera']);
   });
 
   test('WebDAV keeps the old backup if publishing the new one fails', () async {
     final client = _BackupDav(['100-2.venera'])..failRename = true;
-    final backup = WebDavBackupFile('100-10-new.venera');
+    final backup = WebDavBackupFile('100-10.venera');
     await expectLater(
       backup.upload(client, Uint8List.fromList([1])),
       throwsStateError,
     );
     expect(client.calls, [
-      'PUT 100-10-new.venera.uploading',
-      'MOVE 100-10-new.venera.uploading 100-10-new.venera',
-      'DELETE 100-10-new.venera.uploading',
+      'PUT ${client.stagedPath}',
+      'MOVE ${client.stagedPath} 100-10.venera',
+      'DELETE ${client.stagedPath}',
     ]);
     expect(client.backups, ['100-2.venera']);
   });
@@ -261,11 +266,15 @@ void main() {
         '100-10-concurrent.venera',
         '101-1.venera',
       ]);
-      final backup = WebDavBackupFile('100-10-new.venera');
+      final backup = WebDavBackupFile('100-10.venera');
       await backup.upload(client, Uint8List.fromList([1]));
+      expect(
+        client.stagedPath,
+        matches(r'^100-10\.venera\.[a-f0-9]{12}\.uploading$'),
+      );
       expect(client.calls, [
-        'PUT 100-10-new.venera.uploading',
-        'MOVE 100-10-new.venera.uploading 100-10-new.venera',
+        'PUT ${client.stagedPath}',
+        'MOVE ${client.stagedPath} 100-10.venera',
         'LIST',
         'DELETE 100-2.venera',
         'DELETE 100-9.venera',
@@ -273,8 +282,34 @@ void main() {
       expect(client.backups, [
         '100-10-concurrent.venera',
         '101-1.venera',
-        '100-10-new.venera',
+        '100-10.venera',
       ]);
+    },
+  );
+
+  test(
+    'WebDAV keeps an existing short name when publishing conflicts',
+    () async {
+      final client = _BackupDav(['100-10.venera']);
+      final backup = WebDavBackupFile('100-10.venera');
+
+      await expectLater(
+        backup.upload(client, Uint8List.fromList([1])),
+        throwsA(
+          isA<DioException>().having(
+            (error) => error.response?.statusCode,
+            'status code',
+            HttpStatus.preconditionFailed,
+          ),
+        ),
+      );
+
+      expect(client.calls, [
+        'PUT ${client.stagedPath}',
+        'MOVE ${client.stagedPath} 100-10.venera',
+        'DELETE ${client.stagedPath}',
+      ]);
+      expect(client.backups, ['100-10.venera']);
     },
   );
 }
@@ -284,6 +319,7 @@ class _BackupDav implements dav.Client {
 
   final List<String> backups;
   final calls = <String>[];
+  late String stagedPath;
   bool failUpload = false;
   bool failRename = false;
 
@@ -295,6 +331,7 @@ class _BackupDav implements dav.Client {
     CancelToken? cancelToken,
   }) async {
     calls.add('PUT $path');
+    stagedPath = path;
     backups.add(path);
     if (failUpload) throw StateError('Upload failed');
   }
@@ -309,6 +346,17 @@ class _BackupDav implements dav.Client {
     calls.add('MOVE $oldPath $newPath');
     if (failRename) throw StateError('Rename failed');
     expect(overwrite, isFalse);
+    if (backups.contains(newPath)) {
+      final request = RequestOptions(path: oldPath, method: 'MOVE');
+      throw DioException.badResponse(
+        statusCode: HttpStatus.preconditionFailed,
+        requestOptions: request,
+        response: Response(
+          requestOptions: request,
+          statusCode: HttpStatus.preconditionFailed,
+        ),
+      );
+    }
     backups.remove(oldPath);
     backups.add(newPath);
   }
