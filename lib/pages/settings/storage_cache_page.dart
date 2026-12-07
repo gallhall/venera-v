@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/app_caches.dart';
+import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/cache_manager.dart';
 import 'package:venera/utils/io.dart';
 import 'package:venera/utils/translations.dart';
 
@@ -84,15 +86,50 @@ class _StorageCachePageState extends State<StorageCachePage> {
     }
   }
 
+  Future<void> editCacheLimit(int limitMb, ValueChanged<int> update) {
+    return showInputDialog(
+      context: context,
+      title: '${'Set Cache Limit'.tl} (GB)',
+      hintText: 'Size in GB'.tl,
+      initialValue: formatCacheLimitGb(limitMb),
+      onConfirm: (value) {
+        final size = parseCacheLimitMb(value);
+        if (size == null) return 'Invalid input'.tl;
+        update(size);
+        appdata.saveData();
+        if (mounted) setState(() {});
+        return null;
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     var measured = sizes.length == caches.all.length;
     var total = sizes.values.fold<int>(0, (a, b) => a + b);
     var busy = clearing.isNotEmpty;
+    final settings = appdata.settings;
+    final cacheLimits = {
+      caches.imageCache: (
+        value: settings['cacheSize'] as int,
+        update: (int size) {
+          settings['cacheSize'] = size;
+          CacheManager().setLimitSize(size);
+        },
+      ),
+      caches.btPlaybackCache: (
+        value: settings.btCacheLimitMb,
+        update: (int size) {
+          settings.btCacheLimitMb = size;
+        },
+      ),
+    };
     return SubPage(
       title: 'Storage and cache'.tl,
       body: ListView(
-        padding: EdgeInsets.only(bottom: context.padding.bottom + AppSpacing.lg),
+        padding: EdgeInsets.only(
+          bottom: context.padding.bottom + AppSpacing.lg,
+        ),
         children: [
           AppCard(
             padding: const EdgeInsets.all(AppSpacing.lg),
@@ -105,7 +142,9 @@ class _StorageCachePageState extends State<StorageCachePage> {
                       Text('Total cache'.tl, style: ts.s14),
                       const SizedBox(height: AppSpacing.xs),
                       Text(
-                        measured ? bytesToReadableString(total) : 'Calculating...'.tl,
+                        measured
+                            ? bytesToReadableString(total)
+                            : 'Calculating...'.tl,
                         style: ts.s18.copyWith(fontWeight: FontWeight.w600),
                       ),
                     ],
@@ -131,8 +170,10 @@ class _StorageCachePageState extends State<StorageCachePage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(cache.name.tl,
-                            style: ts.s14.copyWith(fontWeight: FontWeight.w600)),
+                        Text(
+                          cache.name.tl,
+                          style: ts.s14.copyWith(fontWeight: FontWeight.w600),
+                        ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
                           cache.description.tl,
@@ -147,6 +188,16 @@ class _StorageCachePageState extends State<StorageCachePage> {
                               : bytesToReadableString(sizes[cache]!),
                           style: ts.s12,
                         ),
+                        if (cacheLimits[cache] case final limit?)
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () =>
+                                      editCacheLimit(limit.value, limit.update),
+                            child: Text(
+                              '${'Cache Limit'.tl} · ${formatCacheLimitGb(limit.value)} GB',
+                            ),
+                          ),
                       ],
                     ),
                   ),
@@ -174,8 +225,11 @@ class _StorageCachePageState extends State<StorageCachePage> {
               vertical: AppSpacing.md,
             ),
             child: Text(
-              'Downloaded videos and comics are not caches: manage them in cache management and the local library.'.tl,
-              style: ts.s12.copyWith(color: context.colorScheme.onSurfaceVariant),
+              'Downloaded videos and comics are not caches: manage them in cache management and the local library.'
+                  .tl,
+              style: ts.s12.copyWith(
+                color: context.colorScheme.onSurfaceVariant,
+              ),
             ),
           ),
         ],

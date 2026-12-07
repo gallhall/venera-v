@@ -132,19 +132,23 @@ class AppCaches {
   /// Used by a comic archive while it downloads.
   static const _archives = 'archive_downloading';
 
+  late final imageCache = AppCache(
+    name: 'Image cache',
+    description: 'Covers and comic pages loaded from the network',
+    size: _imageSize,
+    clear: _clearImages,
+  );
+
+  late final btPlaybackCache = AppCache(
+    name: 'BT playback cache',
+    description: 'Video data of BT streams; what is playing is kept',
+    size: () => _sizeOf(['torrent']),
+    clear: _clearTorrents,
+  );
+
   late final List<AppCache> all = [
-    AppCache(
-      name: 'Image cache',
-      description: 'Covers and comic pages loaded from the network',
-      size: _imageSize,
-      clear: _clearImages,
-    ),
-    AppCache(
-      name: 'BT playback cache',
-      description: 'Video data of BT streams; what is playing is kept',
-      size: () => _sizeOf(['torrent']),
-      clear: _clearTorrents,
-    ),
+    imageCache,
+    btPlaybackCache,
     AppCache(
       name: 'Danmaku cache',
       description: 'Danmaku loaded recently',

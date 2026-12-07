@@ -103,26 +103,6 @@ class _AppSettingsState extends State<AppSettings> {
               callback: () => showSubPage(context, const StorageCachePage()),
             ),
             _CallbackSetting(
-              title: "Cache Limit".tl,
-              subtitle: "${appdata.settings['cacheSize']} MB",
-              callback: () {
-                showInputDialog(
-                  context: context,
-                  title: "Set Cache Limit".tl,
-                  hintText: "Size in MB".tl,
-                  inputValidator: RegExp(r"^\d+$"),
-                  onConfirm: (value) {
-                    appdata.settings['cacheSize'] = int.parse(value);
-                    appdata.saveData();
-                    setState(() {});
-                    CacheManager().setLimitSize(appdata.settings['cacheSize']);
-                    return null;
-                  },
-                );
-              },
-              actionTitle: 'Set'.tl,
-            ),
-            _CallbackSetting(
               title: "Export App Data".tl,
               callback: () async {
                 final controller = showLoadingDialog(context);
@@ -347,14 +327,6 @@ class _AppSettingsState extends State<AppSettings> {
           title: 'BT playback'.tl,
           icon: Icons.video_settings_outlined,
           children: [
-            SelectSetting(
-              title: 'BT max cache size'.tl,
-              settingKey: 'btMaxCacheGB',
-              optionTranslation: const {
-                '1': '1 GB', '2': '2 GB', '4': '4 GB',
-                '8': '8 GB', '16': '16 GB', '32': '32 GB',
-              },
-            ),
             for (var entry in {
               'btDownloadLimitKB': 'BT download limit',
               'btUploadLimitKB': 'BT upload limit',

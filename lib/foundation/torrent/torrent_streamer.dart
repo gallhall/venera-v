@@ -93,9 +93,7 @@ class DartTorrentStreamer implements TorrentStreamer {
   Future<void> _cacheTail = Future.value();
 
   Directory get _cache => Directory('${App.cachePath}/torrent');
-  int get _maxCache =>
-      (int.tryParse('${appdata.settings['btMaxCacheGB']}') ?? 2) *
-      1024 * 1024 * 1024;
+  int get _maxCache => appdata.settings.btCacheLimitMb * 1024 * 1024;
 
   /// A batch torrent has several episodes, each streamed on its own.
   static String _key(String url, int? episode) =>
