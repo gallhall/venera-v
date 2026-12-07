@@ -901,11 +901,14 @@ class _ConflictsPageState extends State<ConflictsPage> with _FollowsSync {
                     children: [
                       for (var v in [x.shown, ...x.others])
                         ListTile(
-                          title: Text(
-                            identical(v, x.shown)
-                                ? 'Shown now'.tl
-                                : _when(v.hlc),
-                          ),
+                          title: identical(v, x.shown)
+                              ? Text(
+                                  'Shown now'.tl,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                )
+                              : Text(_when(v.hlc)),
                           subtitle: Builder(
                             builder: (_) => Text(preview.describe(x.key, v)),
                           ),
