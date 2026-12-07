@@ -97,6 +97,46 @@ class _DiscussionApi extends BilibiliDanmakuApi {
   }
 }
 
+class _NarrowDiscussionApi extends BilibiliDanmakuApi {
+  _NarrowDiscussionApi() : super(dio: Dio());
+
+  static const replyText =
+      'First impressions of the episode and the music. A longer reply should '
+      'remain readable in the narrow episode sidebar.';
+
+  @override
+  Future<BilibiliDiscussionPage> discussion(int aid, {String? offset}) async =>
+      BilibiliDiscussionPage([
+        BilibiliReply(
+          id: 1,
+          author: 'Parent comment writer',
+          avatar: null,
+          message: 'A parent comment',
+          time: DateTime(2024, 7, 3),
+          likes: 123456789,
+          replyCount: 1,
+        ),
+      ]);
+
+  @override
+  Future<BilibiliDiscussionPage> discussionReplies(
+    int aid,
+    int root, {
+    required int page,
+  }) async =>
+      BilibiliDiscussionPage([
+        BilibiliReply(
+          id: 2,
+          author: 'Reply writer',
+          avatar: null,
+          message: replyText,
+          time: DateTime(2024, 7, 4),
+          likes: 987654321,
+          replyCount: 0,
+        ),
+      ]);
+}
+
 void main() {
   setUpAll(AppTranslation.init);
 
@@ -190,6 +230,48 @@ void main() {
     },
     skip: !App.isDesktop,
   );
+
+  testWidgets('Bilibili replies keep their width in a narrow sidebar', (
+    tester,
+  ) async {
+    final session = DanmakuSession((_) {}, bilibili: _NarrowDiscussionApi());
+    addTearDown(session.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.centerLeft,
+            child: SizedBox(
+              width: 320,
+              child: MediaQuery.withClampedTextScaling(
+                minScaleFactor: 1.4,
+                maxScaleFactor: 1.4,
+                child: BilibiliEpisodeComments(
+                  session: session,
+                  target: null,
+                  active: true,
+                  matchedAid: 42,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Show 1 reply'.tl));
+    await tester.pumpAndSettle();
+
+    final replyBody = find.text(
+      _NarrowDiscussionApi.replyText,
+      findRichText: true,
+    );
+    expect(tester.getSize(replyBody).width, greaterThanOrEqualTo(230));
+    final parentName = tester.getTopLeft(find.text('Parent comment writer'));
+    final replyName = tester.getTopLeft(find.text('Reply writer'));
+    expect(replyName.dx - parentName.dx, inInclusiveRange(0, 16));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'opens Bilibili replies inline and previews pictures over the list',

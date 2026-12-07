@@ -4,13 +4,14 @@ import 'package:url_launcher/url_launcher_string.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/components/rich_comment_content.dart';
 import 'package:venera/foundation/context.dart';
+import 'package:venera/foundation/widget_utils.dart';
 import 'package:venera/foundation/danmaku/bilibili_comment_paging.dart';
 import 'package:venera/foundation/danmaku/bilibili_danmaku_api.dart';
 import 'package:venera/foundation/danmaku/bilibili_discussion.dart';
 import 'package:venera/foundation/danmaku/danmaku_session.dart';
 import 'package:venera/foundation/image_provider/cached_image.dart';
 import 'package:venera/pages/bilibili/bilibili_account_widgets.dart';
-import 'package:venera/pages/comments/comments.dart';
+import 'package:venera/pages/video/episode_comment_layout.dart';
 import 'package:venera/utils/translations.dart';
 
 class BilibiliEpisodeComments extends StatefulWidget {
@@ -185,51 +186,52 @@ class _BilibiliRepliesListState extends State<_BilibiliRepliesList> {
   Widget _comment(BilibiliReply reply, {bool nested = false}) {
     final localizations = MaterialLocalizations.of(context);
     final time = reply.time?.toLocal();
-    final avatar = reply.avatar;
-    return CommentCard(
+    final metaColor = context.colorScheme.onSurfaceVariant;
+    final hasReplies = !nested && reply.replyCount > 0;
+    return Column(
       key: ValueKey(reply.id),
-      padding: EdgeInsets.symmetric(
-        horizontal: nested ? AppSpacing.sm : AppSpacing.lg,
-        vertical: AppSpacing.md,
-      ),
-      avatarSpacing: AppSpacing.md,
-      contentSpacing: 6,
-      avatar: ClipOval(
-        child: Container(
-          color: context.colorScheme.surfaceContainerHigh,
-          width: 36,
-          height: 36,
-          child: avatar == null
-              ? const Icon(Icons.person_outlined)
-              : AnimatedImage(image: CachedImageProvider(avatar)),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        EpisodeCommentCard(
+          nested: nested,
+          name: reply.author,
+          avatarUrl: reply.avatar,
+          bottomPadding: hasReplies ? AppSpacing.xs : AppSpacing.md,
+          meta: DefaultTextStyle.merge(
+            style: ts.s12.copyWith(color: metaColor),
+            child: Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (time != null) Text(localizations.formatShortDate(time)),
+                if (reply.likes > 0)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.thumb_up_outlined, size: 13, color: metaColor),
+                      const SizedBox(width: AppSpacing.xs),
+                      Text(localizations.formatDecimal(reply.likes)),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          content: DefaultTextStyle.merge(
+            style: ts.s14,
+            child: _BilibiliReplyContent(reply: reply),
+          ),
         ),
-      ),
-      name: reply.author,
-      meta: Row(
-        children: [
-          if (time != null) Text(localizations.formatShortDate(time)),
-          if (reply.likes > 0) ...[
-            const SizedBox(width: AppSpacing.sm),
-            const Icon(Icons.thumb_up_outlined, size: 13),
-            const SizedBox(width: AppSpacing.xs),
-            Text(localizations.formatDecimal(reply.likes)),
-          ],
-        ],
-      ),
-      content: _BilibiliReplyContent(reply: reply),
-      actions: !nested && reply.replyCount > 0
-          ? _BilibiliReplyThread(
-              count: reply.replyCount,
-              load: (page) => widget.api.discussionReplies(
-                widget.aid,
-                reply.id,
-                page: page,
-              ),
-              openOnBilibili: _openOnBilibili,
-              signedIn: widget.api.account.session != null,
-              buildReply: (reply) => _comment(reply, nested: true),
-            )
-          : null,
+        if (hasReplies)
+          _BilibiliReplyThread(
+            count: reply.replyCount,
+            load: (page) =>
+                widget.api.discussionReplies(widget.aid, reply.id, page: page),
+            openOnBilibili: _openOnBilibili,
+            signedIn: widget.api.account.session != null,
+            buildReply: (reply) => _comment(reply, nested: true),
+          ),
+      ],
     );
   }
 
@@ -374,42 +376,71 @@ class _BilibiliReplyThreadState extends State<_BilibiliReplyThread>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TextButton(
-          onPressed: _toggle,
-          child: Text(
-            _expanded
-                ? 'Hide replies'.tl
-                : widget.count == 1
-                ? 'Show 1 reply'.tl
-                : 'Show @n replies'.tlParams({'n': widget.count}),
+        Padding(
+          padding: const EdgeInsetsDirectional.only(
+            start: EpisodeCommentCard.rootContentInset,
+            end: AppSpacing.lg,
+          ),
+          child: TextButton(
+            onPressed: _toggle,
+            child: Text(
+              _expanded
+                  ? 'Hide replies'.tl
+                  : widget.count == 1
+                  ? 'Show 1 reply'.tl
+                  : 'Show @n replies'.tlParams({'n': widget.count}),
+            ),
           ),
         ),
-        if (_expanded) ...[
-          for (final reply in replies) widget.buildReply(reply),
-          if (_paging.loading)
-            const Padding(
-              padding: EdgeInsets.all(AppSpacing.md),
-              child: CircularProgressIndicator(),
-            )
-          else if (_paging.error case final error?)
-            AppErrorView.inline(
-              message: _loadError(error),
-              retry: _paging.retry,
-            )
-          else if (_paging.hasMore)
-            TextButton(onPressed: _paging.loadMore, child: Text('Load more'.tl))
-          else if (replies.length < widget.count) ...[
-            Text(
-              (widget.signedIn
-                      ? 'Bilibili only returned some replies'
-                      : 'Bilibili only returned some replies for guests')
-                  .tl,
-            ),
-            TextButton(
-              onPressed: widget.openOnBilibili,
-              child: Text('Open comments on Bilibili'.tl),
-            ),
-          ],
+        if (_expanded)
+          EpisodeCommentReplies(
+            children: [
+              for (final reply in replies) widget.buildReply(reply),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: AppSpacing.md,
+                  end: AppSpacing.lg,
+                ),
+                child: _buildThreadFooter(replies.length),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _buildThreadFooter(int loadedCount) {
+    if (_paging.loading) {
+      return const Padding(
+        padding: EdgeInsets.all(AppSpacing.md),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+    if (_paging.error case final error?) {
+      return AppErrorView.inline(
+        message: _loadError(error),
+        retry: _paging.retry,
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (_paging.hasMore)
+          TextButton(onPressed: _paging.loadMore, child: Text('Load more'.tl))
+        else if (loadedCount < widget.count) ...[
+          Text(
+            (widget.signedIn
+                    ? 'Bilibili only returned some replies'
+                    : 'Bilibili only returned some replies for guests')
+                .tl,
+          ),
+          TextButton(
+            onPressed: widget.openOnBilibili,
+            child: Text('Open comments on Bilibili'.tl),
+          ),
         ],
       ],
     );
@@ -439,7 +470,9 @@ class _BilibiliReplyContentState extends State<_BilibiliReplyContent> {
     }
     var url = token.replaceFirst(_trailingPunctuation, '');
     while (missingOpeners > 0 && url.endsWith(')')) {
-      url = url.substring(0, url.length - 1).replaceFirst(_trailingPunctuation, '');
+      url = url
+          .substring(0, url.length - 1)
+          .replaceFirst(_trailingPunctuation, '');
       missingOpeners--;
     }
     return url;

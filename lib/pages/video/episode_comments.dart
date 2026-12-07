@@ -3,12 +3,11 @@ import 'package:venera/components/components.dart';
 import 'package:venera/components/rich_comment_content.dart';
 import 'package:venera/foundation/bangumi/bangumi.dart';
 import 'package:venera/foundation/context.dart';
-import 'package:venera/foundation/image_provider/cached_image.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/widget_utils.dart';
 import 'package:venera/pages/bangumi/bangumi_comment_verification.dart';
 import 'package:venera/pages/bangumi/bangumi_panel.dart';
-import 'package:venera/pages/comments/comments.dart';
+import 'package:venera/pages/video/episode_comment_layout.dart';
 import 'package:venera/utils/translations.dart';
 
 class EpisodeComments extends StatefulWidget {
@@ -35,6 +34,8 @@ class EpisodeComments extends StatefulWidget {
   State<EpisodeComments> createState() => _EpisodeCommentsState();
 }
 
+typedef _ReplyTarget = ({int commentId, int threadId, String name});
+
 class _EpisodeCommentsState extends State<EpisodeComments> {
   late final api = widget.api ?? BangumiApi();
   BangumiManager get _manager => widget.manager ?? BangumiManager();
@@ -46,8 +47,16 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
   bool _needsLoad = true;
   int _episodeRevision = 0;
   final _draft = TextEditingController();
+  final _composerFocus = FocusNode();
   final _scrollController = ScrollController(keepScrollOffset: false);
-  final _drafts = <int, String>{};
+  // A new comment and each reply target have independent drafts.
+  final _drafts = <(int, int?), String>{};
+  final _replyTargets = <int, _ReplyTarget>{};
+
+  _ReplyTarget? get _replyTarget => _replyTargets[widget.episodeId];
+
+  (int, int?) _draftKey(int episodeId) =>
+      (episodeId, _replyTargets[episodeId]?.commentId);
   bool _composing = false;
   bool _sending = false;
   bool _deleting = false;
@@ -65,14 +74,10 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.episodeId != widget.episodeId ||
         oldWidget.binding?.subjectId != widget.binding?.subjectId) {
-      if (_draft.text.isNotEmpty && oldWidget.episodeId != null) {
-        final id = oldWidget.episodeId!;
-        _drafts[id] = _draft.text;
-      } else {
-        _drafts.remove(oldWidget.episodeId);
-      }
+      if (_composing) _saveDraft(oldWidget.episodeId);
       _episodeRevision++;
-      _draft.text = _drafts[widget.episodeId] ?? '';
+      final id = widget.episodeId;
+      _draft.text = id == null ? '' : _drafts[_draftKey(id)] ?? '';
       _composing = _draft.text.isNotEmpty;
       _sending = false;
       _needsToken = false;
@@ -88,14 +93,58 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
   @override
   void dispose() {
     _draft.dispose();
+    _composerFocus.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _saveDraft(int? episodeId) {
+    if (episodeId == null) return;
+    final key = _draftKey(episodeId);
+    if (_draft.text.isEmpty) {
+      _drafts.remove(key);
+    } else {
+      _drafts[key] = _draft.text;
+    }
+  }
+
+  void _openComposer([_ReplyTarget? target]) {
+    final id = widget.episodeId;
+    if (id == null || _sending) return;
+    if (_composing) _saveDraft(id);
+    setState(() {
+      if (target == null) {
+        _replyTargets.remove(id);
+      } else {
+        _replyTargets[id] = target;
+      }
+      final text = _drafts[_draftKey(id)] ?? '';
+      if (_draft.text != text) _draft.text = text;
+      _sendError = null;
+      _composing = true;
+    });
+    _composerFocus.requestFocus();
+  }
+
+  void _closeComposer() {
+    _saveDraft(widget.episodeId);
+    setState(() => _composing = false);
   }
 
   Future<void> _send() async {
     final id = widget.episodeId;
     final text = _draft.text.trim();
     if (id == null || _sending || text.isEmpty) return;
+    final target = _replyTarget;
+    final draftKey = _draftKey(id);
+    // Bangumi only returns one level of replies. Address a subreply by name
+    // and send it to the same visible thread.
+    final content =
+        target != null &&
+            target.commentId != target.threadId &&
+            target.name.isNotEmpty
+        ? '@${target.name} $text'
+        : text;
     final revision = _episodeRevision;
     bool isCurrent() => mounted && _episodeRevision == revision;
     final manager = _manager;
@@ -116,25 +165,36 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
       final verification = await widget.verify(context);
       if (!isCurrent() || verification == null) return;
       if (manager.token != accountToken) {
-        setState(() => _sendError = 'Bangumi account changed. Please try again.'.tl);
+        setState(
+          () => _sendError = 'Bangumi account changed. Please try again.'.tl,
+        );
         return;
       }
       await (widget.api ?? manager.api).postEpisodeComment(
         id,
-        content: text,
+        content: content,
         turnstileToken: verification,
+        replyTo: target?.threadId,
       );
       if (!isCurrent()) {
-        if (mounted && widget.episodeId != id && _drafts[id]?.trim() == text) {
-          _drafts.remove(id);
+        if (mounted &&
+            widget.episodeId != id &&
+            _drafts[draftKey]?.trim() == text) {
+          _drafts.remove(draftKey);
         }
         return;
       }
-      _drafts.remove(id);
+      _drafts.remove(draftKey);
       _draft.clear();
-      setState(() => _composing = false);
-      context.showMessage(message: 'Comment posted'.tl);
-      await load();
+      setState(() {
+        _replyTargets.remove(id);
+        _composing = false;
+        if (target != null) expanded.add(target.threadId);
+      });
+      context.showMessage(
+        message: (target == null ? 'Comment posted' : 'Reply posted').tl,
+      );
+      await load(keepList: target != null);
     } on BangumiException catch (e) {
       if (!isCurrent()) return;
       setState(() {
@@ -268,8 +328,8 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
       body = AppEmptyView(
         text: 'No comments for this episode'.tl,
         action: TextButton(
-          onPressed: () => showSubPage(
-            context, BangumiCommentsPage(binding: binding)),
+          onPressed: () =>
+              showSubPage(context, BangumiCommentsPage(binding: binding)),
           child: Text('View subject short reviews'.tl),
         ),
       );
@@ -277,17 +337,17 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
       body = CommentScrollArea(
         controller: _scrollController,
         child: ListView.builder(
-        key: ValueKey(widget.episodeId),
-        controller: _scrollController,
-        padding: EdgeInsets.only(
-          // The input row takes up part of the floating button's clearance.
-          // Only remove as much padding as the row adds below the list.
-          bottom: canWrite
-              ? 88.0 - (_composing ? kMinInteractiveDimension : 0)
-              : AppSpacing.lg,
-        ),
-        itemCount: comments.length,
-        itemBuilder: (context, index) => buildComment(comments[index]),
+          key: ValueKey(widget.episodeId),
+          controller: _scrollController,
+          padding: EdgeInsets.only(
+            // The input row takes up part of the floating button's clearance.
+            // Only remove as much padding as the row adds below the list.
+            bottom: canWrite
+                ? 88.0 - (_composing ? kMinInteractiveDimension : 0)
+                : AppSpacing.lg,
+          ),
+          itemCount: comments.length,
+          itemBuilder: (context, index) => buildComment(comments[index]),
         ),
       );
     }
@@ -307,7 +367,7 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
             bottom: AppSpacing.lg,
             child: FloatingActionButton.extended(
               heroTag: null,
-              onPressed: () => setState(() => _composing = true),
+              onPressed: _openComposer,
               icon: const Icon(Icons.edit_outlined),
               label: Text('Write a comment'.tl),
             ),
@@ -325,29 +385,55 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (_replyTarget case final target?)
+                    Padding(
+                      padding: const EdgeInsets.only(
+                        left: kMinInteractiveDimension,
+                        bottom: AppSpacing.xs,
+                      ),
+                      child: Text(
+                        'Replying to @name'.tlParams({
+                          'name': target.name.isEmpty
+                              ? 'Bangumi user'.tl
+                              : target.name,
+                        }),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: ts.s12.copyWith(
+                          color: context.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
                   if (_sendError case final message?)
                     Padding(
                       padding: const EdgeInsets.only(bottom: AppSpacing.sm),
-                      child: Text(message,
-                        style: TextStyle(color: context.colorScheme.error)),
+                      child: Text(
+                        message,
+                        style: TextStyle(color: context.colorScheme.error),
+                      ),
                     ),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       IconButton(
-                        onPressed: _sending ? null : () => setState(() => _composing = false),
+                        onPressed: _sending ? null : _closeComposer,
                         tooltip: 'Close'.tl,
                         icon: const Icon(Icons.close),
                       ),
                       Expanded(
                         child: TextField(
                           controller: _draft,
+                          focusNode: _composerFocus,
                           enabled: !_sending,
                           autofocus: true,
                           minLines: 1,
                           maxLines: 4,
                           decoration: InputDecoration(
-                            hintText: 'Comment'.tl,
+                            hintText:
+                                (_replyTarget == null
+                                        ? 'Comment'
+                                        : 'Write a reply')
+                                    .tl,
                             border: const OutlineInputBorder(),
                             isDense: true,
                           ),
@@ -357,12 +443,16 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
                       ValueListenableBuilder<TextEditingValue>(
                         valueListenable: _draft,
                         builder: (context, value, child) => IconButton.filled(
-                          onPressed: _sending || value.text.trim().isEmpty ? null : _send,
+                          onPressed: _sending || value.text.trim().isEmpty
+                              ? null
+                              : _send,
                           tooltip: 'Send'.tl,
                           icon: _sending
                               ? const SizedBox.square(
                                   dimension: 18,
-                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
                                 )
                               : const Icon(Icons.send_outlined),
                         ),
@@ -377,36 +467,26 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
     );
   }
 
-  Widget buildComment(BangumiEpisodeComment comment, {bool reply = false}) {
-    var time = comment.time?.toLocal();
+  Widget buildComment(
+    BangumiEpisodeComment comment, {
+    BangumiEpisodeComment? thread,
+  }) {
+    final root = thread ?? comment;
+    final isReply = thread != null;
+    final canReply =
+        widget.episodeId != null &&
+        root.content.trim().isNotEmpty &&
+        comment.content.trim().isNotEmpty;
+    final canDelete = _canDelete(comment);
+    final hasReplies = !isReply && comment.replies.isNotEmpty;
+    final isExpanded = hasReplies && expanded.contains(comment.id);
+    final time = comment.time?.toLocal();
     String pad(int value) => value.toString().padLeft(2, '0');
-    var isExpanded = expanded.contains(comment.id);
-    return CommentCard(
-      key: ValueKey(comment.id),
-      padding: EdgeInsets.symmetric(
-        horizontal: reply ? AppSpacing.sm : AppSpacing.lg,
-        vertical: AppSpacing.md,
-      ),
-      avatarSpacing: AppSpacing.md,
-      contentSpacing: 6,
-      avatar: ClipOval(
-        child: Container(
-          color: context.colorScheme.surfaceContainerHigh,
-          width: 36,
-          height: 36,
-          child: comment.user.avatar.isEmpty
-              ? const Icon(Icons.person_outlined)
-              : AnimatedImage(image: CachedImageProvider(comment.user.avatar)),
-        ),
-      ),
+
+    final card = EpisodeCommentCard(
       name: comment.user.displayName,
-      trailing: _canDelete(comment)
-          ? IconButton(
-              tooltip: 'Delete comment'.tl,
-              onPressed: _deleting ? null : () => _confirmDelete(comment),
-              icon: const Icon(Icons.delete_outline),
-            )
-          : null,
+      avatarUrl: comment.user.avatar,
+      nested: isReply,
       meta: Text(
         [
           'Bangumi',
@@ -424,28 +504,65 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
           bangumi: true,
         ),
       ),
-      actions: comment.replies.isEmpty ? null : Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          TextButton(
-            onPressed: () => setState(() {
-              if (isExpanded) {
-                expanded.remove(comment.id);
-              } else {
-                expanded.add(comment.id);
-              }
-            }),
-            child: Text(isExpanded
-                ? 'Hide replies'.tl
-                : comment.replies.length == 1
-                    ? 'Show 1 reply'.tl
-                    : 'Show @n replies'
-                        .tlParams({'n': comment.replies.length})),
+      actions: canReply || hasReplies || canDelete
+          ? Wrap(
+              spacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (canReply)
+                  TextButton(
+                    onPressed: _sending
+                        ? null
+                        : () => _openComposer((
+                            commentId: comment.id,
+                            threadId: root.id,
+                            name: comment.user.displayName,
+                          )),
+                    child: Text('Reply'.tl),
+                  ),
+                if (hasReplies)
+                  TextButton(
+                    onPressed: () => setState(() {
+                      if (isExpanded) {
+                        expanded.remove(comment.id);
+                      } else {
+                        expanded.add(comment.id);
+                      }
+                    }),
+                    child: Text(
+                      isExpanded
+                          ? 'Hide replies'.tl
+                          : comment.replies.length == 1
+                          ? 'Show 1 reply'.tl
+                          : 'Show @n replies'.tlParams({
+                              'n': comment.replies.length,
+                            }),
+                    ),
+                  ),
+                if (canDelete)
+                  IconButton(
+                    tooltip: 'Delete comment'.tl,
+                    onPressed: _deleting ? null : () => _confirmDelete(comment),
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+              ],
+            )
+          : null,
+    );
+
+    return Column(
+      key: ValueKey(comment.id),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        card,
+        if (isExpanded)
+          EpisodeCommentReplies(
+            children: [
+              for (final item in comment.replies)
+                buildComment(item, thread: root),
+            ],
           ),
-          if (isExpanded)
-            for (var item in comment.replies) buildComment(item, reply: true),
-        ],
-      ),
+      ],
     );
   }
 }
