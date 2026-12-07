@@ -234,8 +234,10 @@ void main() {
   testWidgets('Bilibili replies keep their width in a narrow sidebar', (
     tester,
   ) async {
-    final session = DanmakuSession((_) {}, bilibili: _NarrowDiscussionApi());
-    addTearDown(session.dispose);
+    final lookup = BilibiliEpisodeLookup(
+      BilibiliDanmakuProvider(_NarrowDiscussionApi()),
+      DanmakuMatchMemory({}),
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -247,7 +249,7 @@ void main() {
                 minScaleFactor: 1.4,
                 maxScaleFactor: 1.4,
                 child: BilibiliEpisodeComments(
-                  session: session,
+                  lookup: lookup,
                   target: null,
                   active: true,
                   matchedAid: 42,
