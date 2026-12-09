@@ -50,7 +50,7 @@ class DataSync with ChangeNotifier {
   void _listen() {
     // Nothing is downloaded here: a full backup would replace local data at
     // every start.
-    LocalFavoritesManager().addListener(onDataChanged);
+    LocalFavoritesManager().backupChanges.addListener(onDataChanged);
     ComicSourceManager().backupChanges.addListener(onDataChanged);
     // 稍后看 lives in history.db and notifies on its own.
     WatchLater().addListener(onDataChanged);

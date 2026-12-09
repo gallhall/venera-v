@@ -95,9 +95,16 @@ class ComicSourceParser {
         activate: () {
           JsEngine().runCode('ComicSource.sources.$_key = $_prepared');
           if (hasInit) {
-            Future.delayed(const Duration(milliseconds: 50), () {
+            Future.delayed(const Duration(milliseconds: 50), () async {
               if (identical(ComicSource.find(source.key), source)) {
-                _js.run('init');
+                try {
+                  await source.runInit(() => _js.run('init'));
+                } catch (e, s) {
+                  Log.error(
+                    "ComicSource",
+                    "Failed to init ${source.key}: $e\n$s",
+                  );
+                }
               }
             });
           }
