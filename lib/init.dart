@@ -135,7 +135,7 @@ void _checkOldConfigs() {
       sourceListUrl ==
           "https://cdn.jsdelivr.net/gh/venera-app/venera-configs@main/index.json") {
     appdata.settings['comicSourceListUrl'] = defaultSourceListUrl;
-    appdata.saveData();
+    appdata.saveData(false);
   }
 }
 

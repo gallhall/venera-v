@@ -1,3 +1,4 @@
+import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -5,7 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/comic_source/source_installation.dart';
+import 'package:venera/foundation/favorites.dart';
+import 'package:venera/foundation/js_engine.dart';
 import 'package:venera/foundation/res.dart';
 import 'package:venera/foundation/sync/sync_controller.dart';
 import 'package:venera/pages/settings/settings_page.dart';
@@ -170,4 +174,83 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  test(
+    'follow-updates UI refresh does not upload a backup; real favorite edits do',
+    () async {
+      await LocalFavoritesManager().init();
+      addTearDown(LocalFavoritesManager().close);
+      appdata.implicitData['webdavAutoSync'] = true;
+      uploads = 0;
+
+      LocalFavoritesManager().notifyChanges();
+      expect(uploads, 0);
+
+      LocalFavoritesManager().createFolder('TestFolder');
+      expect(uploads, greaterThan(0));
+    },
+  );
+
+  test(
+    'JS source init saveData does not upload a backup; runtime changes do',
+    () async {
+      appdata.implicitData['webdavAutoSync'] = true;
+      JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());
+      await JsEngine().init();
+      final sourceFile = File('${App.dataPath}/comic_source/init_fixture.js');
+      await sourceFile.parent.create(recursive: true);
+      await sourceFile.writeAsString('''
+class InitFixture extends ComicSource {
+  name = 'InitFixture';
+  key = 'init_fixture';
+  version = '1.0.0';
+  async init() {
+    this.saveData('cache_keys', []);
+    await Promise.resolve();
+    this.saveData('categories_ts', 12345);
+    this.deleteData('missing_key');
+  }
+}
+''');
+      final source = await ComicSourceParser().parse(
+        await sourceFile.readAsString(),
+        sourceFile.path,
+      );
+      ComicSourceManager().replaceSyncedSource(source.key, source);
+      addTearDown(() => ComicSourceManager().replaceSyncedSource(source.key, null));
+
+      uploads = 0;
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(source.data['cache_keys'], isEmpty);
+      expect(source.data['categories_ts'], 12345);
+      expect(uploads, 0);
+
+      // Unchanged runtime saveData is a no-op and uploads nothing.
+      JsEngine().runCode(
+        "ComicSource.sources.init_fixture.saveData('cache_keys', [])",
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(uploads, 0);
+
+      // Actual runtime data change triggers backup upload.
+      JsEngine().runCode(
+        "ComicSource.sources.init_fixture.saveData('token', 'abc')",
+      );
+      for (var i = 0; i < 40 && uploads == 0; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(uploads, greaterThan(0));
+    },
+    skip: !_jsAvailable(),
+  );
+}
+
+bool _jsAvailable() {
+  if (!Platform.isWindows) return false;
+  try {
+    DynamicLibrary.open('flutter_qjs_plugin.dll');
+    return true;
+  } on ArgumentError {
+    return false;
+  }
 }
