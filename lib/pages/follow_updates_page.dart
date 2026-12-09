@@ -34,7 +34,7 @@ class _FollowUpdatesWidgetState
       _count = 0;
       appdata.settings["followUpdatesFolder"] = null;
       Future.microtask(() {
-        appdata.saveData();
+        appdata.saveData(false);
       });
     } else {
       _count = LocalFavoritesManager().countUpdates(folder!);
