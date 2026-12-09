@@ -23,6 +23,7 @@ import androidx.activity.result.contract.ActivityResultContract
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -37,6 +38,8 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicInteger
+
+class UpdateFileProvider : FileProvider()
 
 class MainActivity : FlutterFragmentActivity() {
     var volumeListen = VolumeListen()
@@ -121,6 +124,19 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "venera/app_update")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "installApk") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    val path = call.arguments as? String ?: error("Missing APK path")
+                    result.success(openUpdateInstaller(path))
+                } catch (e: Exception) {
+                    result.error("UPDATE_INSTALLER", e.message, null)
+                }
+            }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "venera/thermal")
             .setMethodCallHandler { call, result ->
                 if (call.method != "sample") {
@@ -293,6 +309,30 @@ class MainActivity : FlutterFragmentActivity() {
                     textShareHandler = null
                 }
             })
+    }
+
+    @Suppress("DEPRECATION")
+    private fun openUpdateInstaller(path: String): Boolean {
+        val file = File(path).canonicalFile
+        val updateDirectory = File(cacheDir, "app_updates").canonicalFile
+        require(file.parentFile == updateDirectory && file.isFile && file.extension == "apk")
+        val archive = packageManager.getPackageArchiveInfo(file.path, 0)
+        require(archive?.packageName == packageName) { "The APK is for a different app" }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !packageManager.canRequestPackageInstalls()
+        ) {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+            )
+            return false
+        }
+        val uri = FileProvider.getUriForFile(this, "$packageName.app_updates", file)
+        startActivity(Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        })
+        return true
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {

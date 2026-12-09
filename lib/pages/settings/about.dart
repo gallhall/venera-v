@@ -56,18 +56,20 @@ class _AboutSettingsState extends State<AboutSettings> {
               ListTile(
                 title: Text("Check for updates".tl),
                 trailing: FilledButton(
-                  onPressed: isCheckingUpdate ? null : () {
-                    setState(() {
-                      isCheckingUpdate = true;
-                    });
-                    checkUpdateUi().then((value) {
-                      if (mounted) {
-                        setState(() {
-                          isCheckingUpdate = false;
-                        });
-                      }
-                    });
-                  },
+                  onPressed: isCheckingUpdate
+                      ? null
+                      : () {
+                          setState(() {
+                            isCheckingUpdate = true;
+                          });
+                          checkUpdateUi().then((value) {
+                            if (mounted) {
+                              setState(() {
+                                isCheckingUpdate = false;
+                              });
+                            }
+                          });
+                        },
                   child: LoadingButtonChild(
                     isLoading: isCheckingUpdate,
                     color: context.colorScheme.onPrimary,
@@ -106,50 +108,234 @@ class _AboutSettingsState extends State<AboutSettings> {
   }
 }
 
-Future<bool> checkUpdate() async {
-  var res = await AppDio().get<String>(latestPubspecUrl);
-  if (res.statusCode == 200 && res.data != null) {
-    return hasNewerVersion(res.data!, App.version);
-  }
-  return false;
-}
+bool _showingUpdateDialog = false;
 
 Future<void> checkUpdateUi([
   bool showMessageIfNoUpdate = true,
   bool delay = false,
 ]) async {
   try {
-    var value = await checkUpdate();
-    if (value) {
-      if (delay) {
-        await Future.delayed(const Duration(seconds: 2));
+    final update = await AppUpdate.check();
+    if (update == null) {
+      if (showMessageIfNoUpdate) {
+        App.rootContext.showMessage(message: 'No new version available'.tl);
       }
-      showDialog(
-        context: App.rootContext,
-        builder: (context) {
-          return ContentDialog(
-            title: "New version available".tl,
-            content: Text(
-              "A new version is available. Do you want to update now?".tl,
-            ).paddingHorizontal(16),
-            actions: [
-              TextButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  launchUrlString(
-                    "https://github.com/gallhall/venera-v/releases",
-                  );
-                },
-                child: Text("Update".tl),
-              ),
-            ],
-          );
-        },
+      return;
+    }
+    if (delay) await Future<void>.delayed(const Duration(seconds: 2));
+    if (_showingUpdateDialog) return;
+    final packages = await update.devicePackages();
+    final context = App.rootNavigatorKey.currentContext;
+    if (context == null || !context.mounted || _showingUpdateDialog) return;
+    _showingUpdateDialog = true;
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => _AppUpdateDialog(update, packages),
       );
-    } else if (showMessageIfNoUpdate) {
-      App.rootContext.showMessage(message: "No new version available".tl);
+    } finally {
+      _showingUpdateDialog = false;
     }
   } catch (e, s) {
-    Log.error("Check Update", e.toString(), s);
+    Log.error('Check Update', e, s);
+    if (showMessageIfNoUpdate) {
+      App.rootNavigatorKey.currentContext?.showMessage(
+        message: 'Could not check for updates. Try again.'.tl,
+      );
+    }
+  }
+}
+
+class _AppUpdateDialog extends StatefulWidget {
+  const _AppUpdateDialog(this.update, this.packages);
+
+  final AppUpdate update;
+  final List<String> packages;
+
+  @override
+  State<_AppUpdateDialog> createState() => _AppUpdateDialogState();
+}
+
+class _AppUpdateDialogState extends State<_AppUpdateDialog> {
+  bool _busy = false;
+  CancelToken? _download;
+  int? _percent;
+  File? _file;
+  String? _message;
+
+  @override
+  void dispose() {
+    _download?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _update() async {
+    final needsDownload = _file?.existsSync() != true;
+    final token = needsDownload ? CancelToken() : null;
+    setState(() {
+      _busy = true;
+      _download = token;
+      _percent = null;
+      _message = null;
+    });
+    try {
+      if (token != null) {
+        _file = await widget.update.download(
+          packageNames: widget.packages,
+          cancelToken: token,
+          onProgress: (received, total) {
+            final percent = (received * 100 ~/ total).clamp(0, 100);
+            if (mounted && _percent != percent) {
+              setState(() => _percent = percent);
+            }
+          },
+        );
+        if (!mounted || token.isCancelled) return;
+        setState(() => _download = null);
+      }
+      if (_file case final file?) {
+        await _openPackage(file);
+      } else {
+        _message = 'An update package is unavailable for this device.'.tl;
+      }
+    } catch (e, s) {
+      if (token?.isCancelled != true || token?.cancelError?.error != null) {
+        Log.error('App Update', e, s);
+        _message = token != null && _download != null
+            ? 'Could not download the update. Try again.'.tl
+            : 'Could not open the update package. Try again.'.tl;
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _download = null;
+        });
+      }
+    }
+  }
+
+  Future<void> _openPackage(File file) async {
+    if (Platform.isAndroid) {
+      final opened = await appUpdateChannel.invokeMethod<bool>(
+        'installApk',
+        file.path,
+      );
+      _message = opened == true
+          ? 'Complete the update in the system installer.'.tl
+          : 'Allow this app to install updates in Android settings, then tap Install update again.'
+                .tl;
+      return;
+    }
+    if (Platform.isIOS) {
+      final box = context.findRenderObject() as RenderBox;
+      await share.SharePlus.instance.share(
+        share.ShareParams(
+          files: [share.XFile(file.path)],
+          sharePositionOrigin: box.localToGlobal(Offset.zero) & box.size,
+        ),
+      );
+      _message = 'Use your signing tool to install the downloaded IPA.'.tl;
+      return;
+    }
+    if (file.path.endsWith('.pkg.tar.zst') ||
+        file.path.endsWith('.zip') ||
+        !await _openExternal(file.uri)) {
+      if (!await _openExternal(file.parent.uri)) {
+        throw StateError('Could not open the package folder');
+      }
+      _message = 'The update package is in the opened folder.'.tl;
+      return;
+    }
+    _message = Platform.isMacOS
+        ? 'Quit venera-v, then drag the app from the disk image to Applications.'
+              .tl
+        : 'Complete the update in the system installer.'.tl;
+  }
+
+  Future<bool> _openExternal(Uri uri) async {
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } on PlatformException catch (e, s) {
+      Log.error('App Update', e, s);
+      return false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final file = _file;
+    final downloading = _download != null;
+    final percent = _percent;
+    final action = file == null
+        ? 'Download update'
+        : Platform.isIOS
+        ? 'Share update package'
+        : Platform.isAndroid
+        ? 'Install update'
+        : 'Open update package';
+
+    return PopScope(
+      canPop: !_busy,
+      child: ContentDialog(
+        title: 'New version available'.tl,
+        dismissible: !_busy,
+        content: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Version @v is available.'.tlParams({'v': widget.update.version}),
+            ),
+            if (widget.packages.isEmpty) ...[
+              const SizedBox(height: 8),
+              Text('An update package is unavailable for this device.'.tl),
+            ] else if (Platform.isIOS && file == null && !_busy) ...[
+              const SizedBox(height: 8),
+              Text('Use your signing tool to install the downloaded IPA.'.tl),
+            ],
+            if (_busy) ...[
+              const SizedBox(height: 12),
+              LinearProgressIndicator(
+                value: downloading && percent != null ? percent / 100 : null,
+              ),
+              if (downloading && percent != null) Text('$percent%'),
+            ],
+            if (_message case final message?) ...[
+              const SizedBox(height: 8),
+              Text(message),
+            ],
+          ],
+        ).paddingHorizontal(24),
+        actions: [
+          if (downloading)
+            TextButton(
+              onPressed: _download?.isCancelled == true
+                  ? null
+                  : () {
+                      setState(() => _download?.cancel());
+                    },
+              child: Text('Cancel'.tl),
+            ),
+          if (!_busy)
+            TextButton(
+              onPressed: () async {
+                if (!await _openExternal(widget.update.releasePage) &&
+                    context.mounted) {
+                  context.showMessage(
+                    message: 'Could not open the release page.'.tl,
+                  );
+                }
+              },
+              child: Text('Release page'.tl),
+            ),
+          if (widget.packages.isNotEmpty)
+            FilledButton(
+              onPressed: _busy ? null : _update,
+              child: Text(action.tl),
+            ),
+        ],
+      ),
+    );
   }
 }

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'package:venera/foundation/res.dart';
 import 'package:venera/foundation/sync/sync_controller.dart';
 import 'package:venera/pages/settings/settings_page.dart';
@@ -53,6 +54,14 @@ void main() {
   });
 
   tearDownAll(() => DataSync.instance = null);
+
+  test('checking source updates at startup does not upload a backup', () async {
+    appdata.implicitData['webdavAutoSync'] = true;
+
+    expect(await SourceInstallation.checkUpdates(), 0);
+
+    expect(uploads, 0);
+  });
 
   test('saving settings uploads nothing with automatic backup off', () async {
     await appdata.saveData();
