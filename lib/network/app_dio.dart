@@ -233,6 +233,7 @@ class RHttpAdapter implements HttpClientAdapter {
 
   /// Optional response deadline used by the dedicated Bangumi transport.
   final Duration? receiveTimeout;
+  final bool requireValidCertificate;
 
   /// How long a response may take to begin where there is no
   /// [receiveTimeout].
@@ -241,7 +242,11 @@ class RHttpAdapter implements HttpClientAdapter {
   /// The same for a request with a body, which is sent first.
   static const uploadTimeout = Duration(minutes: 10);
 
-  RHttpAdapter({this.client, this.receiveTimeout});
+  RHttpAdapter({
+    this.client,
+    this.receiveTimeout,
+    this.requireValidCertificate = false,
+  });
 
   /// An adapter with a client of its own, for many requests in a row such
   /// as a download. Dispose the client when done.
@@ -274,7 +279,8 @@ class RHttpAdapter implements HttpClientAdapter {
       dnsSettings: rhttp.DnsSettings.static(overrides: _getOverrides()),
       tlsSettings: rhttp.TlsSettings(
         sni: appdata.settings['sni'] != false,
-        verifyCertificates: appdata.settings['ignoreBadCertificate'] != true,
+        verifyCertificates: requireValidCertificate ||
+            appdata.settings['ignoreBadCertificate'] != true,
       ),
     );
   }

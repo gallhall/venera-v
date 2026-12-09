@@ -6,7 +6,6 @@ import 'package:path/path.dart' as path;
 import 'package:uuid/uuid.dart';
 
 import '../../../network/cookie_jar.dart';
-import '../../../utils/data_sync.dart';
 import '../../animeko/animeko_source.dart';
 import '../../app.dart';
 import '../../appdata.dart';
@@ -483,12 +482,7 @@ class AppVaultLocal extends VaultLocal {
   void notifyAppliedSources() {
     if (!_sourcesChanged) return;
     _sourcesChanged = false;
-    DataSync.refreshingSyncedSources = true;
-    try {
-      ComicSourceManager().notifyStateChange();
-    } finally {
-      DataSync.refreshingSyncedSources = false;
-    }
+    ComicSourceManager().notifyStateChange();
   }
 
   static void _write(File file, String text) {

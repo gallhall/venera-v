@@ -45,6 +45,9 @@ part 'video.dart';
 
 class ComicSourceManager with ChangeNotifier, Init {
   final List<ComicSource> _sources = [];
+  final _backupRevision = ValueNotifier(0);
+
+  Listenable get backupChanges => _backupRevision;
 
   static ComicSourceManager? _instance;
 
@@ -102,7 +105,10 @@ class ComicSourceManager with ChangeNotifier, Init {
     _sources.clear();
     JsEngine().runCode("ComicSource.sources = {};");
     await doInit();
-    if (notify) notifyListeners();
+    if (notify) {
+      notifyListeners();
+      _backupRevision.value++;
+    }
   }
 
   void replaceSyncedSource(String key, ComicSource? source) {
@@ -120,12 +126,14 @@ class ComicSourceManager with ChangeNotifier, Init {
   void add(ComicSource source) {
     _sources.add(source);
     notifyListeners();
+    _backupRevision.value++;
   }
 
   void remove(String key) {
     _sources.removeWhere((element) => element.key == key);
     _availableUpdates.remove(key);
     notifyListeners();
+    _backupRevision.value++;
   }
 
   bool get isEmpty => _sources.isEmpty;
@@ -147,6 +155,7 @@ class ComicSourceManager with ChangeNotifier, Init {
   void replaceInstalledSource(ComicSource source, {String? remainingUpdate}) {
     replaceSyncedSource(source.key, source);
     updateAvailableUpdates({source.key: remainingUpdate});
+    _backupRevision.value++;
   }
 
   Map<String, String> get availableUpdates => Map.from(_availableUpdates);

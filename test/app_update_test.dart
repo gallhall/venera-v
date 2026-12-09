@@ -1,7 +1,11 @@
+import 'dart:ffi';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/utils/app_update.dart';
 
-String pubspec(String version) => '''
+String pubspec(String version) =>
+    '''
 name: venera
 description: "A comic app."
 publish_to: 'none'
@@ -13,23 +17,154 @@ environment:
 
 void main() {
   test('newer version', () {
-    expect(hasNewerVersion(pubspec("2.0.1+201"), "2.0.0"), isTrue);
-    expect(hasNewerVersion(pubspec("3.0.0+300"), "2.0.0"), isTrue);
+    expect(
+      AppUpdate.fromPubspec(pubspec("2.0.1+201"), "2.0.0")?.version,
+      "2.0.1",
+    );
+    expect(
+      AppUpdate.fromPubspec(pubspec("3.0.0+300"), "2.0.0")?.version,
+      "3.0.0",
+    );
   });
 
   test('same or older version', () {
-    expect(hasNewerVersion(pubspec("2.0.0+200"), "2.0.0"), isFalse);
-    expect(hasNewerVersion(pubspec("1.9.9+199"), "2.0.0"), isFalse);
+    expect(AppUpdate.fromPubspec(pubspec("2.0.0+200"), "2.0.0"), isNull);
+    expect(AppUpdate.fromPubspec(pubspec("1.9.9+199"), "2.0.0"), isNull);
   });
 
   test('pubspec without a version', () {
-    expect(hasNewerVersion("name: venera\n", "2.0.0"), isFalse);
-    expect(hasNewerVersion("", "2.0.0"), isFalse);
+    expect(AppUpdate.fromPubspec("name: venera\n", "2.0.0"), isNull);
+    expect(AppUpdate.fromPubspec("", "2.0.0"), isNull);
   });
 
   test('versions of different lengths', () {
     expect(compareVersion("2.0.0.1", "2.0.0"), isTrue);
     expect(compareVersion("2.0", "2.0.0"), isFalse);
     expect(compareVersion("2.1", "2.0.9"), isTrue);
+  });
+
+  group('published update packages', () {
+    final update = AppUpdate.fromPubspec(pubspec('3.4.4+344'), '3.4.3')!;
+
+    Map<String, dynamic> asset(String name) => {
+      'name': name,
+      'state': 'uploaded',
+      'size': 3,
+      'digest':
+          'sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+      'browser_download_url':
+          'https://github.com/gallhall/venera-v/releases/download/v3.4.4/'
+          '${Uri.encodeComponent(name)}',
+    };
+
+    Map<String, dynamic> release(List<Map<String, dynamic>> assets) => {
+      'tag_name': 'v3.4.4',
+      'draft': false,
+      'prerelease': false,
+      'assets': assets,
+    };
+
+    test('package names match the CI artifacts and the installation type', () {
+      expect(update.packageNames(Abi.androidArm64), [
+        'venera-v-3.4.4-arm64-v8a.apk',
+        'venera-v-3.4.4.apk',
+      ]);
+      expect(update.packageNames(Abi.iosArm64), ['venera-v-ios-3.4.4+344.ipa']);
+      expect(update.packageNames(Abi.macosX64), ['venera-v-3.4.4+344.dmg']);
+      expect(update.packageNames(Abi.windowsX64), [
+        'Venera-V-3.4.4-windows-installer.exe',
+      ]);
+      expect(update.packageNames(Abi.windowsX64, portable: true), [
+        'Venera-V-3.4.4-windows.zip',
+      ]);
+      expect(update.packageNames(Abi.linuxArm64), ['venera-v_3.4.4_arm64.deb']);
+      expect(update.packageNames(Abi.linuxX64, arch: true), [
+        'venera-v-3.4.4-344-x86_64.pkg.tar.zst',
+      ]);
+      expect(update.packageNames(Abi.linuxArm64, arch: true), isEmpty);
+    });
+
+    test('uses the split APK before falling back to the universal APK', () {
+      final names = update.packageNames(Abi.androidArm64);
+      expect(
+        update
+            .selectAsset(
+              release([asset(names.last), asset(names.first)]),
+              names,
+            )
+            ?.name,
+        names.first,
+      );
+      expect(
+        update.selectAsset(release([asset(names.last)]), names)?.name,
+        names.last,
+      );
+    });
+
+    test('rejects unverified, mismatched and prerelease assets', () {
+      final names = update.packageNames(Abi.iosArm64);
+      final official = asset(names.single);
+      expect(
+        update.selectAsset(release([official]), names)?.name,
+        names.single,
+      );
+      expect(
+        update.selectAsset(
+          release([
+            {...official, 'digest': null},
+          ]),
+          names,
+        ),
+        isNull,
+      );
+      expect(
+        update.selectAsset(
+          release([
+            {
+              ...official,
+              'browser_download_url': 'https://example.com/file.ipa',
+            },
+          ]),
+          names,
+        ),
+        isNull,
+      );
+      expect(
+        update.selectAsset({
+          ...release([official]),
+          'prerelease': true,
+        }, names),
+        isNull,
+      );
+      expect(
+        update.selectAsset({
+          ...release([official]),
+          'tag_name': 'v3.4.5',
+        }, names),
+        isNull,
+      );
+    });
+
+    test(
+      'checks both installer size and SHA-256 before handing it off',
+      () async {
+        final names = update.packageNames(Abi.windowsX64);
+        final package = update.selectAsset(
+          release([asset(names.single)]),
+          names,
+        )!;
+        final directory = await Directory.systemTemp.createTemp(
+          'venera-update-test',
+        );
+        addTearDown(() => directory.delete(recursive: true));
+        final file = File('${directory.path}/${package.name}');
+        await file.writeAsString('ab');
+        expect(await package.matches(file), isFalse);
+        await file.writeAsString('xyz');
+        expect(await package.matches(file), isFalse);
+        await file.writeAsString('abc');
+        expect(await package.matches(file), isTrue);
+      },
+    );
   });
 }
