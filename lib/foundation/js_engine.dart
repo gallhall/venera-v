@@ -166,20 +166,14 @@ class JsEngine with _JSEngineApi, JsUiApi, Init {
             }
             var data = message["data"];
             var source = ComicSource.find(key)!;
-            if (source.data.containsKey(dataKey) &&
-                _jsonValueEquals(source.data[dataKey], data)) {
-              return null;
-            }
             source.data[dataKey] = data;
-            source.saveData(sync: !source.isRunningInit);
+            source.saveData();
           case 'delete_data':
             String key = message["key"];
             String dataKey = message["data_key"];
             var source = ComicSource.find(key);
-            if (source != null && source.data.containsKey(dataKey)) {
-              source.data.remove(dataKey);
-              source.saveData(sync: !source.isRunningInit);
-            }
+            source?.data.remove(dataKey);
+            source?.saveData();
           case 'video_sniff':
             return _videoSniff(Map.from(message));
           case 'http':
@@ -610,28 +604,6 @@ mixin class _JSEngineApi {
     }
     return (min + (max - min) * math.Random().nextDouble()).toInt();
   }
-}
-
-bool _jsonValueEquals(Object? a, Object? b) {
-  if (identical(a, b)) return true;
-  if (a is List && b is List) {
-    if (a.length != b.length) return false;
-    for (var i = 0; i < a.length; i++) {
-      if (!_jsonValueEquals(a[i], b[i])) return false;
-    }
-    return true;
-  }
-  if (a is Map && b is Map) {
-    if (a.length != b.length) return false;
-    for (final entry in a.entries) {
-      if (!b.containsKey(entry.key) ||
-          !_jsonValueEquals(entry.value, b[entry.key])) {
-        return false;
-      }
-    }
-    return true;
-  }
-  return a == b;
 }
 
 class DocumentWrapper {

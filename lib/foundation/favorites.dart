@@ -213,15 +213,6 @@ class LocalFavoritesManager with ChangeNotifier {
 
   static LocalFavoritesManager? cache;
 
-  final _backupRevision = ValueNotifier(0);
-
-  Listenable get backupChanges => _backupRevision;
-
-  void _notifyDataChanged() {
-    notifyListeners();
-    _backupRevision.value++;
-  }
-
   late Database _db;
 
   Database get database => _db;
@@ -448,7 +439,7 @@ class LocalFavoritesManager with ChangeNotifier {
       }
     });
     FavoritesHooks.foldersOrdered(_db, folders);
-    _notifyDataChanged();
+    notifyListeners();
   }
 
   int count(String folderName) {
@@ -549,7 +540,7 @@ class LocalFavoritesManager with ChangeNotifier {
       where id == ?
     """, ['$tag,', id]);
     _recordTagEdit(folder, id);
-    _notifyDataChanged();
+    notifyListeners();
   }
 
   List<FavoriteItemWithFolderInfo> allComics() {
@@ -597,7 +588,7 @@ class LocalFavoritesManager with ChangeNotifier {
     createFavoriteTable(_db, name);
     counts[name] = 0;
     FavoritesHooks.folderCreated(_db, name);
-    _notifyDataChanged();
+    notifyListeners();
     return name;
   }
 
@@ -711,7 +702,7 @@ class LocalFavoritesManager with ChangeNotifier {
     }
     _addHashedId(comic.id, comic.type.value);
     FavoritesHooks.itemsWritten(_db, folder, [(comic.id, comic.type.value)], inserted: true);
-    _notifyDataChanged();
+    notifyListeners();
     return true;
   }
 
@@ -740,7 +731,7 @@ class LocalFavoritesManager with ChangeNotifier {
       reduceHashedId(id, type);
     }
     FavoritesHooks.itemsRemoved(_db, {folder: removed});
-    _notifyDataChanged();
+    notifyListeners();
     var restored = false;
     return () {
       if (restored || !existsFolder(folder)) {
@@ -769,7 +760,7 @@ class LocalFavoritesManager with ChangeNotifier {
       FavoritesHooks.itemsWritten(_db, folder, [
         for (final row in inserted) (row['id'] as String, row['type'] as int),
       ], inserted: true);
-      _notifyDataChanged();
+      notifyListeners();
     };
   }
 
@@ -837,7 +828,7 @@ class LocalFavoritesManager with ChangeNotifier {
     for (final (id, type) in removed) {
       reduceHashedId(id, type);
     }
-    _notifyDataChanged();
+    notifyListeners();
   }
 
   /// delete a folder
@@ -861,7 +852,7 @@ class LocalFavoritesManager with ChangeNotifier {
     for (final (id, type) in removed) {
       reduceHashedId(id, type);
     }
-    _notifyDataChanged();
+    notifyListeners();
   }
 
   void deleteComicWithId(String folder, String id, ComicType type) {
@@ -878,7 +869,7 @@ class LocalFavoritesManager with ChangeNotifier {
       counts[folder] = count(folder);
     }
     reduceHashedId(id, type.value);
-    _notifyDataChanged();
+    notifyListeners();
   }
 
 
@@ -916,7 +907,7 @@ class LocalFavoritesManager with ChangeNotifier {
         reduceHashedId(id, type);
       }
     }
-    _notifyDataChanged();
+    notifyListeners();
   }
 
   Future<int> removeInvalid() async {
@@ -951,7 +942,6 @@ class LocalFavoritesManager with ChangeNotifier {
       }
     });
     FavoritesHooks.foldersDeleted(_db, folders);
-    _backupRevision.value++;
     reload();
   }
 
@@ -980,7 +970,7 @@ class LocalFavoritesManager with ChangeNotifier {
     }
     _db.execute("COMMIT");
     FavoritesHooks.itemsOrdered(_db, folder, newFolder.map((item) => (item.id, item.type.value)));
-    _notifyDataChanged();
+    notifyListeners();
   }
 
   void rename(String before, String after) {
@@ -994,7 +984,7 @@ class LocalFavoritesManager with ChangeNotifier {
     FavoritesHooks.folderRenamed(_db, before, after);
     counts[after] = counts[before] ?? 0;
     counts.remove(before);
-    _notifyDataChanged();
+    notifyListeners();
   }
 
   void onRead(String id, ComicType type) async {
@@ -1043,7 +1033,7 @@ class LocalFavoritesManager with ChangeNotifier {
         }
       }
     }
-    _notifyDataChanged();
+    notifyListeners();
   }
 
   List<FavoriteItem> searchInFolder(String folder, String keyword) {
@@ -1123,7 +1113,7 @@ class LocalFavoritesManager with ChangeNotifier {
         where id == ?;
       """, [tags.join(","), id]);
     _recordTagEdit(folder, id);
-    _notifyDataChanged();
+    notifyListeners();
   }
 
   void _recordTagEdit(String folder, String id) {
@@ -1161,7 +1151,7 @@ class LocalFavoritesManager with ChangeNotifier {
       FavoritesHooks.itemsWritten(_db, folder, [(comic.id, comic.type.value)]);
     }
     if (notify) {
-      _notifyDataChanged();
+      notifyListeners();
     }
   }
 

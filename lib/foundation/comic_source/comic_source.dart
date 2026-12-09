@@ -339,24 +339,8 @@ class ComicSource {
 
   bool _isSaving = false;
   bool _haveWaitingTask = false;
-  bool _pendingSync = false;
-  int _activeInitDepth = 0;
 
-  bool get isRunningInit => _activeInitDepth > 0;
-
-  /// Tracks a comic source's startup `init()` run so cache writes do not
-  /// trigger an automatic full WebDAV backup on every app launch.
-  Future<void> runInit(FutureOr<dynamic> Function() action) async {
-    _activeInitDepth++;
-    try {
-      await action();
-    } finally {
-      _activeInitDepth--;
-    }
-  }
-
-  Future<void> saveData({bool sync = true}) async {
-    if (sync) _pendingSync = true;
+  Future<void> saveData() async {
     if (_haveWaitingTask) return;
     while (_isSaving) {
       _haveWaitingTask = true;
@@ -364,8 +348,6 @@ class ComicSource {
       _haveWaitingTask = false;
     }
     _isSaving = true;
-    final shouldSync = _pendingSync;
-    _pendingSync = false;
     var file = File("${App.dataPath}/comic_source/$key.data");
     try {
       await file.parent.create(recursive: true);
@@ -373,10 +355,8 @@ class ComicSource {
     } finally {
       _isSaving = false;
     }
-    if (shouldSync) {
-      // Uploads only with automatic backup on.
-      DataSync().onDataChanged();
-    }
+    // Uploads only with automatic backup on.
+    DataSync().onDataChanged();
   }
 
   bool get dataSaveInProgress => _isSaving || _haveWaitingTask;
