@@ -387,9 +387,13 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
     }
   }
 
+  int get _safeMaxPage => math.max(1, context.reader.maxPage);
+
+  int get _safeDisplayPage => context.reader.page.clamp(1, _safeMaxPage);
+
   Widget buildBottom() {
     // Use maxPage for display (excluding chapter comments page)
-    final displayPage = context.reader.page.clamp(1, context.reader.maxPage);
+    final displayPage = _safeDisplayPage;
     var text = "E${context.reader.chapter} : P$displayPage";
     if (context.reader.widget.chapters == null) {
       text = "P$displayPage";
@@ -588,22 +592,26 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
 
   Widget buildSlider() {
     // Clamp page to maxPage (excluding chapter comments page)
-    final displayPage = context.reader.page.clamp(1, context.reader.maxPage);
+    final safeMaxPage = _safeMaxPage;
+    final displayPage = _safeDisplayPage;
     return CustomSlider(
       focusNode: sliderFocus,
       value: displayPage.toDouble(),
       min: 1,
-      max: context.reader.maxPage.clamp(displayPage, 1 << 16).toDouble(),
+      max: safeMaxPage.toDouble(),
       reversed: isReversed,
-      divisions: (context.reader.maxPage - 1).clamp(2, 1 << 16),
-      onChanged: (i) {
-        final controller = context.reader._imageViewController;
-        if (controller is _ContinuousModeState && controller.chain != null) {
-          controller.resetChain(i.toInt());
-        } else {
-          context.reader.toPage(i.toInt());
-        }
-      },
+      divisions: safeMaxPage > 1 ? safeMaxPage - 1 : null,
+      onChanged: safeMaxPage > 1
+          ? (i) {
+              final controller = context.reader._imageViewController;
+              if (controller is _ContinuousModeState &&
+                  controller.chain != null) {
+                controller.resetChain(i.toInt());
+              } else {
+                context.reader.toPage(i.toInt());
+              }
+            }
+          : null,
     );
   }
 

@@ -58,15 +58,24 @@ class _ExplorePageState extends State<ExplorePage>
     }
   }
 
+  _SingleExplorePageState? get _currentExplorePageState {
+    final page = controller.index;
+    if (page < 0 || page >= pages.length) return null;
+    final currentPageId = pages[page];
+    return GlobalState.findOrNull<_SingleExplorePageState>(currentPageId);
+  }
+
   void onNaviItemTapped(int index) {
     if (index == 2 && pages.isNotEmpty) {
-      if (pages[controller.index] == bangumiPage) {
+      final page = controller.index;
+      if (page < 0 || page >= pages.length) return;
+      if (pages[page] == bangumiPage) {
         trendingKey.currentState?.toTop();
         return;
       }
-      int page = controller.index;
-      String currentPageId = pages[page];
-      GlobalState.find<_SingleExplorePageState>(currentPageId).toTop();
+      final state = _currentExplorePageState;
+      if (state == null) return;
+      state.toTop();
     }
   }
 
@@ -109,13 +118,15 @@ class _ExplorePageState extends State<ExplorePage>
 
   void refresh() {
     if (pages.isEmpty) return;
-    if (pages[controller.index] == bangumiPage) {
+    final page = controller.index;
+    if (page < 0 || page >= pages.length) return;
+    if (pages[page] == bangumiPage) {
       trendingKey.currentState?.refresh();
       return;
     }
-    int page = controller.index;
-    String currentPageId = pages[page];
-    GlobalState.find<_SingleExplorePageState>(currentPageId).refresh();
+    final state = _currentExplorePageState;
+    if (state == null) return;
+    state.refresh();
   }
 
   Widget buildFAB() => Material(

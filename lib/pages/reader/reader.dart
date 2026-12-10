@@ -74,6 +74,23 @@ extension _ReaderContext on BuildContext {
       findAncestorStateOfType<_ReaderScaffoldState>()!;
 }
 
+/// Computes the 1-based maximum page count for reader image lists.
+///
+/// Always returns at least `1` when [images] is `null` or empty so callers
+/// clamping or rendering page indicators never hit zero upper bounds.
+@visibleForTesting
+int calcReaderMaxPage(
+  List<String>? images, {
+  required int imagesPerPage,
+  required bool singleFirstPage,
+}) {
+  if (images == null || images.isEmpty) return 1;
+  final perPage = math.max(1, imagesPerPage);
+  return !singleFirstPage
+      ? (images.length / perPage).ceil()
+      : 1 + ((images.length - 1) / perPage).ceil();
+}
+
 class Reader extends StatefulWidget {
   const Reader({
     super.key,
@@ -154,17 +171,23 @@ class _ReaderState extends State<Reader>
   }
 
   Future<List<String>> loadChapterImages(int chapter) async {
+    late final List<String> loaded;
     if (type == ComicType.local || LocalManager().isDownloaded(
       cid, type, chapter, widget.chapters,
     )) {
-      return LocalManager().getImages(cid, type, chapter);
+      loaded = await LocalManager().getImages(cid, type, chapter);
+    } else {
+      final cp = widget.chapters?.ids.elementAtOrNull(chapter - 1);
+      final res = await type.comicSource!.loadComicPages!(cid, cp);
+      if (res.error) {
+        throw res.errorMessage!;
+      }
+      loaded = res.data;
     }
-    final cp = widget.chapters?.ids.elementAtOrNull(chapter - 1);
-    final res = await type.comicSource!.loadComicPages!(cid, cp);
-    if (res.error) {
-      throw res.errorMessage!;
+    if (loaded.isEmpty) {
+      throw "Empty chapter".tl;
     }
-    return res.data;
+    return loaded;
   }
 
   @override
@@ -175,12 +198,11 @@ class _ReaderState extends State<Reader>
   /// The maximum page number for images only (excluding chapter comments page).
   /// This is used for display purposes and history recording.
   @override
-  int get maxPage {
-    if (images == null) return 1;
-    return !showSingleImageOnFirstPage()
-        ? (images!.length / imagesPerPage).ceil()
-        : 1 + ((images!.length - 1) / imagesPerPage).ceil();
-  }
+  int get maxPage => calcReaderMaxPage(
+    images,
+    imagesPerPage: imagesPerPage,
+    singleFirstPage: showSingleImageOnFirstPage(),
+  );
 
   /// Total pages including chapter comments page (used for internal page control).
   @override
@@ -544,12 +566,11 @@ abstract mixin class _ImagePerPageHandler {
   }
   
   /// Calculate maxPage with a specific imagesPerPage value
-  int _calcMaxPage(int imagesPerPageValue) {
-    if (images == null) return 1;
-    return !showSingleImageOnFirstPage()
-        ? (images!.length / imagesPerPageValue).ceil()
-        : 1 + ((images!.length - 1) / imagesPerPageValue).ceil();
-  }
+  int _calcMaxPage(int imagesPerPageValue) => calcReaderMaxPage(
+    images,
+    imagesPerPage: imagesPerPageValue,
+    singleFirstPage: showSingleImageOnFirstPage(),
+  );
 
   /// Check if the number of images per page has changed
   void _checkImagesPerPageChange() {

@@ -45,6 +45,16 @@ class _ReaderImagesState extends State<_ReaderImages> {
       if (!mounted) {
         return;
       }
+      if (images.isEmpty) {
+        setState(() {
+          error = "Empty chapter".tl;
+          reader.images = null;
+          reader.isLoading = false;
+          inProgress = false;
+        });
+        context.readerScaffold.update();
+        return;
+      }
       setState(() {
         reader.images = images;
         reader.isLoading = false;
