@@ -176,4 +176,86 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('Reader floating square button and SafeArea spacing', () {
+    test('clears status pill vertically under iOS SafeArea and text scaling', () {
+      const iosBottom = 34.0;
+      final pillHeight = calcReaderStatusPillHeight(TextScaler.noScaling);
+      final pillTop = 13.0 + pillHeight + iosBottom;
+      final buttonBottom = calcReaderEpChangeButtonBottom(
+        visible: true,
+        bottomInset: iosBottom,
+        hasStatusPill: true,
+        textScaler: TextScaler.noScaling,
+      );
+      expect(buttonBottom, greaterThanOrEqualTo(pillTop + 12));
+
+      final scaledPillHeight = calcReaderStatusPillHeight(
+        const TextScaler.linear(1.5),
+      );
+      final scaledPillTop = 13.0 + scaledPillHeight + iosBottom;
+      final scaledButtonBottom = calcReaderEpChangeButtonBottom(
+        visible: true,
+        bottomInset: iosBottom,
+        hasStatusPill: true,
+        textScaler: const TextScaler.linear(1.5),
+      );
+      expect(scaledButtonBottom, greaterThanOrEqualTo(scaledPillTop + 12));
+
+      final hiddenBottom = calcReaderEpChangeButtonBottom(
+        visible: false,
+        bottomInset: iosBottom,
+        hasStatusPill: true,
+        textScaler: TextScaler.noScaling,
+      );
+      expect(hiddenBottom, lessThanOrEqualTo(-58));
+    });
+
+    testWidgets('uses translucent rounded-square shape and theme primary icon',
+        (tester) async {
+      var tapped = false;
+      final theme = ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: Colors.indigo),
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: Scaffold(
+            body: Center(
+              child: ReaderFloatingSquareButton(
+                icon: Icons.arrow_back_ios_rounded,
+                tooltip: 'Previous chapter',
+                onPressed: () => tapped = true,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final box = tester.getSize(find.byType(ReaderFloatingSquareButton));
+      expect(box, const Size(58, 58));
+
+      final material = tester.widget<Material>(
+        find.descendant(
+          of: find.byType(ReaderFloatingSquareButton),
+          matching: find.byType(Material),
+        ),
+      );
+      expect(material.shape, isA<RoundedRectangleBorder>());
+      final shape = material.shape! as RoundedRectangleBorder;
+      expect(shape.borderRadius, BorderRadius.circular(AppRadius.lg));
+      expect(
+        material.color,
+        theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.96),
+      );
+
+      final icon = tester.widget<Icon>(find.byType(Icon));
+      expect(icon.color, theme.colorScheme.primary);
+
+      await tester.tap(find.byType(ReaderFloatingSquareButton));
+      await tester.pump();
+      expect(tapped, isTrue);
+    });
+  });
 }
