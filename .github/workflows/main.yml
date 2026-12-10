@@ -1,7 +1,30 @@
 name: Build ALL
 run-name: Build ALL
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: 'Platforms to build (all, ios, macos, android, windows, linux)'
+        type: choice
+        default: all
+        options:
+          - all
+          - ios
+          - macos
+          - android
+          - windows
+          - linux
+      ios_build_mode:
+        description: 'iOS build mode (workflow_dispatch only)'
+        type: choice
+        default: release
+        options:
+          - release
+          - profile
+      ios_archive_symbols:
+        description: 'Keep unstripped Rust debug symbols and archive iOS .dSYM artifacts'
+        type: boolean
+        default: true
   pull_request:
     paths:
       - '.github/workflows/main.yml'
@@ -24,7 +47,7 @@ permissions:
 
 jobs:
   Build_MacOS:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'macos'))
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v3
@@ -85,7 +108,7 @@ jobs:
           name: macos_build
           path: result/
   Build_IOS:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'ios'))
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v3
@@ -106,23 +129,62 @@ jobs:
           architecture: x64
       - run: sudo xcode-select --switch /Applications/Xcode_16.4.app
       - run: flutter pub get
-      - run: flutter build ios --release --no-codesign --dart-define-from-file=dart_defines.json
+      - name: Build Flutter iOS App
+        shell: bash
+        run: |
+          IOS_MODE="release"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            IOS_MODE="${{ inputs.ios_build_mode }}"
+            if [ "${{ inputs.ios_archive_symbols }}" = "true" ]; then
+              # rhttp/rust/Cargo.toml sets strip = true in [profile.release]; keep
+              # line tables for workflow_dispatch symbolication without touching releases.
+              export CARGO_PROFILE_RELEASE_STRIP=none
+              export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
+            fi
+          fi
+          flutter build ios "--$IOS_MODE" --no-codesign --dart-define-from-file=dart_defines.json
+      - name: Collect iOS symbols
+        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.ios_archive_symbols)
+        shell: bash
+        run: |
+          shopt -s nullglob
+          mkdir -p ios_symbols/dsyms ios_symbols/binaries
+          while IFS= read -r -d '' dsym; do
+            rm -rf "ios_symbols/dsyms/$(basename "$dsym")"
+            cp -R "$dsym" ios_symbols/dsyms/
+          done < <(find build/ios -name '*.dSYM' -prune -print0)
+          while IFS= read -r -d '' bin; do
+            if file -b "$bin" | grep -q "Mach-O"; then
+              cp "$bin" "ios_symbols/binaries/$(basename "$bin")"
+            fi
+          done < <(find -H build/ios/iphoneos/Runner.app -type f -print0)
+          xcrun dwarfdump --uuid ios_symbols/dsyms/*.dSYM ios_symbols/binaries/* > ios_symbols/uuids.txt 2>&1 || true
       - run: |
           mkdir -p build/ios/iphoneos/Payload
           mv build/ios/iphoneos/Runner.app build/ios/iphoneos/Payload
           cd build/ios/iphoneos/
           zip -r venera-v-ios.ipa Payload
       - name: Add version to filename
+        shell: bash
         run: |
           APP_VERSION=$(grep "version:" pubspec.yaml | cut -d':' -f2 | tr -d ' ')
+          SUFFIX=""
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.ios_build_mode }}" = "profile" ]; then
+            SUFFIX="-profile"
+          fi
           mkdir -p result
-          mv build/ios/iphoneos/venera-v-ios.ipa result/venera-v-ios-$APP_VERSION.ipa
+          mv build/ios/iphoneos/venera-v-ios.ipa "result/venera-v-ios-$APP_VERSION$SUFFIX.ipa"
       - uses: actions/upload-artifact@v4
         with:
           name: ios_build
           path: result/
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.ios_archive_symbols)
+        with:
+          name: ios_symbols
+          path: ios_symbols/
   Build_Android:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'android'))
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v3
@@ -162,7 +224,7 @@ jobs:
           name: apks
           path: build/app/outputs/apk/release
   Build_Windows:
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'windows'))
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v3
@@ -196,6 +258,7 @@ jobs:
           name: windows_build
           path: build/windows/Venera-*
   Build_Linux:
+    if: github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'linux'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -265,6 +328,7 @@ jobs:
           if-no-files-found: error
           path: build/linux/arch/
   Build_Linux_ARM64:
+    if: github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'linux'
     runs-on: ubuntu-22.04-arm
     steps:
       - uses: actions/checkout@v4

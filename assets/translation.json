@@ -1216,7 +1216,8 @@
     "After clearing, the next sync also deletes these history records on your other devices.": "清空历史后，下次同步也会删除其他设备上的对应历史记录。",
     "Merge History, Watch Later, and local favorites with your other devices": "与其他设备合并历史记录、稍后看和本地收藏",
     "Sync status and conflicts": "同步状态与冲突",
-    "Fill in the WebDAV account first": "请先填写 WebDAV 账号"
+    "Fill in the WebDAV account first": "请先填写 WebDAV 账号",
+    "Empty chapter": "本章暂无图片"
   },
   "zh_TW": {
     "Comic source list address": "漫畫來源清單網址",
@@ -2435,7 +2436,8 @@
     "After clearing, the next sync also deletes these history records on your other devices.": "清除歷史後，下次同步也會刪除其他裝置上的對應歷史記錄。",
     "Merge History, Watch Later, and local favorites with your other devices": "與其他裝置合併歷史記錄、稍後看和本機收藏",
     "Sync status and conflicts": "同步狀態與衝突",
-    "Fill in the WebDAV account first": "請先填寫 WebDAV 帳號"
+    "Fill in the WebDAV account first": "請先填寫 WebDAV 帳號",
+    "Empty chapter": "本章暫無圖片"
   },
   "en_US": {
     "No Chinese font detected. Chinese text in ASS subtitles may appear as boxes. Install Noto Sans CJK (e.g. fonts-noto-cjk).": "No Chinese font detected. Chinese text in ASS subtitles may appear as boxes. Install Noto Sans CJK (e.g. fonts-noto-cjk)."

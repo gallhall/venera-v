@@ -131,9 +131,7 @@ abstract class ImageDownloader {
         totalBytes: data.length,
         imageBytes: data,
       );
-      if (iosSession != null) {
-        return;
-      }
+      return;
     }
 
     var configs = <String, dynamic>{};
@@ -275,9 +273,7 @@ abstract class ImageDownloader {
         totalBytes: data.length,
         imageBytes: data,
       );
-      if (iosSession != null) {
-        return;
-      }
+      return;
     }
 
     Future<Map<String, dynamic>?> Function()? onLoadFailed;
@@ -312,70 +308,74 @@ abstract class ImageDownloader {
           method: configs['method'] ?? 'GET',
           responseType: ResponseType.stream,
         ));
-        if (iosSession != null) {
-          iosSession.token.throwIfCancellationRequested();
-          dio.httpClientAdapter = BackgroundTransfers.instance.requestAdapter(iosSession.directory, iosSession.token,
-            onData: iosSession.onData);
-        }
-
-        var req = await dio.request<ResponseBody>(configs['url'] ?? imageKey,
-            data: configs['data']);
-        var stream = req.data?.stream ?? (throw "Error: Empty response body.");
-        int? expectedBytes = req.data!.contentLength;
-        if (expectedBytes == -1) {
-          expectedBytes = null;
-        }
-        var buffer = <int>[];
-        await for (var data in stream) {
-          buffer.addAll(data);
-          yield ImageDownloadProgress(
-            currentBytes: buffer.length,
-            totalBytes: expectedBytes,
-          );
-        }
-
-        if (configs['onResponse'] is JSInvokable) {
-          dynamic result = (configs['onResponse'] as JSInvokable)([Uint8List.fromList(buffer)]);
-          if (result is Future) {
-            result = await result;
+        try {
+          if (iosSession != null) {
+            iosSession.token.throwIfCancellationRequested();
+            dio.httpClientAdapter = BackgroundTransfers.instance.requestAdapter(iosSession.directory, iosSession.token,
+              onData: iosSession.onData);
           }
-          if (result is List<int>) {
-            buffer = result;
+
+          var req = await dio.request<ResponseBody>(configs['url'] ?? imageKey,
+              data: configs['data']);
+          var stream = req.data?.stream ?? (throw "Error: Empty response body.");
+          int? expectedBytes = req.data!.contentLength;
+          if (expectedBytes == -1) {
+            expectedBytes = null;
+          }
+          var buffer = <int>[];
+          await for (var data in stream) {
+            buffer.addAll(data);
+            yield ImageDownloadProgress(
+              currentBytes: buffer.length,
+              totalBytes: expectedBytes,
+            );
+          }
+
+          if (configs['onResponse'] is JSInvokable) {
+            dynamic result = (configs['onResponse'] as JSInvokable)([Uint8List.fromList(buffer)]);
+            if (result is Future) {
+              result = await result;
+            }
+            if (result is List<int>) {
+              buffer = result;
+            } else {
+              throw "Error: Invalid onResponse result.";
+            }
+            (configs['onResponse'] as JSInvokable).free();
+          }
+
+          Uint8List data;
+          if (buffer is Uint8List) {
+            data = buffer;
           } else {
-            throw "Error: Invalid onResponse result.";
+            data = Uint8List.fromList(buffer);
+            buffer.clear();
           }
-          (configs['onResponse'] as JSInvokable).free();
-        }
 
-        Uint8List data;
-        if (buffer is Uint8List) {
-          data = buffer;
-        } else {
-          data = Uint8List.fromList(buffer);
-          buffer.clear();
-        }
+          var ugoira = parseUgoiraConfig(configs['ugoira']);
+          if (ugoira != null) {
+            // Store the zip with its frame delays, so that the cached or
+            // downloaded file plays without asking the source again.
+            var zip = data;
+            data = await Isolate.run(() => packUgoira(zip, ugoira));
+          } else if (configs['modifyImage'] != null) {
+            var newData = await modifyImageWithScript(
+              data,
+              configs['modifyImage'],
+            );
+            data = newData;
+          }
 
-        var ugoira = parseUgoiraConfig(configs['ugoira']);
-        if (ugoira != null) {
-          // Store the zip with its frame delays, so that the cached or
-          // downloaded file plays without asking the source again.
-          var zip = data;
-          data = await Isolate.run(() => packUgoira(zip, ugoira));
-        } else if (configs['modifyImage'] != null) {
-          var newData = await modifyImageWithScript(
-            data,
-            configs['modifyImage'],
+          await CacheManager().writeCache(cacheKey, data);
+          yield ImageDownloadProgress(
+            currentBytes: data.length,
+            totalBytes: data.length,
+            imageBytes: data,
           );
-          data = newData;
+          return;
+        } finally {
+          dio.close();
         }
-
-        await CacheManager().writeCache(cacheKey, data);
-        yield ImageDownloadProgress(
-          currentBytes: data.length,
-          totalBytes: data.length,
-          imageBytes: data,
-        );
-        return;
       } catch (e) {
         if (retryLimit < 0 || onLoadFailed == null) {
           rethrow;

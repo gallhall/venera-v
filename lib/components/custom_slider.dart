@@ -79,9 +79,9 @@ class CustomSlider extends StatefulWidget {
 
   final double value;
 
-  final int divisions;
+  final int? divisions;
 
-  final void Function(double) onChanged;
+  final void Function(double)? onChanged;
 
   final FocusNode? focusNode;
 
@@ -110,13 +110,25 @@ class _CustomSliderState extends State<CustomSlider> {
     }
   }
 
+  double _valueFromDx(double dx, double width) {
+    final divs = widget.divisions;
+    if (divs == null || divs <= 0) {
+      return (dx / width) * (widget.max - widget.min) + widget.min;
+    }
+    final gap = width / divs;
+    final gapValue = (widget.max - widget.min) / divs;
+    return (dx / gap).round() * gapValue + widget.min;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final theme = _SliderDefaultsM3(context);
+    final divs = widget.divisions;
+    final enabled = widget.max - widget.min > 0 && widget.onChanged != null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 12),
-      child: widget.max - widget.min > 0 ? LayoutBuilder(
+      child: enabled ? LayoutBuilder(
         builder: (context, constraints) => MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
@@ -126,9 +138,7 @@ class _CustomSliderState extends State<CustomSlider> {
               if(widget.reversed){
                 dx = constraints.maxWidth - dx;
               }
-              var gap = constraints.maxWidth / widget.divisions;
-              var gapValue = (widget.max - widget.min)  / widget.divisions;
-              widget.onChanged.call((dx / gap).round() * gapValue + widget.min);
+              widget.onChanged?.call(_valueFromDx(dx, constraints.maxWidth));
             },
             onVerticalDragUpdate: (details){
               var dx = details.localPosition.dx;
@@ -136,9 +146,7 @@ class _CustomSliderState extends State<CustomSlider> {
               if(widget.reversed){
                 dx = constraints.maxWidth - dx;
               }
-              var gap = constraints.maxWidth / widget.divisions;
-              var gapValue = (widget.max - widget.min)  / widget.divisions;
-              widget.onChanged.call((dx / gap).round() * gapValue + widget.min);
+              widget.onChanged?.call(_valueFromDx(dx, constraints.maxWidth));
             },
             child: SizedBox(
               height: 24,
@@ -160,12 +168,12 @@ class _CustomSliderState extends State<CustomSlider> {
                           ),
                         ),
                       ),
-                      if(constraints.maxWidth / widget.divisions > 10)
+                      if(divs != null && divs > 0 && constraints.maxWidth / divs > 10)
                         Positioned.fill(
                           child: Row(
                             children: (){
                               var res = <Widget>[];
-                              for(int i = 0; i<widget.divisions-1; i++){
+                              for(int i = 0; i<divs-1; i++){
                                 res.add(const Spacer());
                                 res.add(Container(
                                   width: 4,
