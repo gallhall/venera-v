@@ -143,9 +143,14 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
         AnimatedPositioned(
           duration: const Duration(milliseconds: 180),
           right: 16 + MediaQuery.paddingOf(context).right,
-          bottom: showFloatingButtonValue == 0
-              ? -58
-              : 36 + MediaQuery.paddingOf(context).bottom,
+          bottom: calcReaderEpChangeButtonBottom(
+            visible: showFloatingButtonValue != 0,
+            bottomInset: MediaQuery.paddingOf(context).bottom,
+            hasStatusPill:
+                !isOnChapterCommentsPage &&
+                context.reader.settings.enableClockAndBatteryInfoInReader,
+            textScaler: MediaQuery.textScalerOf(context),
+          ),
           child: buildEpChangeButton(),
         ),
         AnimatedPositioned(
@@ -782,21 +787,27 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
       return const SizedBox();
     }
     final value = showFloatingButtonValue;
-    return MediaRoundButton(
-      size: 56,
-      icon: value == 0
-          ? (lastValue == 1 ? Icons.arrow_forward_ios_rounded : Icons.arrow_back_ios_rounded)
-          : _getArrowIcon(isReversed, value),
-      tooltip: (value == 0 ? lastValue : value) == 1
-          ? 'Next chapter'.tl : 'Previous chapter'.tl,
-      onPressed: value == 0 ? null : () {
-        if (value == 1) {
-          context.reader.toNextChapter();
-        } else if (value == -1) {
-          context.reader.toPrevChapter();
-        }
-        setFloatingButton(0);
-      },
+    final icon = value == 0
+        ? (lastValue == 1
+              ? Icons.arrow_forward_ios_rounded
+              : Icons.arrow_back_ios_rounded)
+        : _getArrowIcon(isReversed, value);
+    final tooltip = (value == 0 ? lastValue : value) == 1
+        ? 'Next chapter'.tl
+        : 'Previous chapter'.tl;
+    return ReaderFloatingSquareButton(
+      icon: icon,
+      tooltip: tooltip,
+      onPressed: value == 0
+          ? null
+          : () {
+              if (value == 1) {
+                context.reader.toNextChapter();
+              } else if (value == -1) {
+                context.reader.toPrevChapter();
+              }
+              setFloatingButton(0);
+            },
     );
   }
 
@@ -1116,3 +1127,81 @@ class _ReaderBarSurface extends StatelessWidget {
 
 /// Keep CustomSlider's input handling and reversed-page behavior while
 /// drawing the reader's Material track and thumb in the same padded area.
+
+const double _kReaderEpButtonSize = 58;
+const double _kReaderStatusPillBottomOffset = 13;
+
+@visibleForTesting
+double calcReaderStatusPillHeight(TextScaler textScaler) =>
+    math.max(36.0, textScaler.scale(20) + 16);
+
+@visibleForTesting
+double calcReaderEpChangeButtonBottom({
+  required bool visible,
+  required double bottomInset,
+  required bool hasStatusPill,
+  required TextScaler textScaler,
+}) {
+  if (!visible) {
+    return -(_kReaderEpButtonSize + bottomInset + 12);
+  }
+  if (hasStatusPill) {
+    return _kReaderStatusPillBottomOffset +
+        calcReaderStatusPillHeight(textScaler) +
+        12 +
+        bottomInset;
+  }
+  return 36 + bottomInset;
+}
+
+/// Restored Oct-27 translucent rounded-square floating chapter button with
+/// higher background opacity and a subtle border for contrast on white pages.
+@visibleForTesting
+class ReaderFloatingSquareButton extends StatelessWidget {
+  const ReaderFloatingSquareButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    this.onPressed,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colorScheme;
+    final radius = BorderRadius.circular(AppRadius.lg);
+    final button = SizedBox(
+      width: _kReaderEpButtonSize,
+      height: _kReaderEpButtonSize,
+      child: Material(
+        color: colors.surfaceContainerHigh.withValues(alpha: 0.96),
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(
+            color: colors.outlineVariant.withValues(alpha: 0.7),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        elevation: 0,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: radius,
+          child: Center(
+            child: Icon(
+              icon,
+              size: 24,
+              color: colors.primary,
+            ),
+          ),
+        ),
+      ),
+    );
+    if (onPressed == null) {
+      return button;
+    }
+    return Tooltip(message: tooltip, child: button);
+  }
+}
