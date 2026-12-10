@@ -128,6 +128,10 @@ impl RequestClient {
     }
 }
 
+#[cfg(not(feature = "http3"))]
+pub(crate) const HTTP3_DISABLED_MSG: &str =
+    "HTTP/3 support is disabled; rebuild rhttp with the `http3` Cargo feature";
+
 fn create_client(settings: ClientSettings) -> Result<RequestClient, RhttpError> {
     let client: reqwest::Client = {
         let mut client = reqwest::Client::builder();
@@ -258,7 +262,12 @@ fn create_client(settings: ClientSettings) -> Result<RequestClient, RhttpError> 
         client = match settings.http_version_pref {
             HttpVersionPref::Http10 | HttpVersionPref::Http11 => client.http1_only(),
             HttpVersionPref::Http2 => client.http2_prior_knowledge(),
+            #[cfg(feature = "http3")]
             HttpVersionPref::Http3 => client.http3_prior_knowledge(),
+            #[cfg(not(feature = "http3"))]
+            HttpVersionPref::Http3 => {
+                return Err(RhttpError::RhttpUnknownError(HTTP3_DISABLED_MSG.to_string()));
+            }
             HttpVersionPref::All => client,
         };
 
@@ -372,4 +381,29 @@ pub fn create_dynamic_resolver_sync(
     DnsSettings::DynamicDns(DynamicDnsSettings {
         resolver: Arc::new(resolver),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_client_settings_build_without_http3() {
+        let client = RequestClient::new(ClientSettings::default());
+        assert!(client.is_ok());
+    }
+
+    #[cfg(not(feature = "http3"))]
+    #[test]
+    fn http3_pref_returns_clear_error_when_feature_disabled() {
+        let mut settings = ClientSettings::default();
+        settings.http_version_pref = HttpVersionPref::Http3;
+        match RequestClient::new(settings) {
+            Err(RhttpError::RhttpUnknownError(msg)) => {
+                assert!(msg.contains("http3"), "unexpected error message: {msg}");
+            }
+            Err(other) => panic!("expected RhttpUnknownError, got {other:?}"),
+            Ok(_) => panic!("expected RhttpUnknownError, got Ok"),
+        }
+    }
 }

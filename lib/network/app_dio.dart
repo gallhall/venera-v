@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' show AppLifecycleState;
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:rhttp/rhttp.dart' as rhttp;
 import 'package:venera/foundation/appdata.dart';
@@ -226,14 +228,48 @@ class AppDio with DioMixin {
   }
 }
 
+class _PooledRhttpClient {
+  _PooledRhttpClient(this.key, this.isHttp3, this.future);
+
+  final String key;
+  final bool isHttp3;
+  final Future<rhttp.RhttpClient> future;
+  int _users = 0;
+  bool _retired = false;
+  bool _disposed = false;
+
+  void retain() => _users++;
+
+  void release() {
+    if (_users > 0) {
+      _users--;
+    }
+    _disposeIfIdle();
+  }
+
+  void dispose() {
+    _retired = true;
+    _disposeIfIdle();
+  }
+
+  void _disposeIfIdle() {
+    if (_retired && _users == 0 && !_disposed) {
+      _disposed = true;
+      unawaited(future.then((c) => c.dispose(), onError: (Object _) {}));
+    }
+  }
+}
+
 class RHttpAdapter implements HttpClientAdapter {
   /// A client that keeps its connections open between requests. Without
-  /// one, every request opens a new connection (and TLS handshake).
+  /// one, the shared pool reuses a matching [rhttp.RhttpClient] instead of
+  /// rebuilding a Rust client + TLS root store per request.
   final rhttp.RhttpClient? client;
 
   /// Optional response deadline used by the dedicated Bangumi transport.
   final Duration? receiveTimeout;
   final bool requireValidCertificate;
+  final rhttp.HttpVersionPref httpVersionPref;
 
   /// How long a response may take to begin where there is no
   /// [receiveTimeout].
@@ -242,10 +278,53 @@ class RHttpAdapter implements HttpClientAdapter {
   /// The same for a request with a body, which is sent first.
   static const uploadTimeout = Duration(minutes: 10);
 
+  static const _maxPoolSize = 8;
+  static final _pool = <String, _PooledRhttpClient>{};
+
+  @visibleForTesting
+  static int get pooledClientCount => _pool.length;
+
+  @visibleForTesting
+  static Future<rhttp.RhttpClient> Function(rhttp.ClientSettings)?
+      clientFactoryOverride;
+
+  static Future<rhttp.RhttpClient> _createClient(rhttp.ClientSettings settings) {
+    final override = clientFactoryOverride;
+    if (override != null) {
+      return override(settings);
+    }
+    return rhttp.RhttpClient.create(settings: settings);
+  }
+
+  /// Retires pooled clients so idle ones dispose immediately and in-flight
+  /// requests dispose as soon as their response finishes.
+  static void disposePooledClients({bool http3Only = false}) {
+    final keys = _pool.keys.toList();
+    for (final key in keys) {
+      final slot = _pool[key];
+      if (slot == null) continue;
+      if (!http3Only || slot.isHttp3) {
+        _pool.remove(key);
+        slot.dispose();
+      }
+    }
+  }
+
+  /// Releases idle pooled clients (and any HTTP/3 UDP sockets) when iOS moves
+  /// to inactive/background; foreground requests rebuild them lazily.
+  static void handleAppLifecycleState(AppLifecycleState state, {bool? isIOS}) {
+    if (!(isIOS ?? App.isIOS)) return;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
+      disposePooledClients();
+    }
+  }
+
   RHttpAdapter({
     this.client,
     this.receiveTimeout,
     this.requireValidCertificate = false,
+    this.httpVersionPref = rhttp.HttpVersionPref.all,
   });
 
   /// An adapter with a client of its own, for many requests in a row such
@@ -259,11 +338,28 @@ class RHttpAdapter implements HttpClientAdapter {
 
   Future<rhttp.ClientSettings> get settings => settingsFor(null);
 
-  Future<rhttp.ClientSettings> settingsFor(Duration? connectTimeout,
-      {bool followRedirects = true, String? host}) async {
+  Future<rhttp.ClientSettings> settingsFor(
+    Duration? connectTimeout, {
+    bool followRedirects = true,
+    String? host,
+  }) async {
     var proxy = await getProxy(host: host);
+    return _buildSettings(
+      proxy: proxy,
+      connectTimeout: connectTimeout,
+      followRedirects: followRedirects,
+      httpVersionPref: httpVersionPref,
+    );
+  }
 
+  rhttp.ClientSettings _buildSettings({
+    required String? proxy,
+    required Duration? connectTimeout,
+    required bool followRedirects,
+    required rhttp.HttpVersionPref httpVersionPref,
+  }) {
     return rhttp.ClientSettings(
+      httpVersionPref: httpVersionPref,
       proxySettings: proxy == null
           ? const rhttp.ProxySettings.noProxy()
           : rhttp.ProxySettings.proxy(proxy),
@@ -282,6 +378,79 @@ class RHttpAdapter implements HttpClientAdapter {
         verifyCertificates: requireValidCertificate ||
             appdata.settings['ignoreBadCertificate'] != true,
       ),
+    );
+  }
+
+  static String _settingsKey({
+    required String? proxy,
+    required Duration? connectTimeout,
+    required bool followRedirects,
+    required bool sni,
+    required bool verifyCertificates,
+    required Map<String, List<String>> overrides,
+    required rhttp.HttpVersionPref httpVersionPref,
+  }) {
+    final sortedOverrides = <String, List<String>>{
+      for (final k in overrides.keys.toList()..sort()) k: overrides[k]!,
+    };
+    return jsonEncode([
+      proxy,
+      (connectTimeout ?? const Duration(seconds: 15)).inMilliseconds,
+      followRedirects,
+      sni,
+      verifyCertificates,
+      sortedOverrides,
+      httpVersionPref.name,
+    ]);
+  }
+
+  static _PooledRhttpClient _acquireSlot(
+    String key,
+    bool isHttp3,
+    rhttp.ClientSettings Function() buildSettings,
+  ) {
+    var slot = _pool.remove(key);
+    if (slot == null) {
+      while (_pool.length >= _maxPoolSize) {
+        _pool.remove(_pool.keys.first)?.dispose();
+      }
+      slot = _PooledRhttpClient(key, isHttp3, _createClient(buildSettings()));
+    }
+    _pool[key] = slot;
+    slot.retain();
+    return slot;
+  }
+
+  Future<_PooledRhttpClient> _borrowPooledClient({
+    required Duration? connectTimeout,
+    required bool followRedirects,
+    required String? host,
+    required rhttp.HttpVersionPref pref,
+  }) async {
+    var settings = await settingsFor(
+      connectTimeout,
+      followRedirects: followRedirects,
+      host: host,
+    );
+    if (settings.httpVersionPref != pref) {
+      settings = settings.copyWith(httpVersionPref: pref);
+    }
+    final proxy = switch (settings.proxySettings) {
+      rhttp.StaticProxy(:final url) => url,
+      _ => null,
+    };
+    final effectiveFollowRedirects =
+        settings.redirectSettings != const rhttp.RedirectSettings.none();
+    final effectiveTimeout = settings.timeoutSettings?.connectTimeout;
+    final sni = settings.tlsSettings?.sni ?? true;
+    final verifyCertificates = settings.tlsSettings?.verifyCertificates ?? true;
+    final overrides = _getOverrides();
+    final key =
+        '${runtimeType}_${_settingsKey(proxy: proxy, connectTimeout: effectiveTimeout, followRedirects: effectiveFollowRedirects, sni: sni, verifyCertificates: verifyCertificates, overrides: overrides, httpVersionPref: settings.httpVersionPref)}';
+    return _acquireSlot(
+      key,
+      settings.httpVersionPref == rhttp.HttpVersionPref.http3,
+      () => settings,
     );
   }
 
@@ -345,55 +514,111 @@ class RHttpAdapter implements HttpClientAdapter {
     // A response begins after the request was sent: an upload gets longer.
     final headersTimeout = receiveTimeout ??
         (requestStream == null ? responseStartTimeout : uploadTimeout);
-    // A persistent client's proxy is fixed at creation. Use a direct request
-    // for bypassed hosts, preserving its TLS (including ECH), DNS and timeouts.
-    final pending = client != null && !bypassesSystemProxy(options.uri.host)
-        ? client!.request(
-            method: method,
-            url: url,
-            expectBody: rhttp.HttpExpectBody.stream,
-            body: body,
-            headers: requestHeaders,
-            cancelToken: headersToken,
-          )
-        : rhttp.Rhttp.request(
-            method: method,
-            url: url,
-            settings: client != null
-                ? client!.settings.copyWith(
-                    proxySettings: const rhttp.ProxySettings.noProxy(),
-                  )
-                : await settingsFor(
-                    options.extra['connectTimeout'] as Duration?,
-                    followRedirects: options.followRedirects,
-                    host: options.uri.host,
-                  ),
-            expectBody: rhttp.HttpExpectBody.stream,
-            body: body,
-            headers: requestHeaders,
-            cancelToken: headersToken,
-          );
+    // A persistent client's proxy is fixed at creation. Use a pooled direct
+    // client for bypassed hosts, preserving TLS (including ECH), DNS and timeouts.
+    _PooledRhttpClient? pooledSlot;
+    var released = false;
+    void releaseSlot() {
+      if (!released) {
+        released = true;
+        pooledSlot?.release();
+      }
+    }
+
+    final useExplicitClient =
+        client != null && !bypassesSystemProxy(options.uri.host);
+    final rhttp.RhttpClient activeClient;
+    if (useExplicitClient) {
+      activeClient = client!;
+    } else if (client != null) {
+      // Bypassed host on a persistent client: borrow a direct pooled client
+      // with noProxy rather than creating a fresh Rust client per request.
+      final s = client!.settings;
+      final bypassKey = jsonEncode([
+        'bypass',
+        identityHashCode(client),
+        s.httpVersionPref.name,
+      ]);
+      final slot = _acquireSlot(
+        bypassKey,
+        s.httpVersionPref == rhttp.HttpVersionPref.http3,
+        () => s.copyWith(proxySettings: const rhttp.ProxySettings.noProxy()),
+      );
+      pooledSlot = slot;
+      try {
+        activeClient = await slot.future;
+      } catch (_) {
+        if (identical(_pool[bypassKey], slot)) {
+          _pool.remove(bypassKey);
+        }
+        slot.dispose();
+        releaseSlot();
+        rethrow;
+      }
+    } else {
+      final pref =
+          options.extra['httpVersionPref'] as rhttp.HttpVersionPref? ??
+              httpVersionPref;
+      final slot = await _borrowPooledClient(
+        connectTimeout: options.extra['connectTimeout'] as Duration?,
+        followRedirects: options.followRedirects,
+        host: options.uri.host,
+        pref: pref,
+      );
+      pooledSlot = slot;
+      try {
+        activeClient = await slot.future;
+      } catch (_) {
+        if (identical(_pool[slot.key], slot)) {
+          _pool.remove(slot.key);
+        }
+        slot.dispose();
+        releaseSlot();
+        rethrow;
+      }
+    }
+
     DioException timeoutError([Duration? after]) => DioException(
           requestOptions: options,
           type: DioExceptionType.receiveTimeout,
           message: 'Response timed out after '
               '${(after ?? receiveTimeout!).inSeconds} seconds',
         );
-    final res = await pending.timeout(headersTimeout, onTimeout: () {
-      unawaited(headersToken.cancel());
-      throw timeoutError(headersTimeout);
-    });
-    headersReceived = true;
-    if (res is! rhttp.HttpStreamResponse) {
-      throw Exception("Invalid response type: ${res.runtimeType}");
+
+    final rhttp.HttpResponse res;
+    try {
+      final pending = activeClient.request(
+        method: method,
+        url: url,
+        expectBody: rhttp.HttpExpectBody.stream,
+        body: body,
+        headers: requestHeaders,
+        cancelToken: headersToken,
+      );
+      res = await pending.timeout(headersTimeout, onTimeout: () {
+        unawaited(headersToken.cancel());
+        throw timeoutError(headersTimeout);
+      });
+      headersReceived = true;
+      if (res is! rhttp.HttpStreamResponse) {
+        throw Exception("Invalid response type: ${res.runtimeType}");
+      }
+    } catch (_) {
+      releaseSlot();
+      rethrow;
     }
+
     var headers = <String, List<String>>{};
     for (var entry in res.headers) {
       var key = entry.$1.toLowerCase();
       headers[key] ??= [];
       headers[key]!.add(entry.$2);
     }
-    final received = _endedByItsReader(res.body, token);
+    final received = _endedByItsReader(
+      res.body,
+      token,
+      onDone: releaseSlot,
+    );
     final response = ResponseBody(
       receiveTimeout == null
           ? received
@@ -406,6 +631,7 @@ class RHttpAdapter implements HttpClientAdapter {
       statusMessage: _getStatusMessage(res.statusCode),
       isRedirect: false,
       headers: headers,
+      onClose: releaseSlot,
     );
     response.extra['remoteIp'] = res.remoteIp;
     return response;
@@ -420,12 +646,24 @@ class RHttpAdapter implements HttpClientAdapter {
   /// happened on every paused download. Here the listener stays for that one
   /// event: an error is dropped, more data ends the stream for good.
   static Stream<Uint8List> _endedByItsReader(
-      Stream<Uint8List> body, rhttp.CancelToken? token) {
+    Stream<Uint8List> body,
+    rhttp.CancelToken? token, {
+    void Function()? onDone,
+  }) {
     late final StreamSubscription<Uint8List> source;
     final controller = StreamController<Uint8List>(sync: true);
     controller.onListen = () {
-      source = body.listen(controller.add,
-          onError: controller.addError, onDone: controller.close);
+      source = body.listen(
+        controller.add,
+        onError: (Object error, StackTrace stackTrace) {
+          controller.addError(error, stackTrace);
+          onDone?.call();
+        },
+        onDone: () {
+          controller.close();
+          onDone?.call();
+        },
+      );
     };
     controller.onCancel = () {
       if (token != null) {
@@ -434,6 +672,7 @@ class RHttpAdapter implements HttpClientAdapter {
       source.onData((_) => unawaited(source.cancel()));
       source.onError((Object _) {});
       source.onDone(() {});
+      onDone?.call();
     };
     return controller.stream;
   }
