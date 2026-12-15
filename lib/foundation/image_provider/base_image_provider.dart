@@ -74,11 +74,15 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
 
       while (data == null && !stop) {
         try {
-          data = await load(chunkEvents, () {
+          final bytes = await load(chunkEvents, () {
             if (stop) {
               throw const _ImageLoadingStopException();
             }
           });
+          if (bytes.isEmpty) {
+            throw Exception("Empty image data");
+          }
+          data = bytes;
         } on _ImageLoadingStopException {
           rethrow;
         } catch (e) {
@@ -105,12 +109,8 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
         }
       }
 
-      if (stop) {
+      if (stop || data == null) {
         throw const _ImageLoadingStopException();
-      }
-
-      if (data!.isEmpty) {
-        throw Exception("Empty image data");
       }
 
       try {

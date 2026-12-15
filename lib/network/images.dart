@@ -100,6 +100,20 @@ File? localImageFile(String url) {
 }
 
 abstract class ImageDownloader {
+  static Future<Uint8List?> _readCache(String key) async {
+    final cache = await CacheManager().findCache(key);
+    if (cache == null) return null;
+    final data = await cache.readAsBytes();
+    if (data.isNotEmpty) return data;
+    await CacheManager().delete(key);
+    return null;
+  }
+
+  static Future<void> _cacheImage(String key, List<int> data) {
+    if (data.isEmpty) throw Exception("Empty image data");
+    return CacheManager().writeCache(key, data);
+  }
+
   static Stream<ImageDownloadProgress> loadThumbnail(
       String url, String? sourceKey,
       [String? cid]) => _loadThumbnail(url, sourceKey, cid: cid);
@@ -122,10 +136,8 @@ abstract class ImageDownloader {
     }
 
     final cacheKey = "$url@$sourceKey${cid != null ? '@$cid' : ''}";
-    final cache = await CacheManager().findCache(cacheKey);
-
-    if (cache != null) {
-      var data = await cache.readAsBytes();
+    final data = await _readCache(cacheKey);
+    if (data != null) {
       yield ImageDownloadProgress(
         currentBytes: data.length,
         totalBytes: data.length,
@@ -215,7 +227,7 @@ abstract class ImageDownloader {
         (configs['onResponse'] as JSInvokable).free();
       }
 
-      await CacheManager().writeCache(cacheKey, buffer);
+      await _cacheImage(cacheKey, buffer);
       yield ImageDownloadProgress(
         currentBytes: buffer.length,
         totalBytes: buffer.length,
@@ -264,10 +276,8 @@ abstract class ImageDownloader {
       String imageKey, String? sourceKey, String cid, String eid,
       {IosComicDownloadSession? iosSession}) async* {
     final cacheKey = "$imageKey@$sourceKey@$cid@$eid";
-    final cache = await CacheManager().findCache(cacheKey);
-
-    if (cache != null) {
-      var data = await cache.readAsBytes();
+    final data = await _readCache(cacheKey);
+    if (data != null) {
       yield ImageDownloadProgress(
         currentBytes: data.length,
         totalBytes: data.length,
@@ -366,7 +376,7 @@ abstract class ImageDownloader {
             data = newData;
           }
 
-          await CacheManager().writeCache(cacheKey, data);
+          await _cacheImage(cacheKey, data);
           yield ImageDownloadProgress(
             currentBytes: data.length,
             totalBytes: data.length,

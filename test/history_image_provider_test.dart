@@ -47,6 +47,31 @@ class _ExpiredHistoryImage extends HistoryImageProvider {
 }
 
 void main() {
+  testWidgets('empty images retry after 2, 4 and 8 seconds before failing',
+      (tester) async {
+    final provider = _ExpiredHistoryImage();
+    final completer = provider.loadImage(
+      provider,
+      (_, {getTargetSize}) => throw StateError('Unexpected decode'),
+    );
+    Object? error;
+    final listener = ImageStreamListener(
+      (image, _) => image.dispose(),
+      onError: (exception, stack) => error = exception,
+    );
+    completer.addListener(listener);
+    provider.response.complete(Uint8List(0));
+    await tester.pump();
+    for (var i = 1; i <= 3; i++) {
+      expect(error, isNull);
+      expect(provider.requests, i);
+      await tester.pump(Duration(seconds: 1 << i));
+    }
+    expect(provider.requests, 4);
+    expect(error.toString(), contains('Empty image data'));
+    completer.removeListener(listener);
+  });
+
   testWidgets('an expired history cover fails locally without retrying', (
     tester,
   ) async {

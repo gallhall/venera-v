@@ -1,11 +1,33 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' show AppLifecycleState;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rhttp/rhttp.dart' as rhttp;
 import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/cache_manager.dart';
 import 'package:venera/network/app_dio.dart';
+import 'package:venera/network/images.dart';
+
+class _ImageCache extends Fake implements CacheManager {
+  _ImageCache(this.file);
+  final File file;
+  final writes = <List<int>>[];
+
+  @override
+  Future<File?> findCache(String key) async => file.existsSync() ? file : null;
+
+  @override
+  Future<void> delete(String key) async {
+    await file.delete();
+  }
+
+  @override
+  Future<void> writeCache(String key, List<int> data, [int duration = 0]) async {
+    writes.add(data);
+  }
+}
 
 class _FakeRhttpClient extends Fake implements rhttp.RhttpClient {
   _FakeRhttpClient(this.settings, this.onRequest);
@@ -14,6 +36,7 @@ class _FakeRhttpClient extends Fake implements rhttp.RhttpClient {
   final rhttp.ClientSettings settings;
   final Future<rhttp.HttpResponse> Function(String url) onRequest;
   bool disposed = false;
+  bool finishUpload = false;
 
   @override
   void dispose({bool cancelRunningRequests = false}) {
@@ -32,7 +55,10 @@ class _FakeRhttpClient extends Fake implements rhttp.RhttpClient {
     rhttp.CancelToken? cancelToken,
     rhttp.ProgressCallback? onSendProgress,
     rhttp.ProgressCallback? onReceiveProgress,
-  }) => onRequest(url);
+  }) {
+    if (finishUpload) onSendProgress?.call(1, 1);
+    return onRequest(url);
+  }
 }
 
 rhttp.HttpStreamResponse _okStream(
@@ -76,6 +102,71 @@ void main() {
     RHttpAdapter.disposePooledClients();
     RHttpAdapter.clientFactoryOverride = null;
   });
+
+  for (final thumbnail in [false, true]) {
+    test('empty cache and HTTP 200 body, thumbnail=$thumbnail', () async {
+      final dir = await Directory.systemTemp.createTemp('empty-image-');
+      final cache = _ImageCache(File('${dir.path}/image')..createSync());
+      CacheManager.instance = cache;
+      addTearDown(() async {
+        CacheManager.instance = null;
+        await dir.delete(recursive: true);
+      });
+      var requests = 0;
+      RHttpAdapter.clientFactoryOverride = (settings) async {
+        late final _FakeRhttpClient fake;
+        fake = _FakeRhttpClient(settings, (url) async {
+          expect(cache.file.existsSync(), isFalse);
+          requests++;
+          return _okStream(fake, url, Stream.value(Uint8List(requests - 1)));
+        });
+        return fake;
+      };
+      const url = 'https://example.com/image';
+      Future<ImageDownloadProgress> load() => (thumbnail
+          ? ImageDownloader.loadThumbnail(url, null)
+          : ImageDownloader.loadComicImage(url, null, '1', '1')).last;
+      await expectLater(
+        load(),
+        throwsA(isA<Exception>().having(
+          (e) => e.toString(), 'message', contains('Empty image data'),
+        )),
+      );
+      expect(cache.writes, isEmpty);
+      expect((await load()).imageBytes, [0]);
+      expect(requests, 2);
+      expect(cache.writes.single, [0]);
+    });
+  }
+
+  for (final phase in ['upload', 'headers', 'body']) {
+    test('Dio timeout during $phase', () async {
+      late final _FakeRhttpClient fake;
+      fake = _FakeRhttpClient(const rhttp.ClientSettings(), (url) async {
+        if (phase != 'body') return Completer<rhttp.HttpResponse>().future;
+        return _okStream(fake, url, StreamController<Uint8List>().stream);
+      })..finishUpload = phase == 'headers';
+      const timeout = Duration(milliseconds: 20);
+      final sending = phase == 'upload';
+      final response = RHttpAdapter(client: fake).fetch(
+        RequestOptions(
+          path: 'https://example.com/file',
+          sendTimeout: sending ? timeout : const Duration(seconds: 1),
+          receiveTimeout: timeout,
+        ),
+        phase == 'body' ? null : Stream.value(Uint8List(1)),
+        null,
+      );
+      await expectLater(
+        response.then((r) => r.stream.drain<void>()),
+        throwsA(isA<DioException>().having(
+          (e) => e.type,
+          'type',
+          sending ? DioExceptionType.sendTimeout : DioExceptionType.receiveTimeout,
+        )),
+      );
+    });
+  }
 
   test('RHttpAdapter reuses pooled client across matching requests', () async {
     final created = <_FakeRhttpClient>[];

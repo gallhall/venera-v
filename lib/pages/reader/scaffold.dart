@@ -1154,8 +1154,7 @@ double calcReaderEpChangeButtonBottom({
   return 36 + bottomInset;
 }
 
-/// Restored Oct-27 translucent rounded-square floating chapter button with
-/// higher background opacity and a subtle border for contrast on white pages.
+/// Floating chapter button with the same colors as the reader status pill.
 @visibleForTesting
 class ReaderFloatingSquareButton extends StatelessWidget {
   const ReaderFloatingSquareButton({
@@ -1171,19 +1170,13 @@ class ReaderFloatingSquareButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colorScheme;
     final radius = BorderRadius.circular(AppRadius.lg);
     final button = SizedBox(
       width: _kReaderEpButtonSize,
       height: _kReaderEpButtonSize,
       child: Material(
-        color: colors.surfaceContainerHigh.withValues(alpha: 0.96),
-        shape: RoundedRectangleBorder(
-          borderRadius: radius,
-          side: BorderSide(
-            color: colors.outlineVariant.withValues(alpha: 0.7),
-          ),
-        ),
+        color: MediaOverlayColors.scrim,
+        shape: RoundedRectangleBorder(borderRadius: radius),
         clipBehavior: Clip.antiAlias,
         elevation: 0,
         child: InkWell(
@@ -1193,7 +1186,7 @@ class ReaderFloatingSquareButton extends StatelessWidget {
             child: Icon(
               icon,
               size: 24,
-              color: colors.primary,
+              color: MediaOverlayColors.content,
             ),
           ),
         ),
