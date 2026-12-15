@@ -122,8 +122,6 @@ class MyLogInterceptor implements Interceptor {
     );
     options.connectTimeout = options.extra['connectTimeout'] as Duration? ??
         const Duration(seconds: 15);
-    options.receiveTimeout = const Duration(seconds: 15);
-    options.sendTimeout = const Duration(seconds: 15);
     handler.next(options);
   }
 }
@@ -495,7 +493,11 @@ class RHttpAdapter implements HttpClientAdapter {
         ),
       ),
     );
-    final token = receiveTimeout == null ? null : rhttp.CancelToken();
+    final receive = receiveTimeout ?? options.receiveTimeout;
+    final send = requestStream == null ? null : options.sendTimeout;
+    final token = receive == null || receive == Duration.zero
+        ? null
+        : rhttp.CancelToken();
     if (token != null) {
       unawaited(cancelFuture?.then((_) => token.cancel()));
     }
@@ -511,9 +513,6 @@ class RHttpAdapter implements HttpClientAdapter {
         }
       }));
     }
-    // A response begins after the request was sent: an upload gets longer.
-    final headersTimeout = receiveTimeout ??
-        (requestStream == null ? responseStartTimeout : uploadTimeout);
     // A persistent client's proxy is fixed at creation. Use a pooled direct
     // client for bypassed hosts, preserving TLS (including ECH), DNS and timeouts.
     _PooledRhttpClient? pooledSlot;
@@ -578,13 +577,29 @@ class RHttpAdapter implements HttpClientAdapter {
       }
     }
 
-    DioException timeoutError([Duration? after]) => DioException(
-          requestOptions: options,
-          type: DioExceptionType.receiveTimeout,
-          message: 'Response timed out after '
-              '${(after ?? receiveTimeout!).inSeconds} seconds',
-        );
+    // rhttp only exposes a total timeout on the shared client. Keep Dio's
+    // deadlines per request and cancel the underlying request on expiry.
+    final expired = Completer<rhttp.HttpResponse>();
+    Timer? timer;
+    void armTimeout(Duration after, {bool sending = false}) {
+      timer?.cancel();
+      if (after == Duration.zero) return;
+      timer = Timer(after, () {
+        expired.completeError(sending
+            ? DioException.sendTimeout(timeout: after, requestOptions: options)
+            : DioException.receiveTimeout(timeout: after, requestOptions: options));
+        unawaited(headersToken.cancel());
+      });
+    }
 
+    var uploading = false;
+    if (send != null && send > Duration.zero) {
+      uploading = true;
+      armTimeout(send, sending: true);
+    } else {
+      armTimeout(receive ??
+          (requestStream == null ? responseStartTimeout : uploadTimeout));
+    }
     final rhttp.HttpResponse res;
     try {
       final pending = activeClient.request(
@@ -594,11 +609,16 @@ class RHttpAdapter implements HttpClientAdapter {
         body: body,
         headers: requestHeaders,
         cancelToken: headersToken,
+        onSendProgress: uploading
+            ? (sent, total) {
+                if (uploading && sent == total) {
+                  uploading = false;
+                  armTimeout(receive ?? responseStartTimeout);
+                }
+              }
+            : null,
       );
-      res = await pending.timeout(headersTimeout, onTimeout: () {
-        unawaited(headersToken.cancel());
-        throw timeoutError(headersTimeout);
-      });
+      res = await Future.any([pending, expired.future]);
       headersReceived = true;
       if (res is! rhttp.HttpStreamResponse) {
         throw Exception("Invalid response type: ${res.runtimeType}");
@@ -606,6 +626,9 @@ class RHttpAdapter implements HttpClientAdapter {
     } catch (_) {
       releaseSlot();
       rethrow;
+    } finally {
+      uploading = false;
+      timer?.cancel();
     }
 
     var headers = <String, List<String>>{};
@@ -620,11 +643,14 @@ class RHttpAdapter implements HttpClientAdapter {
       onDone: releaseSlot,
     );
     final response = ResponseBody(
-      receiveTimeout == null
+      token == null
           ? received
-          : received.timeout(receiveTimeout!, onTimeout: (sink) {
-              unawaited(token!.cancel());
-              sink.addError(timeoutError());
+          : received.timeout(receive!, onTimeout: (sink) {
+              unawaited(token.cancel());
+              sink.addError(DioException.receiveTimeout(
+                timeout: receive,
+                requestOptions: options,
+              ));
               sink.close();
             }),
       res.statusCode,

@@ -228,6 +228,31 @@ void main() {
     expect(backup.name, '${backup.day}-10.venera');
   });
 
+  for (final failures in [2, 3]) {
+    test('WebDAV temporary write times out $failures times', () async {
+      final client = _BackupDav(['100-2.venera'])..timeouts = failures;
+      final backup = WebDavBackupFile('100-10.venera');
+      final upload = backup.upload(client, Uint8List.fromList([1]));
+      if (failures == 3) {
+        await expectLater(upload, throwsA(isA<DioException>()));
+        expect(client.backups, ['100-2.venera']);
+      } else {
+        await upload;
+        expect(client.backups, [backup.name]);
+      }
+      expect(client.calls, [
+        for (var i = 0; i < 3; i++) 'PUT ${client.stagedPath}',
+        if (failures == 3)
+          'DELETE ${client.stagedPath}'
+        else ...[
+          'MOVE ${client.stagedPath} ${backup.name}',
+          'LIST',
+          'DELETE 100-2.venera',
+        ],
+      ]);
+    });
+  }
+
   test('WebDAV keeps the old backup if sending the new one fails', () async {
     final client = _BackupDav(['100-2.venera'])..failUpload = true;
     final backup = WebDavBackupFile('100-10.venera');
@@ -321,6 +346,7 @@ class _BackupDav implements dav.Client {
   final calls = <String>[];
   late String stagedPath;
   bool failUpload = false;
+  int timeouts = 0;
   bool failRename = false;
 
   @override
@@ -332,7 +358,13 @@ class _BackupDav implements dav.Client {
   }) async {
     calls.add('PUT $path');
     stagedPath = path;
-    backups.add(path);
+    if (!backups.contains(path)) backups.add(path);
+    if (timeouts-- > 0) {
+      throw DioException(
+        requestOptions: RequestOptions(path: path, method: 'PUT'),
+        type: DioExceptionType.sendTimeout,
+      );
+    }
     if (failUpload) throw StateError('Upload failed');
   }
 

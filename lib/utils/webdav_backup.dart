@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:uuid/uuid.dart';
 import 'package:venera/foundation/log.dart';
+import 'package:venera/network/network_error.dart';
 import 'package:webdav_client/webdav_client.dart' show Client;
 
 class WebDavBackupFile implements Comparable<WebDavBackupFile> {
@@ -45,7 +46,17 @@ class WebDavBackupFile implements Comparable<WebDavBackupFile> {
     final uploadId = const Uuid().v4().replaceAll('-', '').substring(0, 12);
     final temporary = '$name.$uploadId.uploading';
     try {
-      await client.write(temporary, contents);
+      for (var attempt = 0; ; attempt++) {
+        try {
+          await client.write(temporary, contents);
+          break;
+        } catch (error) {
+          if (attempt >= 2 || !isTransportError(error)) rethrow;
+          final delay = Duration(seconds: 1 << attempt);
+          Log.warning('WebDAV backup', 'Retrying upload in ${delay.inSeconds}s');
+          await Future<void>.delayed(delay);
+        }
+      }
       await client.rename(temporary, name, false);
     } catch (_) {
       try {

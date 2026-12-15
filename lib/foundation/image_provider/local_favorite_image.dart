@@ -33,9 +33,9 @@ class LocalFavoriteImageProvider
     var fileName = key.hashCode.toString();
     var file = File(FilePath.join(App.dataPath, 'favorite_cover', fileName));
     if (await file.exists()) {
-      return await file.readAsBytes();
-    } else {
-      await file.create(recursive: true);
+      final data = await file.readAsBytes();
+      if (data.isNotEmpty) return data;
+      await file.delete();
     }
     checkStop();
     await for (var progress in ImageDownloader.loadThumbnail(url, sourceKey)) {
@@ -46,6 +46,8 @@ class LocalFavoriteImageProvider
       ));
       if (progress.imageBytes != null) {
         var data = progress.imageBytes!;
+        if (data.isEmpty) throw Exception("Empty image data");
+        await file.parent.create(recursive: true);
         await file.writeAsBytes(data);
         return data;
       }

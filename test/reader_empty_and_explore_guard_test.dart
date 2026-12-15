@@ -211,7 +211,7 @@ void main() {
       expect(hiddenBottom, lessThanOrEqualTo(-58));
     });
 
-    testWidgets('uses translucent rounded-square shape and theme primary icon',
+    testWidgets('uses a rounded square with media overlay colors',
         (tester) async {
       var tapped = false;
       final theme = ThemeData(
@@ -244,14 +244,14 @@ void main() {
       );
       expect(material.shape, isA<RoundedRectangleBorder>());
       final shape = material.shape! as RoundedRectangleBorder;
-      expect(shape.borderRadius, BorderRadius.circular(AppRadius.lg));
-      expect(
-        material.color,
-        theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.96),
-      );
+      expect(shape.borderRadius, BorderRadius.circular(16));
+      expect(shape.side, BorderSide.none);
+      expect(material.color, MediaOverlayColors.scrim);
+      expect(material.elevation, 0);
 
       final icon = tester.widget<Icon>(find.byType(Icon));
-      expect(icon.color, theme.colorScheme.primary);
+      expect(icon.color, MediaOverlayColors.content);
+      expect(icon.size, 24);
 
       await tester.tap(find.byType(ReaderFloatingSquareButton));
       await tester.pump();

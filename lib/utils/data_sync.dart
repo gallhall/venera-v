@@ -136,6 +136,18 @@ class DataSync with ChangeNotifier {
     return List.from(config);
   }
 
+  Client _backupClient(List<String> config) {
+    const timeout = Duration(seconds: 180);
+    return newClient(
+      config[0],
+      user: config[1],
+      password: config[2],
+      adapter: RHttpAdapter(),
+    )
+      ..setSendTimeout(timeout.inMilliseconds)
+      ..setReceiveTimeout(timeout.inMilliseconds);
+  }
+
   Future<Res<bool>> uploadData() async {
     if (isDownloading || SyncService.restoringBackup) return const Res(false);
     if (_haveWaitingTask) return const Res(false);
@@ -156,16 +168,7 @@ class DataSync with ChangeNotifier {
       if (config.isEmpty) {
         return const Res(false);
       }
-      String url = config[0];
-      String user = config[1];
-      String pass = config[2];
-
-      var client = newClient(
-        url,
-        user: user,
-        password: pass,
-        adapter: RHttpAdapter(),
-      );
+      final client = _backupClient(config);
 
       try {
         appdata.settings['dataVersion']++;
@@ -209,16 +212,7 @@ class DataSync with ChangeNotifier {
       if (config.isEmpty) {
         return const Res(false);
       }
-      String url = config[0];
-      String user = config[1];
-      String pass = config[2];
-
-      var client = newClient(
-        url,
-        user: user,
-        password: pass,
-        adapter: RHttpAdapter(),
-      );
+      final client = _backupClient(config);
 
       try {
         final files = await WebDavBackupFile.list(client);

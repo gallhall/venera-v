@@ -65,6 +65,7 @@ class ImageFavoritesProvider
   }
 
   Future<void> writeToCache(Uint8List image) async {
+    if (image.isEmpty) throw Exception("Empty image data");
     var fileName = md5.convert(key.codeUnits).toString();
     var file = File(FilePath.join(App.cachePath, 'image_favorites', fileName));
     if (!file.existsSync()) {
@@ -79,7 +80,10 @@ class ImageFavoritesProvider
     if (!file.existsSync()) {
       return null;
     }
-    return await file.readAsBytes();
+    final data = await file.readAsBytes();
+    if (data.isNotEmpty) return data;
+    await file.delete();
+    return null;
   }
 
   /// Delete a image favorite cache
