@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:venera/foundation/log.dart';
+import 'package:venera/foundation/sync/sync_controller.dart';
 import 'package:venera/network/app_dio.dart';
 import 'package:venera/pages/auth_page.dart';
 import 'package:venera/pages/main_page.dart';
@@ -72,11 +73,30 @@ class MyApp extends StatefulWidget {
 }
 
 class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
+  bool _unlocked = false;
+
+  void _resumeSync() {
+    if (!mounted || !_unlocked || isAuthPageActive ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    SyncController().setForeground(true);
+  }
+
+  @override
+  void dispose() {
+    SyncController().setForeground(false);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
   @override
   void initState() {
     App.registerForceRebuild(forceRebuild);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     WidgetsBinding.instance.addObserver(this);
+    _unlocked = appdata.settings['authorizationRequired'] != true;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _resumeSync());
     checkUpdates();
     super.initState();
   }
@@ -88,6 +108,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     RHttpAdapter.handleAppLifecycleState(state);
+    if (state == AppLifecycleState.resumed) {
+      _resumeSync();
+    } else {
+      SyncController().setForeground(false);
+    }
     if (!App.isMobile || !appdata.settings['authorizationRequired']) {
       return;
     }
@@ -118,6 +143,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           onSuccessfulAuth: () {
             App.rootContext.pop();
             isAuthPageActive = false;
+            _resumeSync();
           },
         ),
       );
@@ -233,6 +259,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       home = AuthPage(
         onSuccessfulAuth: () {
           App.rootContext.toReplacement(() => const MainPage());
+          _unlocked = true;
+          _resumeSync();
         },
       );
     } else {
