@@ -13,13 +13,30 @@ Future<void> verifyLinuxVideoSniffing() async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   addTearDown(() => server.close(force: true));
   final base = 'http://127.0.0.1:${server.port}';
+  final outer = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  addTearDown(() => outer.close(force: true));
+  final origin = 'http://127.0.0.1:${outer.port}';
+  outer.listen((request) async {
+    request.response.headers.contentType = ContentType.html;
+    if (request.uri.path == '/plain-page') {
+      request.response.headers.set('Referrer-Policy', 'no-referrer');
+      request.response.write(
+        "<script>fetch('$base/plain').then(r => r.text())</script>",
+      );
+    } else {
+      request.response.write('<iframe src="$base/frame"></iframe>');
+    }
+    await request.response.close();
+  });
+  final watch = '$origin/watch';
   final observedHeaders = Completer<Map<String, String?>>();
   server.listen((request) async {
     final response = request.response;
     switch (request.uri.path) {
-      case '/watch':
-        response.headers.contentType = ContentType.html;
-        response.write('<iframe src="/frame"></iframe>');
+      case '/plain':
+        response.headers.set('Access-Control-Allow-Origin', origin);
+        response.headers.contentType = ContentType.text;
+        response.write('#EXTM3U\n#EXT-X-VERSION:3\n');
       case '/animeko':
         if (request.headers.value('cookie') == 'fixture=seeded') {
           response.headers.contentType = ContentType.html;
@@ -31,6 +48,8 @@ Future<void> verifyLinuxVideoSniffing() async {
       case '/seeded-frame':
         response.headers.contentType = ContentType.html;
         if (request.uri.path == '/frame') {
+          // Dart defaults to SAMEORIGIN, which blocks the outer port.
+          response.headers.removeAll('X-Frame-Options');
           response.cookies.add(Cookie('fixture', 'present')..path = '/');
         }
         response.write('''
@@ -71,7 +90,7 @@ Future<void> verifyLinuxVideoSniffing() async {
 
   expect(VideoSniffer.isSupported, isTrue);
   final result = await VideoSniffer.sniff(
-    '$base/watch',
+    watch,
     userAgent: 'Venera Linux Sniff Test',
   );
   expect(result.url, '$base/stream');
@@ -99,7 +118,7 @@ Future<void> verifyLinuxVideoSniffing() async {
     }),
     '',
   );
-  final playInfo = await kazumi.loadVideoPlayInfo!('fixture', '$base/watch');
+  final playInfo = await kazumi.loadVideoPlayInfo!('fixture', watch);
   expect(playInfo.error, isFalse, reason: playInfo.errorMessage);
   final playRequest = VideoStreamRequest.fromPlayInfo(playInfo.data);
   expect(playRequest.url, '$base/stream');
@@ -133,6 +152,16 @@ Future<void> verifyLinuxVideoSniffing() async {
   expect(animekoRequest.headers['Cookie'], 'fixture=seeded');
   expect(animekoRequest.headers['Referer'], '$base/seeded-frame');
 
+  // Only Response.text() identifies this extensionless playlist. WebKit
+  // knows the HTTP referrer policy, which the injected script cannot see.
+  final plain = await VideoSniffer.sniff('$origin/plain-page');
+  expect(plain.url, '$base/plain');
+  expect(plain.type, VideoStreamType.hls);
+  expect(plain.hasObservedReferrer, isTrue);
+  expect(plain.headers['Origin'], origin);
+  expect(plain.headers, isNot(contains('Referer')));
+  expect(plain.headers, isNot(contains('Cookie')));
+
   final mediaPage = await VideoSniffer.sniff('$base/media-page');
   expect(mediaPage.url, '$base/stream');
   expect(mediaPage.type, VideoStreamType.hls);
@@ -142,6 +171,6 @@ Future<void> verifyLinuxVideoSniffing() async {
     VideoSniffer.sniff('$base/empty', timeout: const Duration(seconds: 1)),
     throwsA(contains('No video found')),
   );
-  final next = await VideoSniffer.sniff('$base/watch');
+  final next = await VideoSniffer.sniff(watch);
   expect(next.url, '$base/stream');
 }
