@@ -726,215 +726,285 @@ class _WebdavSettingsState extends State<WebdavSettings> {
     }
   }
 
+  bool showPassword = false;
+
   @override
   Widget build(BuildContext context) {
     return SubPage(
-      title: "Webdav",
-      body: SingleChildScrollView(
+      title: 'WebDAV',
+      body: SafeArea(
+        top: false,
         child: Column(
           children: [
-            const SizedBox(height: 12),
-            TextField(
-              decoration: InputDecoration(
-                labelText: "URL",
-                hintText: "A valid WebDav directory URL".tl,
-                border: OutlineInputBorder(),
-              ),
-              controller: TextEditingController(text: url),
-              onChanged: (value) => url = value,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              decoration: InputDecoration(
-                labelText: "Username".tl,
-                border: const OutlineInputBorder(),
-              ),
-              controller: TextEditingController(text: user),
-              onChanged: (value) => user = value,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              decoration: InputDecoration(
-                labelText: "Password".tl,
-                border: const OutlineInputBorder(),
-              ),
-              controller: TextEditingController(text: pass),
-              onChanged: (value) => pass = value,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              decoration: InputDecoration(
-                labelText: "Skip Setting Fields (Optional)".tl,
-                hintText: "field0, field1, field2, ...",
-                hintStyle: TextStyle(color: Theme.of(context).hintColor),
-                border: OutlineInputBorder(),
-                suffixIcon: IconButton(
-                  tooltip: 'Help'.tl,
-                  icon: Icon(Icons.help_outline),
-                  onPressed: () {
-                    showDialog(
-                      context: context,
-                      builder: (_) => ContentDialog(
-                        title: "Skip Setting Fields".tl,
-                        content: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              "When sync data, skip certain setting fields, which means these won't be uploaded / override."
-                                  .tl,
-                            ),
-                            const SizedBox(height: 12),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    "See source code for available fields.".tl,
-                                  ),
-                                ),
-                                Align(
-                                  alignment: Alignment.centerRight,
-                                  child: IconButton(
-                                    tooltip: 'Open in browser'.tl,
-                                    icon: const Icon(Icons.open_in_new),
-                                    onPressed: () {
-                                      launchUrlString(
-                                        "https://github.com/gallhall/venera-v/blob/15450cc57130c09879ecd08fbbc7fc77de83ff6a/lib/foundation/appdata.dart#L174",
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+            Expanded(
+              child: SingleChildScrollView(
+                child: Column(
+                  children: [
+                    _accountFields(),
+                    _syncSettings(),
+                    _backupSettings(),
+                  ],
                 ),
               ),
-              controller: TextEditingController(text: disableSync),
-              onChanged: (value) => disableSync = value,
             ),
-            const SizedBox(height: 12),
-            ListTile(
-              leading: Icon(Icons.sync_outlined),
-              title: Text("Upload Full Backup Automatically".tl),
-              contentPadding: EdgeInsets.zero,
-              trailing: Switch(
-                value: autoSync,
-                onChanged: working ? null : onAutoSyncChanged,
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.sm,
               ),
-            ),
-            // Two-way sync is separate from the full backup (spec §2).
-            ListTile(
-              leading: const Icon(Icons.sync_alt_outlined),
-              title: Text("Two-way Sync".tl),
-              subtitle: Text(
-                "Merge History, Watch Later, and local favorites with your other devices"
-                    .tl,
-              ),
-              contentPadding: EdgeInsets.zero,
-              trailing: Switch(
-                value: SyncController().enabled,
-                onChanged: working ? null : onTwoWaySyncChanged,
-              ),
-            ),
-            if (SyncController().enabled)
-              ListTile(
-                leading: const Icon(Icons.manage_history_outlined),
-                title: Text("Sync settings".tl),
-                contentPadding: EdgeInsets.zero,
-                trailing: const Icon(Icons.chevron_right),
-                onTap: working ? null : () => showSubPage(context, const SyncPage()),
-              ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 12,
-              runSpacing: 8,
-              alignment: WrapAlignment.center,
-              children: [
-                OutlinedButton(
-                  onPressed: working ? null : () => _runBackup(restore: false),
-                  child: Text("Upload Full Backup".tl),
-                ),
-                OutlinedButton(
+              child: SizedBox(
+                width: double.infinity,
+                child: FilledButton(
                   onPressed: working
                       ? null
-                      : () {
-                          if (!hasAccount) {
+                      : () async {
+                          if (!hasAccount &&
+                              (url.trim().isNotEmpty ||
+                                  user.trim().isNotEmpty ||
+                                  pass.isNotEmpty)) {
                             context.showMessage(
                               message: "Fill in the WebDAV account first".tl,
                             );
                             return;
                           }
-                          showConfirmDialog(
-                            context: context,
-                            title: "Restore Full Backup".tl,
-                            content:
-                                "Replace the data on this device with the full backup on WebDAV?"
-                                    .tl,
-                            onConfirm: () => _runBackup(restore: true),
-                          );
+                          await _saveConnection();
+                          if (!mounted) return;
+                          context.showMessage(message: "Saved".tl);
+                          App.rootPop();
                         },
-                  child: Text("Restore Full Backup".tl),
+                  child: LoadingButtonChild(
+                    isLoading: working,
+                    color: context.colorScheme.onPrimary,
+                    child: Text("Save".tl),
+                  ),
                 ),
-              ],
+              ),
             ),
-            const SizedBox(height: 16),
-            AnimatedSize(
-              duration: const Duration(milliseconds: 200),
-              child: autoSync
-                  ? Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(AppRadius.sm),
-                      ),
-                      child: Row(
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _accountFields() {
+    const border = OutlineInputBorder(
+      borderRadius: BorderRadius.all(Radius.circular(AppRadius.md)),
+    );
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextFormField(
+            decoration: InputDecoration(
+              labelText: "URL",
+              prefixIcon: const Icon(Icons.link),
+              hintText: "A valid WebDav directory URL".tl,
+              border: border,
+            ),
+            keyboardType: TextInputType.url,
+            autocorrect: false,
+            textInputAction: TextInputAction.next,
+            initialValue: url,
+            onChanged: (value) => url = value,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            decoration: InputDecoration(
+              labelText: "Username".tl,
+              prefixIcon: const Icon(Icons.person_outline),
+              border: border,
+            ),
+            textInputAction: TextInputAction.next,
+            initialValue: user,
+            onChanged: (value) => user = value,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            decoration: InputDecoration(
+              labelText: "Password".tl,
+              prefixIcon: const Icon(Icons.lock_outline),
+              suffixIcon: IconButton(
+                tooltip: (showPassword ? 'Hide password' : 'Show password').tl,
+                icon: Icon(showPassword ? Icons.visibility_off : Icons.visibility),
+                onPressed: () => setState(() => showPassword = !showPassword),
+              ),
+              border: border,
+            ),
+            obscureText: !showPassword,
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: TextInputAction.next,
+            initialValue: pass,
+            onChanged: (value) => pass = value,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            decoration: InputDecoration(
+              labelText: "Skip Setting Fields (Optional)".tl,
+              prefixIcon: const Icon(Icons.rule_outlined),
+              hintText: "field0, field1, field2, ...",
+              hintStyle: TextStyle(color: Theme.of(context).hintColor),
+              border: border,
+              suffixIcon: IconButton(
+                tooltip: 'Help'.tl,
+                icon: Icon(Icons.help_outline),
+                onPressed: () {
+                  showDialog(
+                    context: context,
+                    builder: (_) => ContentDialog(
+                      title: "Skip Setting Fields".tl,
+                      content: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.info_outline, size: 20),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              "When automatic backup is on, a full backup is uploaded whenever data changes."
-                                  .tl,
-                            ),
+                          Text(
+                            "When sync data, skip certain setting fields, which means these won't be uploaded / override."
+                                .tl,
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  "See source code for available fields.".tl,
+                                ),
+                              ),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: IconButton(
+                                  tooltip: 'Open in browser'.tl,
+                                  icon: const Icon(Icons.open_in_new),
+                                  onPressed: () {
+                                    launchUrlString(
+                                      "https://github.com/gallhall/venera-v/blob/15450cc57130c09879ecd08fbbc7fc77de83ff6a/lib/foundation/appdata.dart#L174",
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
-                    )
-                  : const SizedBox.shrink(),
+                    ),
+                  );
+                },
+              ),
             ),
-            const SizedBox(height: 16),
-            Center(
-              child: FilledButton(
+            initialValue: disableSync,
+            onChanged: (value) => disableSync = value,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _syncSettings() {
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Two-way sync is separate from the full backup (spec §2).
+          ListTile(
+            leading: const Icon(Icons.sync_alt_outlined),
+            title: Text("Two-way Sync".tl),
+            subtitle: Text(
+              "Merge History, Watch Later, and local favorites with your other devices"
+                  .tl,
+            ),
+            contentPadding: EdgeInsets.zero,
+            trailing: Switch(
+              value: SyncController().enabled,
+              onChanged: working ? null : onTwoWaySyncChanged,
+            ),
+          ),
+          if (SyncController().enabled)
+            ListTile(
+              leading: const Icon(Icons.manage_history_outlined),
+              title: Text("Sync settings".tl),
+              contentPadding: EdgeInsets.zero,
+              trailing: const Icon(Icons.chevron_right),
+              onTap: working ? null : () => showSubPage(context, const SyncPage()),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _backupSettings() {
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            leading: const Icon(Icons.cloud_upload_outlined),
+            title: Text("Upload Full Backup Automatically".tl),
+            contentPadding: EdgeInsets.zero,
+            trailing: Switch(
+              value: autoSync,
+              onChanged: working ? null : onAutoSyncChanged,
+            ),
+          ),
+          AnimatedSize(
+            duration: AppDuration.motion(context, AppDuration.standard),
+            child: autoSync
+                ? Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Theme.of(context).colorScheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.info_outline, size: 20),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            "When automatic backup is on, a full backup is uploaded whenever data changes."
+                                .tl,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            alignment: WrapAlignment.start,
+            children: [
+              OutlinedButton(
+                onPressed: working ? null : () => _runBackup(restore: false),
+                child: Text("Upload Full Backup".tl),
+              ),
+              OutlinedButton(
                 onPressed: working
                     ? null
-                    : () async {
-                        if (!hasAccount &&
-                            (url.trim().isNotEmpty ||
-                                user.trim().isNotEmpty ||
-                                pass.isNotEmpty)) {
+                    : () {
+                        if (!hasAccount) {
                           context.showMessage(
                             message: "Fill in the WebDAV account first".tl,
                           );
                           return;
                         }
-                        await _saveConnection();
-                        if (!mounted) return;
-                        context.showMessage(message: "Saved".tl);
-                        App.rootPop();
+                        showConfirmDialog(
+                          context: context,
+                          title: "Restore Full Backup".tl,
+                          content:
+                              "Replace the data on this device with the full backup on WebDAV?"
+                                  .tl,
+                          onConfirm: () => _runBackup(restore: true),
+                        );
                       },
-                child: LoadingButtonChild(
-                  isLoading: working,
-                  color: context.colorScheme.onPrimary,
-                  child: Text("Save".tl),
-                ),
+                child: Text("Restore Full Backup".tl),
               ),
-            ),
-          ],
-        ).paddingHorizontal(16),
+            ],
+          ),
+        ],
       ),
     );
   }

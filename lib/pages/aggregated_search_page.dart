@@ -125,9 +125,8 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
     with AutomaticKeepAliveClientMixin {
   bool isLoading = true;
 
-  static const _kComicHeight = 162.0;
-
-  get _comicWidth => _kComicHeight * 0.7;
+  double get _comicHeight => SimpleComicTile.coverHeight + 6 +
+      MediaQuery.textScalerOf(context).scale(24);
 
   static const _kLeftPadding = 16.0;
 
@@ -185,13 +184,29 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
   }
 
   Widget buildPlaceHolder() {
-    return Container(
-      height: _kComicHeight,
-      width: _comicWidth,
-      margin: const EdgeInsets.only(left: _kLeftPadding),
-      decoration: BoxDecoration(
-        color: context.colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(AppRadius.sm),
+    final color = context.colorScheme.surfaceContainerHigh;
+    return Padding(
+      padding: const EdgeInsets.only(left: _kLeftPadding),
+      child: Column(
+        children: [
+          Container(
+            height: SimpleComicTile.coverHeight,
+            width: SimpleComicTile.coverWidth,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Container(
+            width: SimpleComicTile.coverWidth * 0.7,
+            height: AppSpacing.sm,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -249,7 +264,7 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
       bodyPadding: const EdgeInsets.symmetric(vertical: 12),
       body: isLoading
           ? SizedBox(
-              height: _kComicHeight,
+              height: _comicHeight,
               child: HorizontalCoverList(
                 child: ListView(
                   scrollDirection: Axis.horizontal,
@@ -271,7 +286,7 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
                   Expanded(
                     child: Text(
                       error!,
-                      maxLines: 1,
+                      maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: ts.s14.copyWith(
                         color: context.colorScheme.onSurfaceVariant,
@@ -294,7 +309,7 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
           : comics == null || comics!.isEmpty
           ? AppEmptyView.inline("No search results found".tl)
           : SizedBox(
-              height: _kComicHeight,
+              height: _comicHeight,
               child: HorizontalCoverList(
                 child: ListView(
                   scrollDirection: Axis.horizontal,

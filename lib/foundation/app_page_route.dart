@@ -467,6 +467,11 @@ class SlidePageTransitionBuilder extends PageTransitionsBuilder {
       Animation<double> animation,
       Animation<double> secondaryAnimation,
       Widget child) {
+    if (MediaQuery.disableAnimationsOf(context) && !route.popGestureInProgress) {
+      // Keep the wrappers stable so an interactive back swipe retains the page.
+      animation = kAlwaysCompleteAnimation;
+      secondaryAnimation = kAlwaysDismissedAnimation;
+    }
     final Animation<double> primaryAnimation = App.isIOS
         ? animation
         : CurvedAnimation(parent: animation, curve: Curves.ease);

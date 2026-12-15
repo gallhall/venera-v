@@ -1769,8 +1769,7 @@ void main() {
 
       tearDown(() async {
         session.dispose();
-        // Several sessions here queue implicit-data writes; let them land.
-        await Future<void>.delayed(const Duration(milliseconds: 300));
+        await appdata.pendingImplicitWrites;
         appdata.implicitData = oldImplicit;
         appdata.settings['danmakuSource'] = oldSource;
         appdata.settings['dandanplayAppId'] = '';

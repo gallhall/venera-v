@@ -90,11 +90,14 @@ class _CategoriesPageState extends State<CategoriesPage>
       msg += "Please check your settings".tl;
       onTap = addPage;
     }
-    return AppErrorView(
-      message: msg,
-      retry: onTap,
-      withAppbar: false,
-      retryText: "Manage".tl,
+    return Center(
+      child: SingleChildScrollView(
+        child: AppEmptyView(
+          icon: Icons.category_outlined,
+          text: msg,
+          action: FilledButton.tonal(onPressed: onTap, child: Text("Manage".tl)),
+        ),
+      ),
     );
   }
 
@@ -186,6 +189,7 @@ class _CategoryPage extends StatelessWidget {
       Widget buildPart(VoidCallback? refresh) {
         return SectionCard(
           icon: Icons.label_outline,
+          dense: true,
           title: part.title.tl,
           actions: [
             if (refresh != null)
@@ -245,34 +249,7 @@ class _CategoryPage extends StatelessWidget {
     VoidCallback onClick, {
     bool highlighted = false,
   }) {
-    return Builder(
-      builder: (context) {
-        final colors = context.colorScheme;
-        final radius = BorderRadius.circular(AppRadius.sm);
-        return Material(
-          borderRadius: radius,
-          color: highlighted
-              ? colors.secondaryContainer
-              : colors.surfaceContainerHigh,
-          child: InkWell(
-            borderRadius: radius,
-            mouseCursor: SystemMouseCursors.click,
-            onTap: onClick,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-              child: Text(
-                label,
-                style: ts.s14.copyWith(
-                  color: highlighted
-                      ? colors.onSecondaryContainer
-                      : colors.onSurface,
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
+    return AppTag(label: label, onTap: onClick, highlighted: highlighted);
   }
 
   bool get enableTranslation => App.locale.languageCode == 'zh';

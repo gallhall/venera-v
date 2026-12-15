@@ -45,7 +45,7 @@ part 'danmaku.dart';
 
 enum _SettingsCategory {
   explore('Explore', Icons.explore_outlined, ExploreSettings.new),
-  reading('Reading', Icons.book_outlined, ReaderSettingsPage.new),
+  reading('Reader', Icons.book_outlined, ReaderSettingsPage.new),
   appearance('Appearance', Icons.color_lens_outlined, AppearanceSettings.new),
   favorites('Local Favorites', Icons.collections_bookmark_outlined, LocalFavoritesSettings.new),
   app('APP', Icons.apps_outlined, AppSettings.new),
@@ -164,25 +164,17 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget buildCategories() {
-    final tones = [
-      colors.primaryContainer,
-      colors.secondaryContainer,
-      colors.tertiaryContainer,
-    ];
-    final foregrounds = [
-      colors.onPrimaryContainer,
-      colors.onSecondaryContainer,
-      colors.onTertiaryContainer,
-    ];
-
     Widget buildItem(_SettingsCategory category) {
       final selected = enableTwoViews && category == _current;
       return Material(
         key: ValueKey(category.title),
         color: selected ? colors.secondaryContainer : Colors.transparent,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        animationDuration: AppDuration.motion(context, AppDuration.fast),
         child: Semantics(
           selected: selected,
           child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.md),
             overlayColor: WidgetStateProperty.resolveWith((states) {
               if (states.contains(WidgetState.pressed) ||
                   states.contains(WidgetState.focused)) {
@@ -201,18 +193,26 @@ class _SettingsPageState extends State<SettingsPage> {
               }
             },
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Row(
                 children: [
-                  AppIconBox(
+                  Icon(
                     category.icon,
-                    size: 36,
-                    color: tones[category.index % tones.length],
-                    iconColor: foregrounds[category.index % foregrounds.length],
+                    size: 22,
+                    color: selected ? colors.onSecondaryContainer : colors.primary,
                   ),
-                  const SizedBox(width: 16),
-                  Expanded(child: Text(category.title.tl, style: ts.s16)),
-                  const Icon(Icons.chevron_right),
+                  const SizedBox(width: AppSpacing.lg),
+                  Expanded(
+                    child: Text(
+                      category.title.tl,
+                      style: ts.s16.copyWith(
+                        fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                        color: selected ? colors.onSecondaryContainer : colors.onSurface,
+                      ),
+                    ),
+                  ),
+                  if (!enableTwoViews)
+                    Icon(Icons.chevron_right, size: 20, color: colors.onSurfaceVariant),
                 ],
               ),
             ),
@@ -221,21 +221,26 @@ class _SettingsPageState extends State<SettingsPage> {
       );
     }
 
+    final groups = <List<_SettingsCategory>>[];
+    for (final category in _SettingsCategory.values) {
+      if (groups.isEmpty ||
+          category == _SettingsCategory.app ||
+          category == _SettingsCategory.about) {
+        groups.add([]);
+      }
+      groups.last.add(category);
+    }
     return ListView(
-      padding: EdgeInsets.only(bottom: context.padding.bottom + 16),
+      padding: EdgeInsets.only(bottom: context.padding.bottom + AppSpacing.lg),
       children: [
-        AppCard(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final category in _SettingsCategory.values) ...[
-                if (category.index > 0)
-                  const Divider(height: 1, indent: 16, endIndent: 16),
-                buildItem(category),
-              ],
-            ],
+        for (final group in groups)
+          AppCard(
+            padding: const EdgeInsets.all(AppSpacing.xs),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: group.map(buildItem).toList(),
+            ),
           ),
-        ),
       ],
     );
   }
@@ -243,7 +248,10 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget buildRight() {
     final category = _current;
     if (category == null) {
-      return const SizedBox();
+      return AppEmptyView(
+        icon: Icons.tune_outlined,
+        text: 'Select a settings category'.tl,
+      );
     }
     return Navigator(
       key: ValueKey(category),

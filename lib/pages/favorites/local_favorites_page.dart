@@ -615,27 +615,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
             ),
             title: TextField(
               autofocus: true,
-              decoration: InputDecoration(
-                hintText: "Search".tl,
-                filled: true,
-                fillColor: context.colorScheme.surfaceContainerHigh,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
-                  borderSide: BorderSide.none,
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
-                  borderSide: BorderSide.none,
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
-                  borderSide: BorderSide(color: context.colorScheme.primary),
-                ),
-              ),
+              decoration: appSearchDecoration(context, dense: true),
               onChanged: (v) {
                 keyword = v;
                 searchHasUpper = keyword.contains(RegExp(r'[A-Z]'));

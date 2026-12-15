@@ -21,6 +21,18 @@ void main() {
     home: Scaffold(body: Center(child: child)),
   );
 
+  testWidgets('high contrast keeps media controls opaque', (tester) async {
+    await tester.pumpWidget(frame(const MediaQuery(
+      data: MediaQueryData(highContrast: true),
+      child: MediaPill(label: 'Position'),
+    )));
+    final surface = tester.widget<DecoratedBox>(find.descendant(
+      of: find.byType(MediaPill),
+      matching: find.byType(DecoratedBox),
+    ));
+    expect((surface.decoration as BoxDecoration).color, Colors.black);
+  });
+
   testWidgets('passive pill uses light icon and label without an InkWell', (
     tester,
   ) async {

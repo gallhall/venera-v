@@ -217,6 +217,15 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     }
     return ThemeData(
       colorScheme: scheme,
+      focusColor: scheme.primary.withValues(alpha: 0.16),
+      hoverColor: scheme.onSurface.withValues(alpha: 0.06),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+        ),
+      ),
       cardTheme: CardThemeData(
         elevation: 0,
         color: scheme.surfaceContainerLow,

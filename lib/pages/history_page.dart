@@ -188,24 +188,10 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   Widget buildFilterBar(BuildContext context) {
-    final colors = context.colorScheme;
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppRadius.xl),
-      borderSide: BorderSide.none,
-    );
     Widget chip(String text, HistoryKindFilter value) {
-      final selected = kind == value;
-      return ChoiceChip(
-        label: Text(text),
-        selected: selected,
-        showCheckmark: false,
-        shape: const StadiumBorder(),
-        side: BorderSide.none,
-        backgroundColor: colors.surfaceContainerHigh,
-        selectedColor: colors.secondaryContainer,
-        labelStyle: TextStyle(
-          color: selected ? colors.onSecondaryContainer : colors.onSurface,
-        ),
+      return AppChoiceChip(
+        label: text,
+        selected: kind == value,
         onSelected: (_) => setFilter(kind: value),
       );
     }
@@ -218,8 +204,9 @@ class _HistoryPageState extends State<HistoryPage> {
           TextField(
             controller: searchController,
             textInputAction: TextInputAction.search,
-            decoration: InputDecoration(
-              hintText: "Search title or ID".tl,
+            decoration: appSearchDecoration(
+              context,
+              hint: "Search title or ID".tl,
               prefixIcon: const Icon(Icons.search),
               suffixIcon: query.isEmpty
                   ? null
@@ -231,18 +218,7 @@ class _HistoryPageState extends State<HistoryPage> {
                         setFilter(query: '');
                       },
                     ),
-              isDense: true,
-              filled: true,
-              fillColor: colors.surfaceContainerHigh,
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 12,
-              ),
-              border: border,
-              enabledBorder: border,
-              focusedBorder: border.copyWith(
-                borderSide: BorderSide(color: colors.primary),
-              ),
+              dense: true,
             ),
             onChanged: (v) => setFilter(query: v),
           ),

@@ -116,48 +116,51 @@ class _SelectSettingState extends State<SelectSetting> {
   Widget build(BuildContext context) {
     var value = _readSetting(widget.settingKey, widget.comicId, widget.comicSource, widget.useDeviceSettings);
 
-    return InlineSelectTile<String>(
-      title: Row(
-        children: [
-          Flexible(child: Text(widget.title)),
-          const SizedBox(width: 4),
-          if (widget.help != null)
-            IconButton(
-              icon: const Icon(Icons.help_outline),
-              onPressed: () {
-                showDialog(
-                  context: context,
-                  builder: (context) {
-                    return ContentDialog(
-                      title: "Help".tl,
-                      content: Text(
-                        widget.help!,
-                      ).paddingHorizontal(16).fixWidth(double.infinity),
-                      actions: [
-                        FilledButton(
-                          onPressed: context.pop,
-                          child: Text("OK".tl),
-                        ),
-                      ],
-                    );
-                  },
-                );
-              },
-              iconSize: 18,
-              tooltip: "Help".tl,
-            ),
-        ],
+    return LayoutBuilder(
+      builder: (context, constraints) => InlineSelectTile<String>(
+        inlineValue: constraints.maxWidth >= MediaQuery.textScalerOf(context).scale(16) * 30,
+        title: Row(
+          children: [
+            Flexible(child: Text(widget.title)),
+            const SizedBox(width: 4),
+            if (widget.help != null)
+              IconButton(
+                icon: const Icon(Icons.help_outline),
+                onPressed: () {
+                  showDialog(
+                    context: context,
+                    builder: (context) {
+                      return ContentDialog(
+                        title: "Help".tl,
+                        content: Text(
+                          widget.help!,
+                        ).paddingHorizontal(16).fixWidth(double.infinity),
+                        actions: [
+                          FilledButton(
+                            onPressed: context.pop,
+                            child: Text("OK".tl),
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
+                iconSize: 18,
+                tooltip: "Help".tl,
+              ),
+          ],
+        ),
+        options: widget.optionTranslation,
+        selected: value,
+        sheetTitle: widget.title,
+        onChanged: (value) {
+          setState(() {
+            _writeSetting(widget.settingKey, value, widget.comicId, widget.comicSource, widget.useDeviceSettings);
+          });
+          appdata.saveData();
+          widget.onChanged?.call();
+        },
       ),
-      options: widget.optionTranslation,
-      selected: value,
-      sheetTitle: widget.title,
-      onChanged: (value) {
-        setState(() {
-          _writeSetting(widget.settingKey, value, widget.comicId, widget.comicSource, widget.useDeviceSettings);
-        });
-        appdata.saveData();
-        widget.onChanged?.call();
-      },
     );
   }
 }
@@ -565,11 +568,13 @@ class _SettingsGroup extends StatelessWidget {
                     Icon(icon, size: 20, color: context.colorScheme.primary),
                     const SizedBox(width: 8),
                   ],
-                  Text(
-                    title!,
-                    style: ts.s14.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: context.colorScheme.primary,
+                  Expanded(
+                    child: Text(
+                      title!,
+                      style: ts.s14.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: context.colorScheme.primary,
+                      ),
                     ),
                   ),
                 ],
@@ -578,6 +583,10 @@ class _SettingsGroup extends StatelessWidget {
           AppCard(
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: ListTileTheme.merge(
+              subtitleTextStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: context.colorScheme.onSurfaceVariant,
+              ),
+              horizontalTitleGap: AppSpacing.md,
               tileColor: Colors.transparent,
               selectedTileColor: Colors.transparent,
               child: Column(mainAxisSize: MainAxisSize.min, children: rows),

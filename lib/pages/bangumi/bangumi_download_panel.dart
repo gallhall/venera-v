@@ -18,14 +18,17 @@ import 'package:venera/pages/video/download_quality_dialog.dart';
 import 'package:venera/utils/translations.dart';
 import 'package:venera/network/download_queue.dart';
 
+import 'download_source_widgets.dart';
+
 /// Can be opened directly by a subject, cache episode, or failed task.
 /// No state or matcher from BangumiSubjectPage is required.
 class BangumiDownloadPanel extends StatefulWidget {
   const BangumiDownloadPanel({super.key, required this.subjectId,
     this.initiallySelectedEpisode, this.initiallySelectedEpisodeId,
-    this.replacingTask, this.replacingChapterId});
+    this.replacingTask, this.replacingChapterId, this.playbackSource});
 
   final int subjectId;
+  final BangumiSourceChoice? playbackSource;
   final BangumiEpisode? initiallySelectedEpisode;
   final int? initiallySelectedEpisodeId;
   final VideoDownloadTask? replacingTask;
@@ -70,6 +73,7 @@ class _BangumiDownloadPanelState extends State<BangumiDownloadPanel> {
   BangumiEpisode? current;
   final catalogue = ReleaseCatalogue<ComicSource>();
   final sourceErrors = <String, String>{};
+  final detailErrors = <BangumiSourceChoice, String>{};
   late final sources = appSubjectVideoSources(all: true);
   late Set<String> selectedSources;
   bool online = false, loading = true, loadingReleases = false;
@@ -162,6 +166,7 @@ class _BangumiDownloadPanelState extends State<BangumiDownloadPanel> {
       return;
     }
     if (online) {
+      detailErrors.clear();
       onlineQuery = query;
       var selected = onlineSources.where(
         (s) => selectedSources.contains(s.key)).toList();
@@ -198,7 +203,7 @@ class _BangumiDownloadPanelState extends State<BangumiDownloadPanel> {
         }
       } catch (e) {
         if (mounted && run == generation) {
-          setState(() => sourceErrors[source.key] = '${source.name}: $e');
+          setState(() => sourceErrors[source.key] = e.toString());
         }
       }
     }));
@@ -284,13 +289,19 @@ class _BangumiDownloadPanelState extends State<BangumiDownloadPanel> {
   }
 
   Future<void> pickOnline(Comic candidate) async {
+    final key = (sourceKey: candidate.sourceKey, id: candidate.id);
+    void unavailable(String message) {
+      setState(() => detailErrors[key] = message);
+      context.showMessage(message: message);
+    }
     var dialog = showLoadingDialog(context, allowCancel: false);
     ComicDetails details;
     try {
-      details = await (matcher!.detailsOf(candidate) ?? loadBangumiDetails(candidate));
+      details = await (detailErrors.containsKey(key) ? loadBangumiDetails(candidate)
+          : matcher!.detailsOf(candidate) ?? loadBangumiDetails(candidate));
     } catch (e) {
       if (mounted) {
-        context.showMessage(message: e.toString());
+        unavailable(e.toString());
       }
       return;
     } finally {
@@ -302,8 +313,11 @@ class _BangumiDownloadPanelState extends State<BangumiDownloadPanel> {
     var source = ComicSource.find(candidate.sourceKey);
     var chapters = details.chapters;
     if (source == null) {
-      context.showMessage(message: 'Video source not found'.tl);
+      unavailable('Video source not found'.tl);
       return;
+    }
+    if (detailErrors.containsKey(key)) {
+      setState(() => detailErrors.remove(key));
     }
     if (chapters == null || chapters.length == 0) {
       if (episodes.length == 1) {
@@ -314,7 +328,7 @@ class _BangumiDownloadPanelState extends State<BangumiDownloadPanel> {
             startOnline(candidate, details, selected)));
         return;
       }
-      context.showMessage(message: 'This source has no matching episode. Try switching source.'.tl);
+      unavailable('This source has no matching episode. Try switching source.'.tl);
       return;
     }
     var groups = chapters.isGrouped ? chapters.groups.toList() : [source.name];
@@ -340,6 +354,10 @@ class _BangumiDownloadPanelState extends State<BangumiDownloadPanel> {
       };
     }
     var allLines = [for (var i = 0; i < groups.length; i++) choicesFor(i)];
+    if (allLines.every((line) => line.isEmpty)) {
+      unavailable('This source has no matching episode. Try switching source.'.tl);
+      return;
+    }
     await showSubPage(context, _DownloadEpisodePicker(episodes: episodes,
       currentId: current?.id, line: groups[groupIndex], choices: allLines[groupIndex],
       alternatives: {
@@ -510,14 +528,7 @@ class _BangumiDownloadPanelState extends State<BangumiDownloadPanel> {
         ? matcher?.candidates ?? <Comic>[]
         : [for (var row in matcher?.rows ?? <SubjectSourceRow>[]) ...row.results];
     return SubPage(title: 'Data sources'.tl, actions: [
-      DropdownButton<bool>(value: online, underline: const SizedBox.shrink(),
-        items: [DropdownMenuItem(value: false, child: Text('BT resources'.tl)),
-          DropdownMenuItem(value: true, child: Text('Online'.tl))],
-        onChanged: loading ? null : (value) {
-          if (value != null) {
-            switchMode(value);
-          }
-        }),
+      DownloadModeMenu(online: online, onChanged: loading ? null : switchMode),
       const SizedBox(width: AppSpacing.md),
     ], body: loading ? const Center(child: CircularProgressIndicator()) :
       error != null ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -550,27 +561,28 @@ class _BangumiDownloadPanelState extends State<BangumiDownloadPanel> {
             Text('BT resources may have no seeders, try online sources'.tl, style: ts.s14),
             TextButton(onPressed: () => switchMode(true), child: Text('Switch to online'.tl)),
           ])),
-        if ((!online && loadingReleases) || (online && matcher?.allSettled == false))
-          const LinearProgressIndicator(),
-        Expanded(child: online ? ListView(children: [
-          for (var row in matcher?.rows ?? <SubjectSourceRow>[])
-            if (row.error != null) AppCard(child: ListTile(
-              title: Text(row.source.name), subtitle: Text(row.error!),
-              trailing: IconButton(icon: const Icon(Icons.refresh), tooltip: 'Retry'.tl,
-                onPressed: () => matcher!.searchRow(row, keyword: search.text.trim())))),
-          for (var candidate in candidates) AppCard(onTap: () => pickOnline(candidate),
-            child: ListTile(title: Text(candidate.title, style: ts.s14),
-              subtitle: Text(ComicSource.find(candidate.sourceKey)?.name ?? candidate.sourceKey))),
-          if (candidates.isEmpty && matcher?.allSettled != false)
-            Padding(padding: const EdgeInsets.all(AppSpacing.lg),
-              child: Text('No resources found'.tl, style: ts.s14)),
-        ]) : ListView(children: [
-          for (var message in sourceErrors.values)
-            AppCard(child: ListTile(title: Text(message, style: ts.s14),
-              trailing: IconButton(onPressed: refresh, tooltip: 'Retry'.tl,
-                icon: const Icon(Icons.refresh)))),
+        const SizedBox(height: AppSpacing.sm),
+        SizedBox(height: AppSpacing.xs,
+          child: ((!online && loadingReleases) || (online && matcher?.allSettled == false))
+            ? const LinearProgressIndicator() : null),
+        Expanded(child: online ? OnlineDownloadResults(
+          candidates: candidates,
+          playbackSource: widget.playbackSource,
+          detailErrors: detailErrors,
+          onPick: pickOnline,
+          settled: matcher?.allSettled != false,
+          errors: [
+            for (var row in matcher?.rows ?? <SubjectSourceRow>[])
+              if (row.error != null) DownloadSourceError(
+                source: row.source.name, message: row.error!,
+                onRetry: () => matcher!.searchRow(row, keyword: search.text.trim())),
+          ],
+        ) : ListView(children: [
           for (var release in visible) releaseRow(release),
-          if (visible.isEmpty && !loadingReleases)
+          for (var entry in sourceErrors.entries)
+            DownloadSourceError(source: ComicSource.find(entry.key)?.name ?? entry.key,
+              message: entry.value, onRetry: refresh),
+          if (visible.isEmpty && sourceErrors.isEmpty && !loadingReleases)
             Padding(padding: const EdgeInsets.all(AppSpacing.lg),
               child: Text('No resources found'.tl, style: ts.s14)),
         ])),

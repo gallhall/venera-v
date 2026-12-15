@@ -1,5 +1,96 @@
 part of 'components.dart';
 
+/// Mirrors the user's cover density without starting a ticker for every tile.
+class ComicGridPlaceholder extends StatelessWidget {
+  const ComicGridPlaceholder({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final grid = SliverGridDelegateWithComics(
+      textScaler: MediaQuery.textScalerOf(context),
+    );
+    final color = context.colorScheme.surfaceContainerHighest;
+    final cover = DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+    );
+    Widget line(double width) => FractionallySizedBox(
+      widthFactor: width,
+      child: Container(
+        height: AppSpacing.sm,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(AppRadius.xs),
+        ),
+      ),
+    );
+    final tile = grid.useBriefMode
+        ? Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(flex: 6, child: cover),
+                Expanded(child: Center(child: line(0.76))),
+              ],
+            ),
+          )
+        : Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Row(
+              children: [
+                Flexible(child: AspectRatio(aspectRatio: 0.68, child: cover)),
+                const SizedBox(width: AppSpacing.md),
+                Expanded(
+                  flex: 2,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [line(0.9), line(0.45), line(0.7)],
+                  ),
+                ),
+              ],
+            ),
+          );
+    return Semantics(
+      label: 'Loading'.tl,
+      excludeSemantics: true,
+      child: IgnorePointer(
+        child: Stack(
+          children: [
+            CustomScrollView(
+              primary: false,
+              physics: const NeverScrollableScrollPhysics(),
+              slivers: [
+                SliverLayoutBuilder(
+                  builder: (context, constraints) {
+                    if (constraints.crossAxisExtent <= 0) {
+                      return const SliverToBoxAdapter();
+                    }
+                    final layout = grid.getLayout(constraints);
+                    final last = layout.getMaxChildIndexForScrollOffset(
+                      constraints.viewportMainAxisExtent,
+                    );
+                    return SliverGrid.builder(
+                      gridDelegate: grid,
+                      itemCount: last + 1,
+                      itemBuilder: (_, _) => tile,
+                    );
+                  },
+                ),
+              ],
+            ),
+            if (!MediaQuery.disableAnimationsOf(context))
+              const LinearProgressIndicator(minHeight: 2),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class AppLoadingView extends StatelessWidget {
   const AppLoadingView({super.key, this.size = 32});
 
@@ -11,7 +102,18 @@ class AppLoadingView extends StatelessWidget {
       child: SizedBox(
         width: size,
         height: size,
-        child: const CircularProgressIndicator(strokeWidth: 3),
+        child: MediaQuery.disableAnimationsOf(context)
+            ? Icon(
+                Icons.hourglass_top_outlined,
+                size: size,
+                color: context.colorScheme.primary,
+                semanticLabel: 'Loading'.tl,
+              )
+            : CircularProgressIndicator(
+                semanticsLabel: 'Loading'.tl,
+                strokeWidth: size <= 24 ? 2 : 3,
+                strokeCap: StrokeCap.round,
+              ),
       ),
     );
   }
@@ -50,7 +152,8 @@ class AppErrorView extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final error = friendlyError(message, cause: cause);
-    final cloudflare = CloudflareException.fromString(message) ??
+    final cloudflare =
+        CloudflareException.fromString(message) ??
         (cause is CloudflareException ? cause as CloudflareException : null);
     final verify =
         error.kind == FriendlyErrorKind.cloudflare && cloudflare != null;
@@ -77,50 +180,80 @@ class AppErrorView extends StatelessWidget {
       );
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Icon(Icons.error_outline, size: 18, color: colors.error),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                [error.title, if (error.detail?.isNotEmpty == true) error.detail!]
-                    .join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: ts.s14.copyWith(color: colors.onSurfaceVariant),
-              ),
-            ),
-            if (action != null) action!,
-            if (onRetry != null)
-              TextButton(
-                onPressed: onRetry,
-                style: compact,
-                child: Text(label),
-              ),
-            TextButton(
-              onPressed: () => showErrorDetails(context, message),
-              style: compact,
-              child: Text('Details'.tl),
-            ),
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final stacked =
+                action != null ||
+                retryText != null ||
+                constraints.maxWidth <
+                    MediaQuery.textScalerOf(context).scale(14) * 30;
+            final summary = Text(
+              [
+                error.title,
+                if (error.detail?.isNotEmpty == true) error.detail!,
+              ].join(' · '),
+              maxLines: stacked ? null : 1,
+              overflow: stacked ? null : TextOverflow.ellipsis,
+              style: ts.s14.copyWith(color: colors.onSurfaceVariant),
+            );
+            final buttons = Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (action != null) action!,
+                if (onRetry != null)
+                  TextButton(
+                    onPressed: onRetry,
+                    style: stacked ? null : compact,
+                    child: Text(label),
+                  ),
+                TextButton(
+                  onPressed: () => showErrorDetails(context, message),
+                  style: stacked ? null : compact,
+                  child: Text('Details'.tl),
+                ),
+              ],
+            );
+            return Row(
+              crossAxisAlignment: stacked
+                  ? CrossAxisAlignment.start
+                  : CrossAxisAlignment.center,
+              children: [
+                Icon(Icons.error_outline, size: 18, color: colors.error),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
+                  child: stacked
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [summary, buttons],
+                        )
+                      : summary,
+                ),
+                if (!stacked) buttons,
+              ],
+            );
+          },
         ),
       );
     }
     Widget body = Center(
-      child: Padding(
+      child: SingleChildScrollView(
+        primary: false,
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.error_outline, size: 40, color: colors.error),
-              const SizedBox(height: 8),
+              AppIconBox(
+                Icons.error_outline,
+                size: 52,
+                color: colors.errorContainer,
+                iconColor: colors.onErrorContainer,
+              ),
+              const SizedBox(height: AppSpacing.lg),
               Text(
                 error.title,
                 textAlign: TextAlign.center,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: ts.s16.copyWith(
                   fontWeight: FontWeight.w600,
                   color: colors.onSurface,
@@ -130,36 +263,41 @@ class AppErrorView extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   error.detail!,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: ts.s14.copyWith(color: colors.onSurfaceVariant),
                 ),
               ],
-              if (action != null || onRetry != null) ...[
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  alignment: WrapAlignment.center,
-                  children: [
-                    if (action != null) action!,
-                    if (onRetry != null)
-                      FilledButton(onPressed: onRetry, child: Text(label)),
-                  ],
-                ),
-              ],
-              details,
+              const SizedBox(height: AppSpacing.lg),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  details,
+                  if (action != null) action!,
+                  if (onRetry != null)
+                    FilledButton.icon(
+                      onPressed: onRetry,
+                      icon: Icon(
+                        verify ? Icons.verified_user_outlined : Icons.refresh,
+                      ),
+                      label: Text(label),
+                    ),
+                ],
+              ),
             ],
           ),
         ),
       ),
     );
     if (withAppbar) {
-      body = Column(children: [
-        const Appbar(title: Text('')),
-        Expanded(child: body),
-      ]);
+      body = Column(
+        children: [
+          const Appbar(title: Text('')),
+          Expanded(child: body),
+        ],
+      );
     }
     return Material(child: body);
   }
@@ -220,9 +358,9 @@ class AppEmptyView extends StatelessWidget {
   }) : _inline = false;
 
   const AppEmptyView.inline(this.text, {super.key})
-      : icon = Icons.inbox_outlined,
-        action = null,
-        _inline = true;
+    : icon = Icons.inbox_outlined,
+      action = null,
+      _inline = true;
 
   final String text;
   final IconData icon;
@@ -236,26 +374,38 @@ class AppEmptyView extends StatelessWidget {
     if (_inline) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(children: [
-          Icon(icon, size: 18, color: colors.onSurfaceVariant),
-          const SizedBox(width: 8),
-          Expanded(child: Text(text, style: style)),
-        ]),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: colors.onSurfaceVariant),
+            const SizedBox(width: 8),
+            Expanded(child: Text(text, style: style)),
+          ],
+        ),
       );
     }
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
+        primary: false,
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 40, color: colors.onSurfaceVariant),
-            const SizedBox(height: 8),
-            Text(text, style: style, textAlign: TextAlign.center),
-            if (action != null) ...[
-              const SizedBox(height: 12),
-              action!,
-            ],
+            AppIconBox(
+              icon,
+              size: 52,
+              color: colors.primaryContainer,
+              iconColor: colors.onPrimaryContainer,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Text(
+                text,
+                style: ts.s16.copyWith(color: colors.onSurfaceVariant),
+                textAlign: TextAlign.center,
+              ),
+            ),
+            if (action != null) ...[const SizedBox(height: 12), action!],
           ],
         ),
       ),
@@ -265,9 +415,9 @@ class AppEmptyView extends StatelessWidget {
 
 class ListFooter extends StatelessWidget {
   const ListFooter.loading({super.key})
-      : message = null,
-        cause = null,
-        retry = null;
+    : message = null,
+      cause = null,
+      retry = null;
 
   const ListFooter.error({
     super.key,
@@ -291,15 +441,14 @@ class ListFooter extends StatelessWidget {
 
 class SliverListFooter extends StatelessWidget {
   const SliverListFooter.loading({super.key})
-      : footer = const ListFooter.loading();
+    : footer = const ListFooter.loading();
 
   SliverListFooter.error({
     super.key,
     required String message,
     Object? cause,
     required VoidCallback retry,
-  })
-      : footer = ListFooter.error(message: message, cause: cause, retry: retry);
+  }) : footer = ListFooter.error(message: message, cause: cause, retry: retry);
 
   final ListFooter footer;
 

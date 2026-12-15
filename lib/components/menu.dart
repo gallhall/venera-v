@@ -1,9 +1,20 @@
 part of "components.dart";
 
-void showMenuX(BuildContext context, Offset location, List<MenuEntry> entries,
-    {String? title}) {
+void showMenuX(
+  BuildContext context,
+  Offset location,
+  List<MenuEntry> entries, {
+  String? title,
+}) {
+  if (entries.isEmpty) return;
   if (App.isDesktop) {
-    Navigator.of(context, rootNavigator: true).push(_MenuRoute(entries, location));
+    Navigator.of(context, rootNavigator: true).push(
+      _MenuRoute(
+        List.of(entries),
+        location,
+        AppDuration.motion(context, AppDuration.fast),
+      ),
+    );
   } else {
     showActionSheet(context, entries, title: title);
   }
@@ -14,7 +25,29 @@ class _MenuRoute<T> extends PopupRoute<T> {
 
   final Offset location;
 
-  _MenuRoute(this.entries, this.location);
+  _MenuRoute(this.entries, this.location, this.transitionDuration);
+
+  @override
+  final Duration transitionDuration;
+
+  late final _nodes = List.generate(entries.length, (_) => FocusNode());
+
+  @override
+  void dispose() {
+    for (final node in _nodes) {
+      node.dispose();
+    }
+    super.dispose();
+  }
+
+  void _focus(int index) {
+    final node = _nodes[index % entries.length];
+    node.requestFocus();
+    final context = node.context;
+    if (context != null) {
+      Scrollable.ensureVisible(context, alignment: 0.5);
+    }
+  }
 
   @override
   Color? get barrierColor => null;
@@ -28,83 +61,112 @@ class _MenuRoute<T> extends PopupRoute<T> {
   double get entryHeight => 36;
 
   @override
-  Widget buildPage(BuildContext context, Animation<double> animation,
-      Animation<double> secondaryAnimation) {
-    final size = MediaQuery.of(context).size;
-    final sections = entries.where((e) => e.section != null).length;
-    final preferredWidth = sections > 0
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    final sections = entries.any((e) => e.section != null);
+    final preferredWidth = sections
         ? 276.0
-        : entries.first.icon == null ? 216.0 : 242.0;
-    final width = math.min(math.max(0.0, size.width - 20), preferredWidth);
-    final left = math.max(10.0, math.min(location.dx, size.width - width - 10));
-    final height = 16 + entryHeight * entries.length + sections * 32;
-    final top = math.max(10.0, math.min(location.dy, size.height - height - 15));
-    return Stack(
-      children: [
-        Positioned(
-          left: left,
-          top: top,
-          child: Material(
-            color: context.colorScheme.surfaceContainer,
-            elevation: 3,
-            shadowColor: context.colorScheme.shadow,
-            surfaceTintColor: context.colorScheme.surface.withValues(alpha: 0),
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            clipBehavior: Clip.antiAlias,
-            child: SizedBox(
-              width: width,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: math.max(0, size.height - top - 10)),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      for (final entry in entries) ...[
-                        if (entry.section case final String section)
-                          _MenuSection(section, compact: true),
-                        buildEntry(entry, context),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-            ),
+        : entries.any((e) => e.icon != null)
+        ? 242.0
+        : 216.0;
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final menu = Material(
+      color: context.colorScheme.surfaceContainerLow,
+      elevation: 2,
+      shadowColor: context.colorScheme.shadow.withValues(alpha: 0.12),
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        side: BorderSide(color: context.colorScheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: SizedBox(
+        width: preferredWidth * scale.clamp(1.0, 1.5),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.sm),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (index, entry) in entries.indexed) ...[
+                if (entry.section case final String section)
+                  _MenuSection(section, compact: true),
+                buildEntry(entry, index, context),
+              ],
+            ],
           ),
-        )
-      ],
+        ),
+      ),
+    );
+    final size = MediaQuery.sizeOf(context);
+    return CustomSingleChildLayout(
+      delegate: _MenuPosition(location),
+      child: transitionDuration == Duration.zero
+          ? menu
+          : ScaleTransition(
+              scale: animation.drive(
+                Tween(
+                  begin: 0.96,
+                  end: 1.0,
+                ).chain(CurveTween(curve: Curves.easeOutCubic)),
+              ),
+              alignment: Alignment(
+                location.dx > size.width / 2 ? 1 : -1,
+                location.dy > size.height / 2 ? 1 : -1,
+              ),
+              child: menu,
+            ),
     );
   }
 
-  Widget buildEntry(MenuEntry entry, BuildContext context) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(AppRadius.sm),
-      onTap: () {
-        Navigator.of(context).pop();
-        entry.onClick();
+  Widget buildEntry(MenuEntry entry, int index, BuildContext context) {
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.arrowDown): () =>
+            _focus(index + 1),
+        const SingleActivator(LogicalKeyboardKey.arrowUp): () =>
+            _focus(index - 1),
+        const SingleActivator(LogicalKeyboardKey.home): () => _focus(0),
+        const SingleActivator(LogicalKeyboardKey.end): () =>
+            _focus(entries.length - 1),
       },
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: entryHeight),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Row(
-            children: [
-              if (entry.icon != null)
-                Icon(
-                  entry.icon,
-                  size: 18,
-                  color: entry.color ?? context.colorScheme.onSurface,
+      child: InkWell(
+        autofocus: index == 0,
+        focusNode: _nodes[index],
+        focusColor: context.colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        onTap: () {
+          if (!isCurrent) return;
+          Navigator.of(context).pop();
+          entry.onClick();
+        },
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: entryHeight),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: Row(
+              children: [
+                if (entry.icon != null) ...[
+                  Icon(
+                    entry.icon,
+                    size: 18,
+                    color: entry.color ?? context.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                ],
+                Expanded(
+                  child: Text(
+                    entry.text,
+                    style: ts.s14.copyWith(
+                      color: entry.color ?? context.colorScheme.onSurface,
+                    ),
+                  ),
                 ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  entry.text,
-                  style: ts.s14.copyWith(
-                    color: entry.color ?? context.colorScheme.onSurface),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -112,28 +174,66 @@ class _MenuRoute<T> extends PopupRoute<T> {
   }
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 200);
-
-  @override
-  Widget buildTransitions(BuildContext context, Animation<double> animation,
-      Animation<double> secondaryAnimation, Widget child) {
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (transitionDuration == Duration.zero) return child;
     return FadeTransition(
-      opacity: animation.drive(Tween<double>(begin: 0, end: 1)
-          .chain(CurveTween(curve: Curves.ease))),
+      opacity: animation.drive(
+        Tween<double>(begin: 0, end: 1).chain(CurveTween(curve: Curves.ease)),
+      ),
       child: child,
     );
   }
 }
 
+/// Position after text has wrapped so the last action stays in the window.
+class _MenuPosition extends SingleChildLayoutDelegate {
+  const _MenuPosition(this.anchor);
+
+  final Offset anchor;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) =>
+      constraints.loosen().deflate(const EdgeInsets.all(AppSpacing.sm));
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    double fit(double desired, double available) {
+      final inset = math.min(AppSpacing.sm, available / 2);
+      return desired.clamp(inset, available - inset);
+    }
+
+    return Offset(
+      fit(anchor.dx, size.width - childSize.width),
+      fit(anchor.dy, size.height - childSize.height),
+    );
+  }
+
+  @override
+  bool shouldRelayout(_MenuPosition oldDelegate) =>
+      anchor != oldDelegate.anchor;
+}
+
 class MenuEntry {
   final String text;
+
   /// A non-interactive heading above the first action in a group.
   final String? section;
   final IconData? icon;
   final Color? color;
   final void Function() onClick;
 
-  MenuEntry({required this.text, this.section, this.icon, this.color, required this.onClick});
+  MenuEntry({
+    required this.text,
+    this.section,
+    this.icon,
+    this.color,
+    required this.onClick,
+  });
 }
 
 class _MenuSection extends StatelessWidget {

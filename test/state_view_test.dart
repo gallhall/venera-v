@@ -57,6 +57,33 @@ void main() {
     expect(changed, isTrue);
   });
 
+  testWidgets('reduced motion shows a static loading indicator', (tester) async {
+    await tester.pumpWidget(frame(const MediaQuery(
+      data: MediaQueryData(disableAnimations: true),
+      child: ListFooter.loading(),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.hourglass_top_outlined), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+  });
+
+  testWidgets('narrow inline errors leave room for actions', (tester) async {
+    var retries = 0;
+    await tester.pumpWidget(frame(MediaQuery(
+      data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+      child: SizedBox(
+        width: 280,
+        child: AppErrorView.inline(
+          message: 'SocketException: Connection refused',
+          retry: () => retries++,
+        ),
+      ),
+    )));
+    await tester.tap(find.text('Retry'));
+    expect(retries, 1);
+    expect(find.text('Details').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('loading footer shows a spinner', (tester) async {
     await tester.pumpWidget(frame(const ListFooter.loading()));
     expect(find.byType(CircularProgressIndicator), findsOneWidget);

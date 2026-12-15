@@ -72,13 +72,13 @@ class _SearchResultPageState extends State<SearchResultPage> {
       suggestionsController.entry = OverlayEntry(
         builder: (context) {
           return Positioned(
-            top: context.padding.top + 72,
+            top: context.padding.top + 16 + MediaQuery.textScalerOf(context).scale(56),
             left: 0,
             right: 0,
             bottom: 0,
             child: Material(
-              child: _Suggestions(
-                controller: suggestionsController,
+              child: AppContentWidth(
+                child: _Suggestions(controller: suggestionsController),
               ),
             ),
           );
@@ -195,32 +195,58 @@ class _SearchResultPageState extends State<SearchResultPage> {
   }
 
   Widget buildAction() {
-    return Tooltip(
-      message: "Settings".tl,
-      child: IconButton.filledTonal(
-        icon: const Icon(Icons.tune_outlined),
-        onPressed: () async {
-          if (suggestionOverlay != null) {
-            suggestionsController.remove();
-          }
+    final source = ComicSource.find(sourceKey);
+    final filters = source?.searchPageData?.searchOptions ?? const <SearchOptions>[];
+    var count = 0;
+    for (var i = 0; i < filters.length && i < options.length; i++) {
+      if (options[i] != filters[i].defaultValue) count++;
+    }
+    Future<void> openSettings() async {
+      if (suggestionOverlay != null) {
+        suggestionsController.remove();
+      }
 
-          var previousOptions = List<String>.from(options);
-          var previousSourceKey = sourceKey;
-          await showDialog(
-            context: context,
-            useRootNavigator: true,
-            builder: (context) {
-              return _SearchSettingsDialog(state: this);
-            },
-          );
-          if (!previousOptions.isEqualTo(options) ||
-              previousSourceKey != sourceKey) {
-            text = checkAutoLanguage(controller.text);
-            controller.currentText = text;
-            setState(() {});
-          }
+      var previousOptions = List<String>.from(options);
+      var previousSourceKey = sourceKey;
+      await showDialog(
+        context: context,
+        useRootNavigator: true,
+        builder: (context) {
+          return _SearchSettingsDialog(state: this);
         },
-      ),
+      );
+      if (!previousOptions.isEqualTo(options) ||
+          previousSourceKey != sourceKey) {
+        text = checkAutoLanguage(controller.text);
+        controller.currentText = text;
+        setState(() {});
+      }
+    }
+
+    final icon = Badge.count(
+      count: count,
+      isLabelVisible: count > 0,
+      backgroundColor: context.colorScheme.primary,
+      textColor: context.colorScheme.onPrimary,
+      child: const Icon(Icons.tune_outlined),
+    );
+    if (context.width >= 600 && source != null) {
+      return Tooltip(
+        message: 'Settings'.tl,
+        child: FilledButton.tonalIcon(
+          onPressed: openSettings,
+          icon: icon,
+          label: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 160),
+            child: Text(source.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+        ),
+      );
+    }
+    return IconButton.filledTonal(
+      tooltip: 'Settings'.tl,
+      icon: icon,
+      onPressed: openSettings,
     );
   }
 }
@@ -474,24 +500,15 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
         children: [
           SectionCard(
             icon: Icons.manage_search_outlined,
+            dense: true,
             title: "Search in".tl,
             body: Wrap(
               spacing: 8,
               runSpacing: 8,
               children: sources.map((e) {
-                return ChoiceChip(
-                  label: Text(e.name.tl),
+                return AppChoiceChip(
+                  label: e.name.tl,
                   selected: searchTarget == e.key,
-                  showCheckmark: false,
-                  shape: const StadiumBorder(),
-                  side: BorderSide.none,
-                  backgroundColor: context.colorScheme.surfaceContainerHigh,
-                  selectedColor: context.colorScheme.secondaryContainer,
-                  labelStyle: TextStyle(
-                    color: searchTarget == e.key
-                        ? context.colorScheme.onSecondaryContainer
-                        : context.colorScheme.onSurfaceVariant,
-                  ),
                   onSelected: (_) {
                     setState(() {
                       searchTarget = e.key;
@@ -509,7 +526,7 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
                   },
                 );
               }).toList(),
-            ).fixWidth(double.infinity).paddingHorizontal(16),
+            ),
           ),
           buildSearchOptions(),
         ],
@@ -549,6 +566,7 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
     }
 
     return SectionCard(
+      dense: true,
       icon: Icons.tune_outlined,
       title: "Search options".tl,
       body: Column(

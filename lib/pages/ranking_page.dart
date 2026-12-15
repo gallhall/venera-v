@@ -66,20 +66,10 @@ class _RankingPageState extends State<RankingPage> {
     );
   }
 
-  Widget buildOptionItem(String text, String value, BuildContext context) {
-    return ChoiceChip(
-      label: Text(text),
+  Widget buildOptionItem(String text, String value) {
+    return AppChoiceChip(
+      label: text,
       selected: value == optionValue,
-      showCheckmark: false,
-      shape: const StadiumBorder(),
-      side: BorderSide.none,
-      backgroundColor: context.colorScheme.surfaceContainerHigh,
-      selectedColor: context.colorScheme.secondaryContainer,
-      labelStyle: TextStyle(
-        color: value == optionValue
-            ? context.colorScheme.onSecondaryContainer
-            : context.colorScheme.onSurface,
-      ),
       onSelected: (_) {
         if (value == optionValue) {
           return;
@@ -102,7 +92,7 @@ class _RankingPageState extends State<RankingPage> {
               for (var option in options.entries)
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: buildOptionItem(option.value.tl, option.key, context),
+                  child: buildOptionItem(option.value.tl, option.key),
                 ),
             ],
           ),

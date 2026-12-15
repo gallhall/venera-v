@@ -59,6 +59,29 @@ void main() {
 
   tearDownAll(() => DataSync.instance = null);
 
+  testWidgets('WebDAV masks the password and keeps edits when toggled', (
+    tester,
+  ) async {
+    SyncController.instance = SyncController.forTest();
+    addTearDown(() => SyncController.instance = null);
+    await tester.pumpWidget(const MaterialApp(home: WebdavSettings()));
+    final field = find.byType(TextField).at(2);
+    expect(tester.widget<TextField>(field).obscureText, isTrue);
+    await tester.enterText(field, 'edited');
+    final controller = tester.widget<TextField>(field).controller!;
+    controller.selection = const TextSelection.collapsed(offset: 2);
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).obscureText, isFalse);
+    expect(controller.selection.baseOffset, 2);
+    await tester.tap(find.byTooltip('Hide password'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).obscureText, isTrue);
+    expect(tester.widget<TextField>(field).controller!.text, 'edited');
+    expect((appdata.settings['webdav'] as List).last, 'pass');
+    expect((uploads, downloads), (0, 0));
+  });
+
   test('checking source updates at startup does not upload a backup', () async {
     appdata.implicitData['webdavAutoSync'] = true;
 

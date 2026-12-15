@@ -88,7 +88,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
                 },
               ),
             ),
-            SliverToBoxAdapter(child: buildFilters(context)),
+            SliverToBoxAdapter(child: buildFilters()),
             if (stats.works == 0)
               SliverFillRemaining(
                 hasScrollBody: false,
@@ -138,28 +138,20 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
     );
   }
 
-  Widget buildFilters(BuildContext context) {
-    final colors = context.colorScheme;
+  Widget buildFilters() {
     Widget chip(String text, bool selected, VoidCallback onTap) {
-      return ChoiceChip(
-        label: Text(text),
+      return AppChoiceChip(
+        label: text,
         selected: selected,
-        showCheckmark: false,
-        shape: const StadiumBorder(),
-        side: BorderSide.none,
-        backgroundColor: colors.surfaceContainerHigh,
-        selectedColor: colors.secondaryContainer,
-        labelStyle: TextStyle(
-          color: selected ? colors.onSecondaryContainer : colors.onSurface,
-        ),
         onSelected: (_) => setState(onTap),
       );
     }
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Wrap(
+        spacing: AppSpacing.xl,
+        runSpacing: AppSpacing.xs,
         children: [
           Wrap(
             spacing: 8,
@@ -177,7 +169,6 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             runSpacing: 8,
@@ -198,34 +189,66 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
 
   Widget buildSummary(BuildContext context, KindStats stats) {
     final colors = context.colorScheme;
-    Widget figure(String value, String label) {
-      return Expanded(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(value, style: ts.s18.copyWith(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 2),
-            Text(label, style: ts.s12.copyWith(color: colors.onSurfaceVariant)),
-          ],
-        ),
+    Widget figure(String value, String label, {bool primary = false}) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: ts.s12.copyWith(color: colors.onSurfaceVariant)),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            value,
+            style: ts.s20.copyWith(
+              fontWeight: FontWeight.w600,
+              color: primary ? colors.primary : colors.onSurface,
+            ),
+          ),
+        ],
       );
     }
 
-    var anime = kind == DurationKind.anime;
-    return AppCard(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          figure(
-            formatStatsDuration(stats.seconds),
-            anime ? 'Watching Time'.tl : 'Reading Time'.tl,
-          ),
-          figure(
+    final anime = kind == DurationKind.anime;
+    final duration = figure(
+      formatStatsDuration(stats.seconds),
+      anime ? 'Watching Time'.tl : 'Reading Time'.tl,
+      primary: true,
+    );
+    final counts = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: figure(
             '${stats.finished}',
             anime ? 'Episodes Watched'.tl : 'Chapters Read'.tl,
           ),
-          figure('${stats.works}', 'Works'.tl),
-        ],
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(child: figure('${stats.works}', 'Works'.tl)),
+      ],
+    );
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (constraints.maxWidth <
+              MediaQuery.textScalerOf(context).scale(20) * 16) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                duration,
+                const SizedBox(height: AppSpacing.md),
+                counts,
+              ],
+            );
+          }
+          return Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(flex: 3, child: duration),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(flex: 4, child: counts),
+            ],
+          );
+        },
       ),
     );
   }
@@ -301,7 +324,9 @@ class _BarChart extends StatelessWidget {
                                   140.0,
                                 ),
                           decoration: BoxDecoration(
-                            color: colors.primary,
+                            color: b.seconds == max
+                                ? colors.primary
+                                : colors.primary.withValues(alpha: 0.62),
                             borderRadius: const BorderRadius.vertical(
                               top: Radius.circular(AppRadius.xs),
                             ),

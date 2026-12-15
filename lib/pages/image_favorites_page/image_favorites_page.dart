@@ -127,6 +127,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
   @override
   void dispose() {
     ImageFavoriteManager().removeListener(updateImageFavorites);
+    controller.dispose();
     scrollController.dispose();
     super.dispose();
   }
@@ -194,6 +195,8 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
 
   @override
   Widget build(BuildContext context) {
+    final filtered = timeFilterSelect != TimeRange.all ||
+        numFilterSelect != numFilterList.first;
     List<Widget> selectActions = [
       IconButton(
         icon: const Icon(Icons.select_all_outlined),
@@ -229,9 +232,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
               Tooltip(
                 message: "Sort".tl,
                 child: IconButton(
-                  isSelected:
-                      timeFilterSelect != TimeRange.all ||
-                      numFilterSelect != numFilterList[0],
+                  isSelected: filtered,
                   icon: const Icon(Icons.sort_outlined),
                   onPressed: sort,
                 ),
@@ -265,9 +266,12 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
                 },
               ),
             ),
-            title: AppBadge(
-              selectedImageFavorites.length.toString(),
-              highlighted: true,
+            title: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: AppBadge(
+                selectedImageFavorites.length.toString(),
+                highlighted: true,
+              ),
             ),
             actions: selectActions,
           )
@@ -281,7 +285,6 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
                   controller.clear();
                   setState(() {
                     searchMode = false;
-                    controller.clear();
                     updateImageFavorites();
                   });
                 },
@@ -289,9 +292,20 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
             ),
             title: TextField(
               autofocus: true,
+              textInputAction: TextInputAction.search,
               controller: controller,
               decoration: InputDecoration(
                 hintText: "Search".tl,
+                suffixIcon: keyword.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear'.tl,
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          controller.clear();
+                          updateImageFavorites();
+                        },
+                      ),
                 filled: true,
                 fillColor: context.colorScheme.surfaceContainerHigh,
                 contentPadding: const EdgeInsets.symmetric(
@@ -299,15 +313,15 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
                   vertical: 10,
                 ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   borderSide: BorderSide.none,
                 ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   borderSide: BorderSide.none,
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.xl),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                   borderSide: BorderSide(color: context.colorScheme.primary),
                 ),
               ),
@@ -328,25 +342,23 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
                     avatar: const Icon(Icons.sort, size: 18),
                     label: Text(sortType.value.tl),
                     side: BorderSide.none,
-                    backgroundColor: context.colorScheme.surfaceContainerHigh,
+                    backgroundColor: context.colorScheme.surfaceContainer,
                     onPressed: sort,
                   ),
                   ActionChip(
                     avatar: const Icon(Icons.filter_list, size: 18),
                     label: Text('Filter'.tl),
                     side: BorderSide.none,
-                    backgroundColor:
-                        timeFilterSelect != TimeRange.all ||
-                            numFilterSelect != numFilterList[0]
-                        ? context.colorScheme.secondaryContainer
-                        : context.colorScheme.surfaceContainerHigh,
-                    onPressed: sort,
+                    backgroundColor: filtered
+                        ? context.colorScheme.primaryContainer
+                        : context.colorScheme.surfaceContainer,
+                    onPressed: () => sort(showFilters: true),
                   ),
                 ],
               ),
             ),
           ),
-        if (comics.isEmpty)
+        if (comics.isEmpty && (!searchMode || keyword.isNotEmpty))
           SliverToBoxAdapter(
             child: AppEmptyView.inline(
               searchMode ? 'No results'.tl : 'No image favorites'.tl,
@@ -396,11 +408,12 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
     );
   }
 
-  void sort() {
+  void sort({bool showFilters = false}) {
     showDialog(
       context: context,
       builder: (context) {
         return _ImageFavoritesDialog(
+          showFilters: showFilters,
           initSortType: sortType,
           initTimeFilterSelect: timeFilterSelect,
           initNumFilterSelect: numFilterSelect,
@@ -420,12 +433,14 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
 
 class _ImageFavoritesDialog extends StatefulWidget {
   const _ImageFavoritesDialog({
+    required this.showFilters,
     required this.initSortType,
     required this.initTimeFilterSelect,
     required this.initNumFilterSelect,
     required this.updateConfig,
   });
 
+  final bool showFilters;
   final ImageFavoriteSortType initSortType;
   final TimeRange initTimeFilterSelect;
   final int initNumFilterSelect;
@@ -472,6 +487,7 @@ class _ImageFavoritesDialogState extends State<_ImageFavoritesDialog> {
     );
     return ContentDialog(
       content: DefaultTabController(
+        initialIndex: widget.showFilters ? 1 : 0,
         length: 2,
         child: Column(
           mainAxisSize: MainAxisSize.min,

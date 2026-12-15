@@ -11,6 +11,11 @@ abstract final class MediaOverlayColors {
   static const shade = Color(0x8A000000);
   static const dim = Color(0x66000000);
   static const warning = Colors.redAccent;
+
+  static Color background(BuildContext context, {bool light = false}) {
+    if (MediaQuery.highContrastOf(context)) return Colors.black;
+    return light ? scrimLight : scrim;
+  }
 }
 
 /// The one pill for text/icon hints and small buttons over media.
@@ -76,7 +81,7 @@ class MediaPill extends StatelessWidget {
     if (onTap == null) {
       return DecoratedBox(
         decoration: BoxDecoration(
-          color: MediaOverlayColors.scrim,
+          color: MediaOverlayColors.background(context),
           borderRadius: radius,
         ),
         child: body,
@@ -87,7 +92,7 @@ class MediaPill extends StatelessWidget {
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: Material(
-          color: MediaOverlayColors.scrim,
+          color: MediaOverlayColors.background(context),
           borderRadius: radius,
           clipBehavior: Clip.antiAlias,
           child: InkWell(onTap: onTap, borderRadius: radius, child: body),
@@ -98,6 +103,69 @@ class MediaPill extends StatelessWidget {
       button = Tooltip(message: tooltip!, child: button);
     }
     return button;
+  }
+}
+
+/// Reserve room for the page number before truncating the chapter title.
+class ReaderInfoRow extends StatelessWidget {
+  const ReaderInfoRow({super.key, this.chapter, this.pages, this.status});
+
+  final String? chapter;
+  final String? pages;
+  final Widget? status;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: pages == null
+          ? MainAxisAlignment.end
+          : MainAxisAlignment.spaceBetween,
+      children: [
+        if (pages != null)
+          Flexible(
+            flex: 3,
+            child: MediaPill(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final number = Text(
+                    pages!,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  );
+                  final fontSize = MediaQuery.textScalerOf(context).scale(14);
+                  if (chapter?.isNotEmpty != true ||
+                      constraints.maxWidth < fontSize * pages!.length + AppSpacing.sm) {
+                    return FittedBox(fit: BoxFit.scaleDown, child: number);
+                  }
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 220),
+                          child: Text(
+                            chapter!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: AppSpacing.sm),
+                      number,
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        if (status != null) ...[
+          if (pages != null) const SizedBox(width: AppSpacing.sm),
+          Flexible(
+            flex: 2,
+            child: FittedBox(fit: BoxFit.scaleDown, child: MediaPill(child: status)),
+          ),
+        ],
+      ],
+    );
   }
 }
 
@@ -131,12 +199,8 @@ class MediaRoundButton extends StatelessWidget {
         iconSize: iconSize,
         foregroundColor: MediaOverlayColors.content,
         disabledForegroundColor: MediaOverlayColors.content,
-        backgroundColor: light
-            ? MediaOverlayColors.scrimLight
-            : MediaOverlayColors.scrim,
-        disabledBackgroundColor: light
-            ? MediaOverlayColors.scrimLight
-            : MediaOverlayColors.scrim,
+        backgroundColor: MediaOverlayColors.background(context, light: light),
+        disabledBackgroundColor: MediaOverlayColors.background(context, light: light),
         shape: const CircleBorder(),
       ),
     );
