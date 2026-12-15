@@ -268,12 +268,12 @@ Use `Video.sniff` for anything else, e.g. a `match` pattern or a script.
 
 ### How it works
 
-- The page runs in a hidden webview (WebView2 on Windows, the system webview on Android, WKWebView on iOS and macOS) with the app's proxy and its own cookies, shared with webview logins.
-- Requests are intercepted natively on Android and Windows, including the ones of iframes and media elements. On iOS and macOS, a script in every frame reports `fetch`, `XMLHttpRequest` and `<video>` urls instead.
+- Outside Linux, the page runs in a hidden webview (WebView2 on Windows, the system webview on Android, WKWebView on iOS and macOS) with the app's proxy and its own cookies, shared with webview logins.
+- Linux uses an offscreen WebKitGTK view (webkit2gtk-4.1, version 2.40 or later). Each sniff has a private cookie jar shared with its nested pages. It does not inherit webview logins.
+- Requests are intercepted natively on Android, Linux and Windows, including the ones of iframes and media elements. On iOS and macOS, a script in every frame reports `fetch`, `XMLHttpRequest` and `<video>` urls instead.
 - Videos in the page are started muted, as many players only request the stream on play.
-- The result has the Referer the page sent, as many CDNs answer 403 to a Referer from another site, including to a page that sends none. On Android it is read from the intercepted request. Elsewhere, and for streams the script reports before they are intercepted, it follows the frame's referrer policy from `<meta name="referrer">` (legacy values such as `never` included) or the `fetch` call: none for `no-referrer`, the page's origin for `origin` (or for a stream on another site with `strict-origin`, `origin-when-cross-origin`...), and the page's url otherwise. A `Referrer-Policy` response header is only seen on Android. `referrerpolicy` on a `<video>` element changes nothing, in browsers neither.
+- The result has the Referer the page sent, as many CDNs answer 403 to a Referer from another site, including to a page that sends none. On Android and Linux it is read from the intercepted request. Linux uses the final URL after redirects and looks up cookies for that URL. Elsewhere, and for streams the script reports before they are intercepted, it follows the frame's referrer policy from `<meta name="referrer">` (legacy values such as `never` included) or the `fetch` call: none for `no-referrer`, the page's origin for `origin` (or for a stream on another site with `strict-origin`, `origin-when-cross-origin`...), and the page's url otherwise. Native requests on Android and Linux reflect the HTTP `Referrer-Policy` header. `referrerpolicy` on a `<video>` element changes nothing, in browsers neither.
 - Sniffing takes seconds, and `loadPlayInfo` is called every time an episode is played or downloaded. Prefer reading the stream url from the page or an API when you can.
-- Not available on Linux: `Video.sniff` throws.
 
 You can try a page in **Settings > Debug > Video Player Test > Web Page Sniffing**.
 

@@ -39,4 +39,4 @@ Rule API levels up to 9, the same as Kazumi at the time of writing:
 
 Not supported yet: captcha verification. `muliSources`, `useWebview` and `useNativePlayer` are ignored, as in recent Kazumi versions.
 
-On Linux, where web page sniffing is not supported, only episodes whose url is a stream can be played.
+On Linux, direct streams bypass the browser. For player pages, WebKitGTK runs in a private session and passes the stream cookies, Origin and observed Referer to playback and downloads. An explicit rule `referer` takes priority.

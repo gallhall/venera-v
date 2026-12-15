@@ -51,7 +51,7 @@ class VideoSniffResult {
 /// Opens a web page in a hidden webview and waits for the video stream it
 /// requests, for sites whose player builds the stream url in the page.
 ///
-/// Requests are intercepted natively on Android and Windows, frames
+/// Requests are intercepted natively on Android, Linux and Windows, frames
 /// included. On iOS and macOS, and as a fallback, a script in each frame
 /// reports `fetch`, `XMLHttpRequest` and media element urls. The script
 /// also reports HLS playlists by their content, for urls without an
@@ -375,7 +375,8 @@ class VideoSniffer {
       throw const WebSniffingUnsupportedException();
     }
     final operation = VideoSniffOperation<VideoSniffResult>(
-      (error, stack) => Log.warning('Video Sniffer', 'Could not close page: $error'),
+      (error, stack) =>
+          Log.warning('Video Sniffer', 'Could not close page: $error'),
     );
     InAppWebViewController? controller;
     // What the page loaded, for the log when no stream is found.
@@ -433,7 +434,9 @@ class VideoSniffer {
       streamUrl = candidate.url;
       // Native request headers can preserve an intentionally omitted Referer.
       // With a frame report, derive it from the page and its policy.
-      if (App.isAndroid) requestHeaders ??= intercepted[streamUrl];
+      if (App.isAndroid || App.isLinux) {
+        requestHeaders ??= intercepted[streamUrl];
+      }
       var refererKnown =
           (App.isAndroid || App.isLinux) && requestHeaders != null;
       var replay = replayHeaders(requestHeaders);
@@ -543,6 +546,16 @@ class VideoSniffer {
         kind,
         policy,
       ) {
+        // A generic response (e.g. text/plain without a file extension)
+        // may only become identifiable when JS reads its playlist body.
+        // Keep the final request, including an intentionally absent Referer.
+        if (headers != null) {
+          if (intercepted.length >= 1000 &&
+              !intercepted.containsKey(reported)) {
+            intercepted.remove(intercepted.keys.first);
+          }
+          intercepted[reported] = replayHeaders(headers);
+        }
         // For a plain JS request, wait for the actual resource so we can
         // replay its headers and use the final URL after any redirect.
         if (kind == 'request' &&
