@@ -30,20 +30,15 @@ class _MenuRoute<T> extends PopupRoute<T> {
   @override
   Widget buildPage(BuildContext context, Animation<double> animation,
       Animation<double> secondaryAnimation) {
-    var width = entries.first.icon == null ? 216.0 : 242.0;
     final size = MediaQuery.of(context).size;
-    var left = location.dx;
-    if (left < 10) {
-      left = 10;
-    } 
-    if (left + width > size.width - 10) {
-      left = size.width - width - 10;
-    }
-    var top = location.dy;
-    var height = 16 + entryHeight * entries.length;
-    if (top + height > size.height - 15) {
-      top = size.height - height - 15;
-    }
+    final sections = entries.where((e) => e.section != null).length;
+    final preferredWidth = sections > 0
+        ? 276.0
+        : entries.first.icon == null ? 216.0 : 242.0;
+    final width = math.min(math.max(0.0, size.width - 20), preferredWidth);
+    final left = math.max(10.0, math.min(location.dx, size.width - width - 10));
+    final height = 16 + entryHeight * entries.length + sections * 32;
+    final top = math.max(10.0, math.min(location.dy, size.height - height - 15));
     return Stack(
       children: [
         Positioned(
@@ -56,12 +51,24 @@ class _MenuRoute<T> extends PopupRoute<T> {
             surfaceTintColor: context.colorScheme.surface.withValues(alpha: 0),
             borderRadius: BorderRadius.circular(AppRadius.md),
             clipBehavior: Clip.antiAlias,
-            child: Container(
+            child: SizedBox(
               width: width,
-              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: entries.map((e) => buildEntry(e, context)).toList(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: math.max(0, size.height - top - 10)),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      for (final entry in entries) ...[
+                        if (entry.section case final String section)
+                          _MenuSection(section, compact: true),
+                        buildEntry(entry, context),
+                      ],
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -77,8 +84,8 @@ class _MenuRoute<T> extends PopupRoute<T> {
         Navigator.of(context).pop();
         entry.onClick();
       },
-      child: SizedBox(
-        height: entryHeight,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: entryHeight),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(
@@ -90,10 +97,12 @@ class _MenuRoute<T> extends PopupRoute<T> {
                   color: entry.color ?? context.colorScheme.onSurface,
                 ),
               const SizedBox(width: 12),
-              Text(
-                entry.text,
-                style: ts.s14.copyWith(
-                  color: entry.color ?? context.colorScheme.onSurface),
+              Expanded(
+                child: Text(
+                  entry.text,
+                  style: ts.s14.copyWith(
+                    color: entry.color ?? context.colorScheme.onSurface),
+                ),
               ),
             ],
           ),
@@ -118,9 +127,33 @@ class _MenuRoute<T> extends PopupRoute<T> {
 
 class MenuEntry {
   final String text;
+  /// A non-interactive heading above the first action in a group.
+  final String? section;
   final IconData? icon;
   final Color? color;
   final void Function() onClick;
 
-  MenuEntry({required this.text, this.icon, this.color, required this.onClick});
+  MenuEntry({required this.text, this.section, this.icon, this.color, required this.onClick});
+}
+
+class _MenuSection extends StatelessWidget {
+  const _MenuSection(this.text, {this.compact = false});
+
+  final String text;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    header: true,
+    child: Padding(
+      padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 24, vertical: 8),
+      child: Text(
+        text,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: context.colorScheme.primary,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+  );
 }

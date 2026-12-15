@@ -1,13 +1,11 @@
 import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'package:flutter/material.dart';
 import 'package:sliver_tools/sliver_tools.dart';
-import 'package:url_launcher/url_launcher_string.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/consts.dart';
-import 'package:venera/foundation/favorites.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/foundation/local.dart';
 import 'package:venera/foundation/log.dart';
@@ -24,12 +22,11 @@ import 'package:venera/pages/sync_page.dart';
 import 'package:venera/foundation/sync/sync_controller.dart';
 import 'package:venera/pages/watch_later_page.dart';
 import 'package:venera/utils/data_sync.dart';
-import 'package:venera/utils/import_comic.dart';
-import 'package:venera/utils/import_video.dart';
 import 'package:venera/utils/tags_translation.dart';
 import 'package:venera/utils/translations.dart';
 
 import 'local_comics_page.dart';
+import 'local_import.dart';
 import 'package:venera/network/download_queue.dart';
 
 class HomePage extends StatefulWidget {
@@ -824,7 +821,7 @@ class _LocalState extends State<_Local> {
         onTap: () => context.to(() => const LocalComicsPage()),
         actions: [
           if (count > 0) AppBadge(count.toString()),
-          if (local.isNotEmpty) buildImportButton(),
+          if (local.isNotEmpty) const LocalImportButton(compact: true),
         ],
         bodyPadding: EdgeInsets.zero,
         body: Column(
@@ -876,7 +873,7 @@ class _LocalState extends State<_Local> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    buildImportButton(),
+                    const LocalImportButton(compact: true),
                   ],
                 ),
               ),
@@ -884,199 +881,6 @@ class _LocalState extends State<_Local> {
         ),
       ),
     );
-  }
-
-  Widget buildImportButton() {
-    return FilledButton.tonal(
-      onPressed: import,
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 36),
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        visualDensity: VisualDensity.compact,
-      ),
-      child: Text('Import'.tl),
-    );
-  }
-
-  void import() {
-    showDialog(
-      barrierDismissible: false,
-      context: App.rootContext,
-      builder: (context) {
-        return const ImportComicsWidget();
-      },
-    );
-  }
-}
-
-class ImportComicsWidget extends StatefulWidget {
-  const ImportComicsWidget({super.key, this.initialType = 0});
-
-  final int initialType;
-
-  @override
-  State<ImportComicsWidget> createState() => ImportComicsWidgetState();
-}
-
-class ImportComicsWidgetState extends State<ImportComicsWidget> {
-  late int type = widget.initialType;
-
-  bool loading = false;
-
-  var key = GlobalKey();
-
-  var height = 200.0;
-
-  var folders = LocalFavoritesManager().folderNames;
-
-  String? selectedFolder;
-
-  bool copyToLocalFolder = true;
-
-  bool cancelled = false;
-
-  @override
-  void dispose() {
-    loading = false;
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    String info = [
-      "Select a directory which contains the comic files.".tl,
-      "Select a directory which contains the comic directories.".tl,
-      "Select an archive file (cbz, zip, 7z, cb7)".tl,
-      "Select a directory which contains multiple archive files.".tl,
-      "Select an EhViewer database and a download folder.".tl,
-      "Scan the current local path and restore the local database.".tl,
-      "Select video files. Subtitles and a cover picked with them are matched by name.".tl,
-      "Select a folder of videos. Each video is an episode, in the order of the file names.".tl,
-    ][type];
-    List<String> importMethods = [
-      "Single Comic".tl,
-      "Multiple Comics".tl,
-      "An archive file".tl,
-      "Multiple archive files".tl,
-      "EhViewer downloads".tl,
-      "Restore local downloads".tl,
-      "Video files".tl,
-      "Video folder".tl,
-    ];
-
-    return ContentDialog(
-      dismissible: !loading,
-      title: "Import Comics".tl,
-      content: loading
-          ? SizedBox(
-              width: 600,
-              height: height,
-              child: const Center(
-                child: CircularProgressIndicator(),
-              ),
-            )
-          : RadioGroup<int>(
-              groupValue: type,
-              onChanged: (value) {
-                setState(() {
-                  type = value ?? type;
-                  if (type == 5) {
-                    selectedFolder = null;
-                  }
-                });
-              },
-              child: Column(
-                key: key,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(width: 600),
-                  ...List.generate(importMethods.length, (index) {
-                    return RadioListTile<int>(
-                      title: Text(importMethods[index]),
-                      value: index,
-                    );
-                  }),
-                  if (type != 4 && type != 5)
-                    ListTile(
-                      title: Text("Add to favorites".tl),
-                      trailing: Select(
-                        current: selectedFolder,
-                        values: folders,
-                        minWidth: 112,
-                        onTap: (v) {
-                          setState(() {
-                            selectedFolder = folders[v];
-                          });
-                        },
-                      ),
-                    ).paddingHorizontal(8),
-                  if (!App.isIOS &&
-                      !App.isMacOS &&
-                      type != 2 &&
-                      type != 3 &&
-                      type != 5 &&
-                      type < 6)
-                    CheckboxListTile(
-                        enabled: true,
-                        title: Text("Copy to app local path".tl),
-                        value: copyToLocalFolder,
-                        onChanged: (v) {
-                          setState(() {
-                            copyToLocalFolder = !copyToLocalFolder;
-                          });
-                        }).paddingHorizontal(8),
-                  const SizedBox(height: 8),
-                  Text(info).paddingHorizontal(24),
-                ],
-              ),
-          ),
-      actions: [
-        TextButton.icon(
-          icon: const Icon(Icons.help_outline, size: 18),
-          label: Text("help".tl),
-          onPressed: () {
-            launchUrlString(
-                "https://github.com/gallhall/venera-v/blob/master/doc/import_comic.md");
-          },
-        ).paddingRight(8),
-        FilledButton(
-          onPressed: loading ? null : selectAndImport,
-          child: LoadingButtonChild(
-            isLoading: loading,
-            color: context.colorScheme.onPrimary,
-            child: Text("Select".tl),
-          ),
-        )
-      ],
-    );
-  }
-
-  void selectAndImport() async {
-    height = key.currentContext!.size!.height;
-
-    setState(() {
-      loading = true;
-    });
-    var importer = ImportComic(
-        selectedFolder: selectedFolder, copyToLocal: copyToLocalFolder);
-    var result = switch (type) {
-      0 => await importer.directory(true),
-      1 => await importer.directory(false),
-      2 => await importer.cbz(),
-      3 => await importer.multipleCbz(),
-      4 => await importer.ehViewer(),
-      5 => await importer.localDownloads(),
-      6 => await ImportVideo(selectedFolder: selectedFolder).files(),
-      7 => await ImportVideo(selectedFolder: selectedFolder).folder(),
-      int() => true,
-    };
-    if (result) {
-      context.pop();
-    } else {
-      setState(() {
-        loading = false;
-      });
-    }
   }
 }
 
