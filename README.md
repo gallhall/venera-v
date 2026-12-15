@@ -5,14 +5,16 @@
 
 English | [简体中文](README.zh-CN.md)
 
-A comic and video reader that supports local and network content.
+A cross-platform comic reader and video player with local imports, online reading and streaming, offline downloads, and WebDAV sync across devices.
 
 venera-v is a fork of [venera](https://github.com/venera-app/venera), which is no longer maintained.
-It keeps everything venera does and adds video playback.
+It keeps everything venera does and adds video playback and anime library management.
+
+[Download the latest release](https://github.com/gallhall/venera-v/releases/latest) · [Quick start](#quick-start) · [Build from source](#build-from-source)
 
 ## Features
 - Read local comics
-- Use javascript to create comic sources
+- Use JavaScript to create comic sources
 - Read comics from network sources
 - Manage favorite comics
 - Download comics
@@ -43,8 +45,41 @@ It keeps everything venera does and adds video playback.
 - Styled ASS/SSA subtitles, and a CJK font on every platform
 - Cache management by anime and episode
 
+## Quick start
+
+### Import local media
+Choose **Import** on the home screen's Local card or in the **Local** toolbar. The import button stays visible even when the library is empty. The download button next to it opens the download manager.
+
+| Category | Import options |
+|---|---|
+| Comics | A single comic, multiple comics, one archive, multiple archives |
+| Video | Video files, a video folder |
+| Other imports | EhViewer downloads, restore local downloads |
+
+### Download anime and find episodes
+1. Open an anime's details, choose **Download**, and select an episode that isn't cached yet.
+2. On the **Data sources** screen, choose **BT resources** or **Online**. A match for the current playback source and title appears first with a **Playing** badge. Retry failed sources at the bottom of the list.
+3. To switch episodes, select the episode number below the search field. Lists with 12 or more options have their own search field. Enter an episode number or title, or clear the field to return to your selection.
+
+On desktop, press `Ctrl + F` or `Command + F` on macOS to focus the list's search field again. Press Enter to select a single match. In context menus, use ↑ / ↓ to move, Home / End to jump to the first or last item, Enter to confirm, and Esc to close.
+
+### Sync devices with WebDAV
+Open **Settings → APP → Data Sync** on each device and configure the same WebDAV directory. Open **Two-way Sync** and choose **Sync now**. This screen shows the sync status and the last sync time. Enable **Automatic sync** to sync periodically while the app is in the foreground.
+
+Open **Advanced management** to resolve conflicts, review possible deletions, view logs, or manage devices, sync archives, and restore points.
+
+**Restoring a full backup replaces local data.** Use **Two-way Sync** to merge records across devices.
+
 ## Download
-Installers for Android, iOS, Windows, macOS and Linux (deb, Arch) are on the [Releases](https://github.com/gallhall/venera-v/releases) page.
+[Download the latest release](https://github.com/gallhall/venera-v/releases/latest) or browse [previous releases](https://github.com/gallhall/venera-v/releases).
+
+| Platform | File |
+|---|---|
+| Android | `.apk` (choose the universal build if unsure of the device architecture) |
+| iOS | `.ipa` (requires signing before installation) |
+| Windows | `.exe` installer or `.zip` archive |
+| macOS | `.dmg` |
+| Linux | `.deb` (x64 or arm64) or `.pkg.tar.zst` for Arch Linux |
 
 venera-v installs as its own app (`com.github.gallhall.venerav` on Android), so it can be installed next to venera.
 

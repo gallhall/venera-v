@@ -5,14 +5,16 @@
 
 [English](README.md) | 简体中文
 
-一个支持本地和网络内容的漫画与视频阅读器。
+跨平台漫画阅读器和视频播放器，支持本地导入、在线阅读与播放、离线下载和 WebDAV 多设备同步。
 
 venera-v 是 [venera](https://github.com/venera-app/venera) 的分支，venera 已停止维护。
-venera-v 保留了 venera 的全部功能，并增加了视频播放。
+venera-v 保留了 venera 的全部功能，并增加了视频播放和番剧管理。
+
+[下载最新版](https://github.com/gallhall/venera-v/releases/latest) · [使用指南](#使用指南) · [从源码构建](#从源码构建)
 
 ## 功能
 - 阅读本地漫画
-- 使用 javascript 编写漫画源
+- 使用 JavaScript 编写漫画源
 - 从网络漫画源阅读漫画
 - 管理收藏的漫画
 - 下载漫画
@@ -43,8 +45,41 @@ venera-v 保留了 venera 的全部功能，并增加了视频播放。
 - ASS/SSA 特效字幕，各平台内置中日韩字体
 - 按番剧和剧集管理缓存
 
+## 使用指南
+
+### 导入本地作品
+在首页的本地卡片或「本地」页面点击「导入」。即使还没有作品，工具栏也会显示导入按钮。旁边的下载按钮直接打开下载管理。
+
+| 分类 | 导入方式 |
+|---|---|
+| 漫画 | 单部漫画、多部漫画、单个压缩包、多个压缩包 |
+| 视频 | 视频文件、视频文件夹 |
+| 其他导入 | EhViewer 下载、恢复本地下载 |
+
+### 下载番剧与查找剧集
+1. 打开番剧详情，点击「下载」，选择尚未缓存的剧集。
+2. 在「数据源」页面选择「BT 资源」或「在线」。在线列表会将匹配的当前播放项置顶并标注「播放中」。加载失败的来源可在列表底部重试。
+3. 想换一集时，点击搜索框下方的集数按钮。选项达到 12 个时，可以在弹出的列表里输入集数或名称。清空搜索会回到原选项。
+
+在桌面端，按 `Ctrl + F`（macOS 上也可按 `Command + F`）可重新聚焦列表的搜索框。只有一个匹配项时，按回车即可选中。在右键菜单中，可用 ↑ / ↓ 移动、Home / End 跳到首尾、Enter 确认、Esc 关闭。
+
+### 使用 WebDAV 同步多台设备
+在各设备上打开「设置 → 应用 → 数据同步」，填写同一个 WebDAV 同步目录的连接信息。进入「双向同步」后点击「立即同步」，可查看同步状态和上次同步时间。开启「自动同步」后，应用在前台时会定期同步。
+
+需要处理冲突、确认疑似删除的记录或查看同步日志时，打开「高级管理」。这里也可以管理设备、同步存档和恢复点。
+
+**恢复完整备份会替换本机数据。** 日常合并多台设备的记录请使用「双向同步」。
+
 ## 下载
-Android、iOS、Windows、macOS 和 Linux（deb、Arch）的安装包在 [Releases](https://github.com/gallhall/venera-v/releases) 页面。
+[下载最新版](https://github.com/gallhall/venera-v/releases/latest) 或查看[历史版本](https://github.com/gallhall/venera-v/releases)。
+
+| 平台 | 文件 |
+|---|---|
+| Android | `.apk`，不确定设备架构时选择通用版 |
+| iOS | `.ipa`，需自行签名安装 |
+| Windows | `.exe` 安装包或 `.zip` 压缩包 |
+| macOS | `.dmg` |
+| Linux | `.deb`（x64、arm64）或 Arch 的 `.pkg.tar.zst` |
 
 venera-v 是独立的应用（Android 包名为 `com.github.gallhall.venerav`），可以和 venera 同时安装。
 
