@@ -8,7 +8,7 @@ import 'package:venera/foundation/log.dart';
 import 'package:venera/pages/comic_details_page/comic_page.dart';
 import 'package:venera/pages/downloading_page.dart';
 import 'package:venera/pages/favorites/favorites_page.dart';
-import 'package:venera/pages/home_page.dart';
+import 'package:venera/pages/local_import.dart';
 import 'package:venera/pages/video/video_export.dart';
 import 'package:venera/utils/cbz.dart';
 import 'package:venera/utils/epub.dart';
@@ -147,17 +147,6 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
     ]);
   }
 
-  Future<void> importVideo(int type) async {
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => ImportComicsWidget(initialType: type),
-    );
-    if (mounted) {
-      update();
-    }
-  }
-
   void selectAll() {
     setState(() {
       selectedComics = comics.asMap().map((k, v) => MapEntry(v, true));
@@ -182,6 +171,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
   @override
   Widget build(BuildContext context) {
     List<Widget> selectActions = [
+      const LocalImportButton.icon(),
       buildMultiSelectMenu(),
     ];
 
@@ -201,28 +191,11 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
         message: "Sort".tl,
         child: IconButton(icon: const Icon(Icons.sort), onPressed: sort),
       ),
-      MenuButton(
-        icon: Icons.download_outlined,
-        tooltip: "Import and downloads".tl,
-        entries: [
-          MenuEntry(
-            icon: Icons.video_file_outlined,
-            text: "Import video files".tl,
-            onClick: () => importVideo(6),
-          ),
-          MenuEntry(
-            icon: Icons.video_library_outlined,
-            text: "Import video folder".tl,
-            onClick: () => importVideo(7),
-          ),
-          MenuEntry(
-            icon: Icons.download_outlined,
-            text: "Downloading".tl,
-            onClick: () {
-              showSubPage(context, const DownloadingPage());
-            },
-          ),
-        ],
+      const LocalImportButton.icon(),
+      IconButton(
+        icon: const Icon(Icons.download_outlined),
+        tooltip: "Downloads".tl,
+        onPressed: () => showSubPage(context, const DownloadingPage()),
       ),
     ];
 
@@ -348,7 +321,9 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
                           ),
                         ),
                       ),
-                actions: multiSelectMode ? selectActions : null,
+                actions: multiSelectMode
+                    ? selectActions
+                    : const [LocalImportButton.icon()],
               ),
             ),
           if (comics.isEmpty)
@@ -369,14 +344,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
                         ),
                       ),
                       const SizedBox(height: 16),
-                      FilledButton.tonal(
-                        onPressed: () => showDialog(
-                          context: App.rootContext,
-                          barrierDismissible: false,
-                          builder: (context) => const ImportComicsWidget(),
-                        ),
-                        child: Text("Import".tl),
-                      ),
+                      const LocalImportButton(),
                     ],
                   ),
                 ),

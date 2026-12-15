@@ -366,8 +366,11 @@ Future<void> showActionSheet(
               child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final entry in entries)
+                    for (final entry in entries) ...[
+                      if (entry.section case final String section)
+                        _MenuSection(section),
                       InkWell(
                         onTap: () {
                           if (chosen != null) {
@@ -403,6 +406,7 @@ Future<void> showActionSheet(
                           ),
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),
