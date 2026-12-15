@@ -149,7 +149,7 @@ class NaviPaneState extends State<NaviPane>
   @override
   void initState() {
     controller = AnimationController(
-      duration: const Duration(milliseconds: 250),
+      duration: AppDuration.layout,
       lowerBound: 0,
       upperBound: 3,
       vsync: this,
@@ -194,7 +194,10 @@ class NaviPaneState extends State<NaviPane>
           controller.stop();
         }
       }
-      controller.animateTo(target);
+      controller.animateTo(
+        target,
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : null,
+      );
       animationTarget = target;
     }
   }
@@ -223,6 +226,8 @@ class NaviPaneState extends State<NaviPane>
       popGesture: App.isIOS && context.width >= changePoint,
       child: AnimatedBuilder(
         animation: controller,
+        // Only the rail and the content inset change during this transition.
+        child: buildMainView(),
         builder: (context, child) {
           final value = controller.value;
           Widget content = Stack(
@@ -231,14 +236,17 @@ class NaviPaneState extends State<NaviPane>
                 left: _kFoldedSideBarWidth * ((value - 2.0).clamp(-1.0, 0.0)),
                 top: 0,
                 bottom: 0,
-                child: buildLeft(),
+                child: ExcludeFocus(
+                  excluding: value < 2,
+                  child: buildLeft(),
+                ),
               ),
               Positioned.fill(
                 left:
                     _kFoldedSideBarWidth * ((value - 1).clamp(0, 1)) +
                     (_kSideBarWidth - _kFoldedSideBarWidth) *
                         ((value - 2).clamp(0, 1)),
-                child: buildMainView(),
+                child: child!,
               ),
             ],
           );
@@ -254,9 +262,11 @@ class NaviPaneState extends State<NaviPane>
     );
   }
 
+  final _heroController = MaterialApp.createMaterialHeroController();
+
   Widget buildMainView() {
     return HeroControllerScope(
-      controller: MaterialApp.createMaterialHeroController(),
+      controller: _heroController,
       child: ValueListenableBuilder(
         valueListenable: DownloadNotification.keepAppOpen,
         builder: (context, keepAppOpen, child) => PopScope(
@@ -338,7 +348,7 @@ class NaviPaneState extends State<NaviPane>
 
   Widget buildBottom() {
     return Material(
-      color: context.colorScheme.surfaceContainer,
+      color: context.colorScheme.surfaceContainerLow,
       textStyle: Theme.of(context).textTheme.labelSmall,
       elevation: 0,
       child: SizedBox(
@@ -450,37 +460,40 @@ class _SideNaviWidget extends StatelessWidget {
         fontWeight: enabled ? FontWeight.w600 : FontWeight.w500,
       ),
     );
-    return Material(
-      color: Colors.transparent,
-      child: Ink(
-        decoration: BoxDecoration(
-          color: enabled ? colors.secondaryContainer : Colors.transparent,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
-        ),
+    final radius = BorderRadius.circular(AppRadius.md);
+    return Semantics(
+      selected: enabled,
+      button: true,
+      child: Material(
+        color: enabled ? colors.secondaryContainer : Colors.transparent,
+        animationDuration: AppDuration.motion(context, AppDuration.fast),
+        borderRadius: radius,
         child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+          borderRadius: radius,
           onTap: onTap,
           child: SizedBox(
             height: MediaQuery.textScalerOf(context).scale(showTitle ? 48 : 64),
             child: showTitle
                 ? Row(
-                    children: [icon, const SizedBox(width: 12), Expanded(child: label)],
-                  ).paddingHorizontal(16)
+                    children: [
+                      icon,
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(child: label),
+                    ],
+                  ).paddingHorizontal(AppSpacing.lg)
                 : Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       icon,
-                      const SizedBox(height: 4),
-                      // The folded rail is 72 wide: shrink long labels
-                      // ("Categories") instead of cutting or wrapping them.
+                      const SizedBox(height: AppSpacing.xs),
                       FittedBox(fit: BoxFit.scaleDown, child: label)
-                          .paddingHorizontal(4),
+                          .paddingHorizontal(AppSpacing.xs),
                     ],
                   ),
           ),
         ),
       ),
-    ).paddingVertical(4);
+    ).paddingVertical(AppSpacing.xs);
   }
 }
 
@@ -510,7 +523,7 @@ class _PaneActionWidget extends StatelessWidget {
   }
 }
 
-class _SingleBottomNaviWidget extends StatefulWidget {
+class _SingleBottomNaviWidget extends StatelessWidget {
   const _SingleBottomNaviWidget({
     required this.enabled,
     required this.entry,
@@ -519,122 +532,54 @@ class _SingleBottomNaviWidget extends StatefulWidget {
   });
 
   final bool enabled;
-
   final PaneItemEntry entry;
-
   final VoidCallback onTap;
 
   @override
-  State<_SingleBottomNaviWidget> createState() =>
-      _SingleBottomNaviWidgetState();
-}
-
-class _SingleBottomNaviWidgetState extends State<_SingleBottomNaviWidget>
-    with SingleTickerProviderStateMixin {
-  late AnimationController controller;
-
-  bool isHovering = false;
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didUpdateWidget(covariant _SingleBottomNaviWidget oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.enabled != widget.enabled) {
-      if (widget.enabled) {
-        controller.forward(from: 0);
-      } else {
-        controller.reverse(from: 1);
-      }
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    controller = AnimationController(
-      value: widget.enabled ? 1 : 0,
-      vsync: this,
-      duration: AppDuration.fast,
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: CurvedAnimation(parent: controller, curve: Curves.ease),
-      builder: (context, child) {
-        return MouseRegion(
-          cursor: SystemMouseCursors.click,
-          onEnter: (details) => setState(() => isHovering = true),
-          onExit: (details) => setState(() => isHovering = false),
-          child: GestureDetector(
-            behavior: HitTestBehavior.translucent,
-            onTap: widget.onTap,
-            child: buildContent(),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget buildContent() {
-    final value = controller.value;
-    final colorScheme = Theme.of(context).colorScheme;
-    final foreground = widget.enabled
-        ? colorScheme.onSecondaryContainer
-        : colorScheme.onSurfaceVariant;
-    return Column(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Container(
-          width: 64,
-          height: 32,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            color: isHovering
-                ? colorScheme.onSurface.withValues(alpha: 0.08)
-                : Colors.transparent,
-          ),
-          child: Center(
-            child: Container(
-              width: 32 + value * 32,
+    final colors = context.colorScheme;
+    return Semantics(
+      selected: enabled,
+      button: true,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AnimatedContainer(
+              duration: AppDuration.motion(context, AppDuration.fast),
+              curve: Curves.easeOutCubic,
+              width: enabled ? 56 : 36,
               height: 32,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppRadius.lg),
-                color: Color.lerp(
-                  colorScheme.secondaryContainer,
-                  Color.alphaBlend(
-                    colorScheme.onSecondaryContainer.withValues(alpha: 0.08),
-                    colorScheme.secondaryContainer,
-                  ),
-                  isHovering ? 1 : 0,
-                )!.withValues(alpha: value),
+                color: enabled ? colors.secondaryContainer : Colors.transparent,
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: Icon(
-                widget.enabled ? widget.entry.activeIcon : widget.entry.icon,
-                color: foreground,
+                enabled ? entry.activeIcon : entry.icon,
+                color: enabled
+                    ? colors.onSecondaryContainer
+                    : colors.onSurfaceVariant,
               ),
             ),
-          ),
+            const SizedBox(height: AppSpacing.xs),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  entry.label,
+                  maxLines: 1,
+                  style: ts.s12.copyWith(
+                    color: enabled ? colors.onSurface : colors.onSurfaceVariant,
+                    fontWeight: enabled ? FontWeight.w600 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 4),
-        Text(
-          widget.entry.label,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: ts.s12.copyWith(
-            color: widget.enabled
-                ? colorScheme.onSurface
-                : colorScheme.onSurfaceVariant,
-            fontWeight: widget.enabled ? FontWeight.w600 : FontWeight.w500,
-          ),
-        ),
-      ],
+      ),
     );
   }
 }
@@ -788,14 +733,14 @@ class _NaviMainViewState extends State<_NaviMainView> {
             removeTop: shouldShowAppBar,
             removeBottom: shouldShowAppBar,
             child: AnimatedSwitcher(
-              duration: AppDuration.fast,
+              duration: AppDuration.motion(context, AppDuration.fast),
               child: state.buildMainViewContent(),
             ),
           ),
         ),
         if (shouldShowAppBar)
           ColoredBox(
-            color: context.colorScheme.surfaceContainer,
+            color: context.colorScheme.surfaceContainerLow,
             child: state.buildBottom().paddingBottom(context.padding.bottom),
           ),
       ],

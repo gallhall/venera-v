@@ -219,70 +219,117 @@ class _SyncStatusCardState extends State<SyncStatusCard> {
     var c = SyncController();
     var error =
         c.state == SyncUiState.failed || c.state == SyncUiState.needsAttention;
-    return AppCard(
-      onTap: widget.opensDetails
-          ? () => showSubPage(context, const SyncPage())
-          : null,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ListTile(
-            leading: AppIconBox(
-              statusIcon(c.state),
-              size: 36,
-              color: error ? context.colorScheme.errorContainer : null,
-              iconColor: error ? context.colorScheme.onErrorContainer : null,
+    final compact = widget.opensDetails &&
+        !error &&
+        !c.running &&
+        c.state != SyncUiState.partial &&
+        (c.lastReport?.unrepresentable ?? 0) == 0 &&
+        MediaQuery.textScalerOf(context).scale(16) <= 20;
+    final status = Text(
+      statusText(c),
+      style: Theme.of(context).textTheme.bodyMedium,
+      maxLines: widget.opensDetails ? 2 : null,
+      overflow: widget.opensDetails ? TextOverflow.ellipsis : null,
+    );
+    final lastSync = c.lastSuccess;
+    final timestamp = lastSync == null
+        ? null
+        : Text(
+            'Last successful sync: @time'.tlParams({
+              'time': _syncTime(context, lastSync),
+            }),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: context.colorScheme.onSurfaceVariant,
             ),
-            title: Text('Two-way Sync'.tl),
-            trailing: c.running
-                ? Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                      IconButton(
-                        key: const ValueKey('sync-cancel'),
-                        tooltip: 'Cancel'.tl,
-                        icon: const Icon(Icons.close),
-                        onPressed: c.canCancel ? c.cancel : null,
-                      ),
-                    ],
+          );
+    final action = c.running
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              IconButton(
+                key: const ValueKey('sync-cancel'),
+                tooltip: 'Cancel'.tl,
+                icon: const Icon(Icons.close),
+                onPressed: c.canCancel ? c.cancel : null,
+              ),
+            ],
+          )
+        : FilledButton.tonal(
+            key: const ValueKey('sync-now'),
+            style: compact
+                ? FilledButton.styleFrom(
+                    backgroundColor: context.colorScheme.surfaceContainerHigh,
+                    foregroundColor: context.colorScheme.primary,
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                   )
-                : FilledButton.tonal(
-                    key: const ValueKey('sync-now'),
-                    onPressed: () => c.syncNow(
-                      approveSourceScript: (s, v, h) =>
-                          _confirmSyncedScript(context, s, v, h),
-                    ),
-                    child: Text('Sync now'.tl),
-                  ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  statusText(c),
-                  style: Theme.of(context).textTheme.bodyMedium,
-                  maxLines: widget.opensDetails ? 2 : null,
-                  overflow: widget.opensDetails ? TextOverflow.ellipsis : null,
-                ),
-                if (c.lastSuccess case final DateTime time)
-                  Text(
-                    'Last successful sync: @time'.tlParams({
-                      'time': _syncTime(context, time),
-                    }),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: context.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-              ],
+                : null,
+            onPressed: () => c.syncNow(
+              approveSourceScript: (s, v, h) =>
+                  _confirmSyncedScript(context, s, v, h),
             ),
+            child: Text('Sync now'.tl),
+          );
+    final title = Text(
+      'Two-way Sync'.tl,
+      style: compact
+          ? null
+          : Theme.of(context).textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+    );
+    final open = widget.opensDetails
+        ? () => showSubPage(context, const SyncPage())
+        : null;
+    if (compact) {
+      return AppCard(
+        onTap: open,
+        child: ListTile(
+          leading: Icon(statusIcon(c.state), color: context.colorScheme.primary),
+          title: title,
+          subtitle: Wrap(
+            spacing: AppSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [status, ?timestamp],
           ),
+          trailing: action,
+        ),
+      );
+    }
+    final colors = context.colorScheme;
+    return AppCard(
+      onTap: open,
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              AppIconBox(
+                statusIcon(c.state),
+                size: 40,
+                color: error ? colors.errorContainer : colors.primaryContainer,
+                iconColor: error ? colors.onErrorContainer : colors.onPrimaryContainer,
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(child: title),
+              if (c.running) action,
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Semantics(liveRegion: true, child: status),
+          if (timestamp != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            timestamp,
+          ],
+          if (!c.running) ...[
+            const SizedBox(height: AppSpacing.md),
+            action,
+          ],
         ],
       ),
     );
@@ -429,23 +476,30 @@ class _SyncPageState extends State<SyncPage> with _FollowsSync {
     final reviewDeletes = !c.running &&
         report?.reason == 'suspected deletions wait for confirmation';
     return SubPage(
-      title: 'Two-way Sync'.tl,
+      title: 'Sync settings'.tl,
       body: ListView(
         children: [
           const SyncStatusCard(),
-          SwitchListTile(
-            secondary: const Icon(Icons.sync_outlined),
-            title: Text('Automatic sync'.tl),
-            subtitle: Text('When you open or return to the app, then every 10 minutes while active.'.tl),
-            value: c.automatic,
-            onChanged: c.enabled ? c.setAutomatic : null,
-          ),
-          ListTile(
-            leading: const Icon(Icons.tune_outlined),
-            title: Text('Advanced management'.tl),
-            subtitle: reviewDeletes ? Text('Review missing records'.tl) : null,
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => showSubPage(context, const _SyncManagementPage()),
+          AppCard(
+            child: Column(
+              children: [
+                SwitchListTile(
+                  secondary: const Icon(Icons.sync_outlined),
+                  title: Text('Automatic sync'.tl),
+                  subtitle: Text('When you open or return to the app, then every 10 minutes while active.'.tl),
+                  value: c.automatic,
+                  onChanged: c.enabled ? c.setAutomatic : null,
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  leading: const Icon(Icons.tune_outlined),
+                  title: Text('Advanced management'.tl),
+                  subtitle: reviewDeletes ? Text('Review missing records'.tl) : null,
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => showSubPage(context, const _SyncManagementPage()),
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -474,95 +528,119 @@ class _SyncManagementPageState extends State<_SyncManagementPage> with _FollowsS
     var archived = store?.archiveEntries().length ?? 0;
     return SubPage(
       title: 'Advanced management'.tl,
-      body: ListView(
-        children: [
-          if (c.enabled)
-            ListTile(
-              leading: const Icon(Icons.lock_outline),
-              title: Text('Encrypted sources and sign-ins'.tl),
-              subtitle: Text([
-                c.sourceSyncUnlocked
-                    ? 'Unlocked until the app closes'.tl
-                    : c.sourceSyncEnabled ? 'Locked'.tl : 'Off'.tl,
-                if (c.lastReport?.sourceVaultIssue case final VaultIssue issue)
-                  _vaultIssueText(issue),
-              ].join('\n')),
-              onTap: c.running ? null : () => _sourcePassphraseDialog(context, c),
-              trailing: c.sourceSyncEnabled
-                  ? IconButton(
-                      tooltip: 'Turn off source sync on this device'.tl,
-                      onPressed: c.running ? null : c.disableSourceSync,
-                      icon: const Icon(Icons.link_off),
-                    )
-                  : null,
-            ),
-          if (c.sourceChoices.isNotEmpty)
-            ListTile(
-              leading: const Icon(Icons.call_split_outlined),
-              title: Text('Source conflicts and archive'.tl),
-              onTap: () => showSubPage(context, const _SourceConflictsPage()),
-            ),
-          ListTile(
-            leading: const Icon(Icons.devices_outlined),
-            title: Text('Sync devices'.tl),
-            subtitle: c.identityIsolated
-                ? Text('This device needs a new sync identity'.tl)
-                : null,
-            onTap: () => showSubPage(context, const SyncDevicesPage()),
-          ),
-          if (c.lastReport?.identityConflict ?? false)
-            ListTile(
-              leading: const Icon(Icons.warning_amber_outlined),
-              title: Text(
-                'Some edits may be unavailable if all copies were lost before the identity conflict was found'
-                    .tl,
+      body: ListTileTheme.merge(
+        visualDensity: MediaQuery.sizeOf(context).height <= 680
+            ? const VisualDensity(vertical: -2)
+            : null,
+        horizontalTitleGap: AppSpacing.sm,
+        child: ListView(
+          children: [
+            AppCard(
+              child: Column(
+                children: [
+                  if (c.enabled)
+                    ListTile(
+                      leading: const Icon(Icons.lock_outline),
+                      title: Text('Encrypted sources and sign-ins'.tl),
+                      subtitle: Text([
+                        c.sourceSyncUnlocked
+                            ? 'Unlocked until the app closes'.tl
+                            : c.sourceSyncEnabled ? 'Locked'.tl : 'Off'.tl,
+                        if (c.lastReport?.sourceVaultIssue case final VaultIssue issue)
+                          _vaultIssueText(issue),
+                      ].join('\n')),
+                      onTap: c.running ? null : () => _sourcePassphraseDialog(context, c),
+                      trailing: c.sourceSyncEnabled
+                          ? IconButton(
+                              tooltip: 'Turn off source sync on this device'.tl,
+                              onPressed: c.running ? null : c.disableSourceSync,
+                              icon: const Icon(Icons.link_off),
+                            )
+                          : null,
+                    ),
+                  if (c.sourceChoices.isNotEmpty)
+                    ListTile(
+                      leading: const Icon(Icons.call_split_outlined),
+                      title: Text('Source conflicts and archive'.tl),
+                      onTap: () => showSubPage(context, const _SourceConflictsPage()),
+                    ),
+                  ListTile(
+                    leading: const Icon(Icons.devices_outlined),
+                    title: Text('Sync devices'.tl),
+                    subtitle: c.identityIsolated
+                        ? Text('This device needs a new sync identity'.tl)
+                        : null,
+                    onTap: () => showSubPage(context, const SyncDevicesPage()),
+                  ),
+                  if (c.lastReport?.identityConflict ?? false)
+                    ListTile(
+                      leading: const Icon(Icons.warning_amber_outlined),
+                      title: Text(
+                        'Some edits may be unavailable if all copies were lost before the identity conflict was found'
+                            .tl,
+                      ),
+                    ),
+                ],
               ),
             ),
-          ListTile(
-            leading: const Icon(Icons.delete_outline),
-            title: Text('Review missing records'.tl),
-            trailing: Text('$suspects'),
-            onTap: store == null ? null : () => showSubPage(context, const SuspectsPage()),
-          ),
-          ListTile(
-            leading: const Icon(Icons.call_split_outlined),
-            title: Text('Sync conflicts'.tl),
-            trailing: Text('$conflictCount'),
-            onTap: store == null ? null : () => showSubPage(context, const ConflictsPage()),
-          ),
-          ListTile(
-            leading: const Icon(Icons.storage_outlined),
-            title: Text('Cannot be stored on this device'.tl),
-            subtitle: Text(
-              'Kept in sync and on other devices; not a failure'.tl,
+            AppCard(
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.delete_outline),
+                    title: Text('Review missing records'.tl),
+                    trailing: AppBadge('$suspects', highlighted: suspects > 0),
+                    onTap: store == null ? null : () => showSubPage(context, const SuspectsPage()),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.call_split_outlined),
+                    title: Text('Sync conflicts'.tl),
+                    trailing: AppBadge('$conflictCount', highlighted: conflictCount > 0),
+                    onTap: store == null ? null : () => showSubPage(context, const ConflictsPage()),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.storage_outlined),
+                    title: Text('Cannot be stored on this device'.tl),
+                    subtitle: Text(
+                      'Kept in sync and on other devices; not a failure'.tl,
+                    ),
+                    trailing: AppBadge('$unrepresentable'),
+                    onTap: store == null ? null : () => showSubPage(context, const UnrepresentablePage()),
+                  ),
+                ],
+              ),
             ),
-            trailing: Text('$unrepresentable'),
-            onTap: store == null ? null : () => showSubPage(context, const UnrepresentablePage()),
-          ),
-          ListTile(
-            leading: const Icon(Icons.inventory_2_outlined),
-            title: Text('Sync archive'.tl),
-            subtitle: Text(
-              'Resolved entries are kept @n days'.tlParams({
-                'n': c.archiveDays,
-              }),
+            AppCard(
+              child: Column(
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.inventory_2_outlined),
+                    title: Text('Sync archive'.tl),
+                    subtitle: Text(
+                      'Resolved entries are kept @n days'.tlParams({
+                        'n': c.archiveDays,
+                      }),
+                    ),
+                    trailing: AppBadge('$archived'),
+                    onTap: store == null ? null : () => showSubPage(context, const ArchivePage()),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.restore_outlined),
+                    title: Text('Restore points'.tl),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => showSubPage(context, const _RestorePointsPage()),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.receipt_long_outlined),
+                    title: Text('Sync log'.tl),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => showSubPage(context, const _SyncLogPage()),
+                  ),
+                ],
+              ),
             ),
-            trailing: Text('$archived'),
-            onTap: store == null ? null : () => showSubPage(context, const ArchivePage()),
-          ),
-          ListTile(
-            leading: const Icon(Icons.restore_outlined),
-            title: Text('Restore points'.tl),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => showSubPage(context, const _RestorePointsPage()),
-          ),
-          ListTile(
-            leading: const Icon(Icons.receipt_long_outlined),
-            title: Text('Sync log'.tl),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => showSubPage(context, const _SyncLogPage()),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

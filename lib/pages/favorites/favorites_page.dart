@@ -91,8 +91,11 @@ class _FavoritesPageState extends State<FavoritesPage> {
             left: context.width <= _kTwoPanelChangeWidth ? -_kLeftBarWidth : 0,
             top: 0,
             bottom: 0,
-            duration: const Duration(milliseconds: 200),
-            child: (const _LeftBar()).fixWidth(_kLeftBarWidth),
+            duration: AppDuration.motion(context, AppDuration.standard),
+            child: ExcludeFocus(
+              excluding: context.width <= _kTwoPanelChangeWidth,
+              child: (const _LeftBar()).fixWidth(_kLeftBarWidth),
+            ),
           ),
           Positioned(
             top: 0,

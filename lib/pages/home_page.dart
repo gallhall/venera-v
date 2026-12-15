@@ -86,7 +86,7 @@ class _HomePageState extends State<HomePage> {
     var widget = SmoothCustomScrollView(
       slivers: [
         SliverPadding(padding: EdgeInsets.only(top: context.padding.top)),
-        const _SearchBar(),
+        const HomeSearchBar(),
         const _SyncCard(),
         _ContinueCard(),
         _HomeBentoGrid(
@@ -125,21 +125,21 @@ class _HomePageState extends State<HomePage> {
   }
 }
 
-class _SearchBar extends StatelessWidget {
-  const _SearchBar();
+class HomeSearchBar extends StatelessWidget {
+  const HomeSearchBar({super.key});
 
   @override
   Widget build(BuildContext context) {
     return SliverToBoxAdapter(
       child: Container(
-        height: App.isMobile ? 56 : 46,
+        height: App.isMobile ? 54 : 48,
         width: double.infinity,
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Material(
-          color: context.colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+          color: context.colorScheme.surfaceContainer,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           child: InkWell(
-            borderRadius: BorderRadius.circular(AppRadius.xl),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
             onTap: () {
               context.to(() => const SearchPage());
             },
@@ -329,7 +329,7 @@ class _SyncDataWidgetState extends State<_SyncDataWidget> {
       );
     }
     return SliverAnimatedPaintExtent(
-      duration: const Duration(milliseconds: 200),
+      duration: AppDuration.motion(context, AppDuration.standard),
       child: child,
     );
   }
@@ -361,80 +361,148 @@ class _ContinueCard extends StatelessWidget {
       );
     }
 
+    final total = history.maxPage;
     return SliverToBoxAdapter(
-      child: AppCard(
-        onTap: openDetails,
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Hero(
-              tag: heroID,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                child: cover == null
-                    ? SizedBox(
-                        width: 72,
-                        height: 100,
-                        child: Icon(
-                          Icons.image_outlined,
-                          color: context.colorScheme.onSurfaceVariant,
-                        ),
-                      )
-                    : Image(
-                        image: cover,
-                        width: 72,
-                        height: 100,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stack) => SizedBox(
-                          width: 72,
-                          height: 100,
-                          child: Icon(
-                            Icons.broken_image_outlined,
-                            color: context.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ),
+      child: HomeResumeCard(
+        title: history.title,
+        source: history.type.sourceName ??
+            (history.type.sourceKey == 'local'
+                ? 'Local'.tl
+                : history.type.sourceKey),
+        position: '${(history.isVideo ? 'Last Watched' : 'Last Reading').tl}: '
+            '${history.description}',
+        progress: total != null && total > 0 && history.page > 0
+            ? (history.page / total).clamp(0.0, 1.0)
+            : null,
+        heroID: heroID,
+        cover: cover,
+        isVideo: history.isVideo,
+        onDetails: openDetails,
+        onResume: () => openDetails(autoContinue: true),
+      ),
+    );
+  }
+}
+
+class HomeResumeCard extends StatelessWidget {
+  const HomeResumeCard({
+    super.key,
+    required this.title,
+    required this.source,
+    required this.position,
+    required this.progress,
+    required this.heroID,
+    required this.cover,
+    required this.isVideo,
+    required this.onDetails,
+    required this.onResume,
+  });
+
+  final String title;
+  final String source;
+  final String position;
+  final double? progress;
+  final int heroID;
+  final ImageProvider? cover;
+  final bool isVideo;
+  final VoidCallback onDetails;
+  final VoidCallback onResume;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colorScheme;
+    final resume = FilledButton.icon(
+      style: FilledButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      ),
+      onPressed: onResume,
+      icon: Icon(isVideo ? Icons.play_arrow : Icons.menu_book_outlined),
+      label: Text('Continue'.tl),
+    );
+    final record = Text(
+      position,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: ts.s14.copyWith(color: colors.onSurfaceVariant),
+    );
+    const coverHeight = 136.0;
+    return AppCard(
+      onTap: onDetails,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Row(
+        children: [
+          Hero(
+            tag: heroID,
+            child: Container(
+              width: 96,
+              height: coverHeight,
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: colors.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(AppRadius.md),
               ),
+              child: cover == null
+                  ? const Icon(Icons.image_outlined)
+                  : Image(
+                      image: cover!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stack) =>
+                          const Icon(Icons.broken_image_outlined),
+                    ),
             ),
-            const SizedBox(width: 16),
-            Expanded(
+          ),
+          const SizedBox(width: AppSpacing.lg),
+          Expanded(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: coverHeight),
               child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    history.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: ts.s16.copyWith(fontWeight: FontWeight.w600),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        source,
+                        style: ts.s12.copyWith(color: colors.primary),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: ts.s18.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 6),
-                  AppBadge(
-                    history.type.sourceName ??
-                        (history.type.sourceKey == 'local'
-                            ? 'Local'.tl
-                            : history.type.sourceKey),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${(history.isVideo ? 'Last Watched' : 'Last Reading').tl}: '
-                    '${history.description}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: ts.s14.copyWith(
-                      color: context.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  FilledButton.tonal(
-                    onPressed: () => openDetails(autoContinue: true),
-                    child: Text('Continue'.tl),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const SizedBox(height: AppSpacing.xs),
+                      OverflowBar(
+                        alignment: MainAxisAlignment.spaceBetween,
+                        spacing: AppSpacing.sm,
+                        overflowSpacing: AppSpacing.xs,
+                        children: [record, resume],
+                      ),
+                      if (progress != null) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        LinearProgressIndicator(
+                          value: progress,
+                          borderRadius: BorderRadius.circular(AppRadius.xs),
+                          backgroundColor: colors.surfaceContainerHighest,
+                        ),
+                      ],
+                    ],
                   ),
                 ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -466,7 +534,6 @@ class _HomeBentoGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colorScheme;
     final updates = _availableUpdates;
     final tasks = DownloadQueue().tasks;
     final tiles =
@@ -526,100 +593,117 @@ class _HomeBentoGrid extends StatelessWidget {
       sliver: SliverLayoutBuilder(
         builder: (context, constraints) {
           final width = constraints.crossAxisExtent;
-          final columns = width < 600 ? 2 : (width < 900 ? 3 : 4);
+          final scaled = MediaQuery.textScalerOf(context).scale(14);
+          final columns = width >= (144 + scaled * 2) * 4 ? 4 : 2;
           return SliverGrid(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: columns,
               crossAxisSpacing: 12,
               mainAxisSpacing: 12,
-              mainAxisExtent: MediaQuery.textScalerOf(context).scale(64) + AppSpacing.xl,
+              mainAxisExtent: 60 + scaled * 2.6,
             ),
             delegate: SliverChildBuilderDelegate((context, index) {
               final tile = tiles[index];
-              final tones = [
-                colors.primaryContainer,
-                colors.secondaryContainer,
-                colors.tertiaryContainer,
-              ];
-              final foregrounds = [
-                colors.onPrimaryContainer,
-                colors.onSecondaryContainer,
-                colors.onTertiaryContainer,
-              ];
-              return AppCard(
-                margin: EdgeInsets.zero,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 12,
-                ),
+              return HomeShortcut(
+                icon: tile.icon,
+                label: tile.label,
+                count: tile.count,
+                updates: tile.updates,
                 onTap: tile.onTap,
-                onLongPress: index == 0 && tasks.isNotEmpty
-                    ? openDownloads
-                    : null,
-                child: Row(
-                  children: [
-                    AppIconBox(
-                      tile.icon,
-                      size: 44,
-                      color: tones[index % 3],
-                      iconColor: foregrounds[index % 3],
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            tile.count?.toString() ?? '\u2026',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: ts.s24.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          Tooltip(
-                            message: tile.label,
-                            child: Text(
-                              tile.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: ts.s14.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (index == 0 && tasks.isNotEmpty)
-                      IconButton(
-                        tooltip: '@a Tasks'.tlParams({'a': tasks.length}),
-                        onPressed: openDownloads,
-                        padding: EdgeInsets.zero,
-                        constraints: const BoxConstraints.tightFor(
-                          width: 28,
-                          height: 36,
-                        ),
-                        icon: tasks.first.isPaused
-                            ? const Icon(Icons.pause_circle_outline, size: 18)
-                            : const _AnimatedDownloadingIcon(),
-                      ),
-                    if (tile.updates > 0)
-                      Tooltip(
-                        message: '@c updates'.tlParams({'c': tile.updates}),
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 4),
-                          child: AppBadge(
-                            tile.updates.toString(),
-                            highlighted: true,
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                onDownloads: index == 0 && tasks.isNotEmpty ? openDownloads : null,
+                taskCount: tasks.length,
+                paused: tasks.isNotEmpty && tasks.first.isPaused,
               );
             }, childCount: tiles.length),
           );
         },
+      ),
+    );
+  }
+}
+
+class HomeShortcut extends StatelessWidget {
+  const HomeShortcut({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.count,
+    required this.updates,
+    required this.onTap,
+    this.onDownloads,
+    this.taskCount = 0,
+    this.paused = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final int? count;
+  final int updates;
+  final VoidCallback onTap;
+  final VoidCallback? onDownloads;
+  final int taskCount;
+  final bool paused;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colorScheme;
+    return AppCard(
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+      onTap: onTap,
+      onLongPress: onDownloads,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            height: 48,
+            child: Row(
+              children: [
+                Icon(icon, color: colors.primary, size: 22),
+                const SizedBox(width: AppSpacing.xs),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          count?.toString() ?? '…',
+                          style: ts.s20.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                        if (updates > 0) ...[
+                          const SizedBox(width: AppSpacing.sm),
+                          Tooltip(
+                            message: '@c updates'.tlParams({'c': updates}),
+                            child: AppBadge(updates.toString(), highlighted: true),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                if (onDownloads != null)
+                  IconButton(
+                    tooltip: '@a Tasks'.tlParams({'a': taskCount}),
+                    onPressed: onDownloads,
+                    icon: paused || MediaQuery.disableAnimationsOf(context)
+                        ? Icon(paused ? Icons.pause_circle_outline : Icons.downloading)
+                        : const _AnimatedDownloadingIcon(),
+                  ),
+              ],
+            ),
+          ),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: ts.s14.copyWith(color: colors.onSurfaceVariant),
+            ),
+          ),
+        ],
       ),
     );
   }

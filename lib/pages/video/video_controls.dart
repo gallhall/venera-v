@@ -579,7 +579,7 @@ class _VideoControlsState extends State<VideoControls> {
               ignoring: !visible,
               child: AnimatedOpacity(
                 opacity: visible ? 1 : 0,
-                duration: const Duration(milliseconds: 150),
+                duration: AppDuration.motion(context, AppDuration.fast),
                 child: Listener(
                   // Any touch on the controls keeps them shown.
                   onPointerDown: (_) => scheduleHide(),
@@ -774,36 +774,11 @@ class _VideoControlsState extends State<VideoControls> {
   }
 
   Widget buildCenter(PlayerControls c) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (c.onPrevious != null)
-          IconButton(
-            tooltip: 'Previous chapter'.tl,
-            iconSize: 32,
-            color: MediaOverlayColors.content,
-            icon: const Icon(Icons.skip_previous_rounded),
-            onPressed: c.onPrevious,
-          ),
-        const SizedBox(width: 24),
-        MediaRoundButton(
-          tooltip: playing ? 'Pause'.tl : 'Play'.tl,
-          size: 64,
-          iconSize: 40,
-          light: true,
-          icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-          onPressed: player.playOrPause,
-        ),
-        const SizedBox(width: 24),
-        if (c.onNext != null)
-          IconButton(
-            tooltip: 'Next chapter'.tl,
-            iconSize: 32,
-            color: MediaOverlayColors.content,
-            icon: const Icon(Icons.skip_next_rounded),
-            onPressed: c.onNext,
-          ),
-      ],
+    return PlaybackButtons(
+      playing: playing,
+      onToggle: player.playOrPause,
+      onPrevious: c.onPrevious,
+      onNext: c.onNext,
     );
   }
 
@@ -865,59 +840,104 @@ class _VideoControlsState extends State<VideoControls> {
         child: StreamBuilder(
           stream: player.position,
           builder: (context, _) {
-            var position = shownPosition;
-            return Column(
+            final position = shownPosition;
+            final time = IgnorePointer(
+              child: Text(
+                '${History.formatSeconds(position.inSeconds)} / '
+                '${History.formatSeconds(duration.inSeconds)}',
+                style: _timeStyle,
+              ),
+            );
+            final sound = Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(height: 28, child: buildSeekBar(position)),
-                LayoutBuilder(
-                  builder: (context, constraints) => Row(
-                    children: [
-                      if (c.onPrevious != null)
-                        button(Icons.skip_previous_rounded, c.onPrevious!),
-                      button(
-                        playing
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                        player.playOrPause,
-                      ),
-                      if (c.onNext != null)
-                        button(Icons.skip_next_rounded, c.onNext!),
-                      button(volumeIcon, toggleMute),
-                      SizedBox(width: 88, child: buildVolumeSlider()),
-                      const SizedBox(width: 8),
-                      IgnorePointer(
-                        child: Text(
-                          '${History.formatSeconds(position.inSeconds)} / '
-                          '${History.formatSeconds(duration.inSeconds)}',
-                          style: _timeStyle,
-                        ),
-                      ),
-                      const Spacer(),
-                      if (c.onToggleDanmaku != null)
-                        widgetButton(
-                          DanmakuIcon(enabled: c.danmakuEnabled),
-                          () => c.onToggleDanmaku!(context),
-                          tooltip: 'Danmaku'.tl,
-                        ),
-                      // Room left by the buttons and the time on the left.
-                      ...buildActions(
-                        context,
-                        c.actions,
-                        constraints.maxWidth - 440,
-                        iconSize: 24,
-                      ),
-                      if (c.onToggleFullscreen != null)
-                        button(
-                          c.isFullscreen
-                              ? Icons.fullscreen_exit_rounded
-                              : Icons.fullscreen_rounded,
-                          c.onToggleFullscreen!,
-                        ),
-                    ],
-                  ),
-                ),
+                button(volumeIcon, toggleMute),
+                SizedBox(width: 88, child: buildVolumeSlider()),
               ],
+            );
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final width = constraints.maxWidth;
+                // Put time and volume above transport in narrow desktop windows.
+                final compact =
+                    width < 440 + MediaQuery.textScalerOf(context).scale(12) * 10;
+                final transport = [
+                  if (c.onPrevious != null)
+                    button(Icons.skip_previous_rounded, c.onPrevious!,
+                        tooltip: 'Previous chapter'.tl),
+                  button(
+                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    player.playOrPause,
+                    tooltip: playing ? 'Pause'.tl : 'Play'.tl,
+                    size: 28,
+                  ),
+                  if (c.onNext != null)
+                    button(Icons.skip_next_rounded, c.onNext!,
+                        tooltip: 'Next chapter'.tl),
+                ];
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(height: 28, child: buildSeekBar(position)),
+                    if (compact)
+                      Row(
+                        children: [
+                          const SizedBox(width: AppSpacing.sm),
+                          Expanded(
+                            child: FittedBox(
+                              alignment: AlignmentDirectional.centerStart,
+                              fit: BoxFit.scaleDown,
+                              child: time,
+                            ),
+                          ),
+                          sound,
+                        ],
+                      ),
+                    Row(
+                      children: [
+                        ...transport,
+                        if (!compact) ...[
+                          sound,
+                          const SizedBox(width: AppSpacing.md),
+                          time,
+                        ],
+                        Expanded(
+                          child: LayoutBuilder(
+                            builder: (context, available) {
+                              final danmaku = c.onToggleDanmaku;
+                              return Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  if (danmaku != null)
+                                    widgetButton(
+                                      DanmakuIcon(enabled: c.danmakuEnabled),
+                                      () => danmaku(context),
+                                      tooltip: 'Danmaku'.tl,
+                                    ),
+                                  ...buildActions(
+                                    context,
+                                    c.actions,
+                                    available.maxWidth - (danmaku == null ? 0 : 40),
+                                    iconSize: 24,
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                        if (c.onToggleFullscreen != null)
+                          button(
+                            c.isFullscreen
+                                ? Icons.fullscreen_exit_rounded
+                                : Icons.fullscreen_rounded,
+                            c.onToggleFullscreen!,
+                            tooltip: c.isFullscreen ? 'Exit full screen'.tl : 'Fullscreen'.tl,
+                          ),
+                      ],
+                    ),
+                  ],
+                );
+              },
             );
           },
         ),
@@ -1108,6 +1128,57 @@ class _VideoControlsState extends State<VideoControls> {
   TextStyle get _bubbleText => ts.s14.copyWith(color: MediaOverlayColors.content);
 }
 
+/// Equal side slots keep play centred even on the first or last episode.
+class PlaybackButtons extends StatelessWidget {
+  const PlaybackButtons({
+    super.key,
+    required this.playing,
+    required this.onToggle,
+    this.onPrevious,
+    this.onNext,
+  });
+
+  final bool playing;
+  final VoidCallback onToggle;
+  final VoidCallback? onPrevious;
+  final VoidCallback? onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget skip(IconData icon, String tooltip, VoidCallback? action) {
+      if (action == null) return const SizedBox.square(dimension: 48);
+      return MediaRoundButton(
+        size: 48,
+        iconSize: 28,
+        light: true,
+        icon: icon,
+        tooltip: tooltip,
+        onPressed: action,
+      );
+    }
+
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          skip(Icons.skip_previous_rounded, 'Previous chapter'.tl, onPrevious),
+          const SizedBox(width: AppSpacing.xl),
+          MediaRoundButton(
+            tooltip: playing ? 'Pause'.tl : 'Play'.tl,
+            size: 64,
+            iconSize: 40,
+            icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            onPressed: onToggle,
+          ),
+          const SizedBox(width: AppSpacing.xl),
+          skip(Icons.skip_next_rounded, 'Next chapter'.tl, onNext),
+        ],
+      ),
+    );
+  }
+}
+
 /// The gradient behind a bar of the controls. Only the buttons take
 /// touches, the rest of the bar goes to the gestures on the video.
 class _Shade extends StatelessWidget {
@@ -1128,7 +1199,9 @@ class _Shade extends StatelessWidget {
                 gradient: LinearGradient(
                   begin: fromTop ? Alignment.topCenter : Alignment.bottomCenter,
                   end: fromTop ? Alignment.bottomCenter : Alignment.topCenter,
-                  colors: const [MediaOverlayColors.shade, Colors.transparent],
+                  colors: MediaQuery.highContrastOf(context)
+                      ? const [Colors.black, MediaOverlayColors.scrim]
+                      : const [MediaOverlayColors.shade, Colors.transparent],
                 ),
               ),
             ),

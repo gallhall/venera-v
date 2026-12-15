@@ -16,6 +16,15 @@ class BlurEffect extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final opaque = MediaQuery.highContrastOf(context);
+    if (blur <= 0 || opaque) {
+      final content = opaque
+          ? ColoredBox(color: context.colorScheme.surface, child: child)
+          : child;
+      return borderRadius == null
+          ? content
+          : ClipRRect(borderRadius: borderRadius!, child: content);
+    }
     return ClipRRect(
       borderRadius: borderRadius ?? BorderRadius.zero,
       child: BackdropFilter(

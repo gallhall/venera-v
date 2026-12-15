@@ -36,8 +36,12 @@ class AppCard extends StatelessWidget {
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(AppRadius.lg),
       side: BorderSide(
-        color: highlighted ? colors.primary : colors.outlineVariant,
-        width: highlighted ? 1.5 : 0.6,
+        color: highlighted
+            ? colors.primary
+            : MediaQuery.highContrastOf(context)
+                ? colors.outline
+                : colors.outlineVariant.withValues(alpha: 0.55),
+        width: highlighted ? 1.5 : 1,
       ),
     );
     if (_sliver) {
@@ -139,6 +143,93 @@ class AppBadge extends StatelessWidget {
   }
 }
 
+/// A single-choice filter shared by source pickers and category lists.
+class AppChoiceChip extends StatelessWidget {
+  const AppChoiceChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  final String label;
+  final bool selected;
+  final ValueChanged<bool> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colorScheme;
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      showCheckmark: false,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      side: BorderSide.none,
+      backgroundColor: colors.surfaceContainer,
+      selectedColor: colors.primaryContainer,
+      labelStyle: ts.s14.copyWith(
+        fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+        color: selected ? colors.onPrimaryContainer : colors.onSurfaceVariant,
+      ),
+      onSelected: onSelected,
+    );
+  }
+}
+
+/// Wrapping labels keep their own actions, including context menus.
+class AppTag extends StatelessWidget {
+  const AppTag({
+    super.key,
+    required this.label,
+    this.highlighted = false,
+    this.onTap,
+    this.onLongPress,
+    this.onSecondaryTapDown,
+    this.onSecondaryTapUp,
+  });
+
+  final String label;
+  final bool highlighted;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final GestureTapDownCallback? onSecondaryTapDown;
+  final GestureTapUpCallback? onSecondaryTapUp;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colorScheme;
+    final radius = BorderRadius.circular(AppRadius.sm);
+    final text = Text(
+      label,
+      style: ts.s14.copyWith(
+        color: highlighted ? colors.onPrimaryContainer : colors.onSurface,
+        fontWeight: highlighted ? FontWeight.w600 : FontWeight.w400,
+      ),
+    );
+    if (onTap == null) return text;
+    return Material(
+      color: highlighted ? colors.primaryContainer : colors.surfaceContainer,
+      borderRadius: radius,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onTap,
+        onLongPress: onLongPress,
+        onSecondaryTapDown: onSecondaryTapDown,
+        onSecondaryTapUp: onSecondaryTapUp,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppSpacing.md,
+            vertical: AppSpacing.sm,
+          ),
+          child: text,
+        ),
+      ),
+    );
+  }
+}
+
 class AppIconBox extends StatelessWidget {
   const AppIconBox(
     this.icon, {
@@ -194,7 +285,7 @@ class _CollapsibleBodyState extends State<CollapsibleBody>
   late final controller =
       AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 200),
+        duration: AppDuration.standard,
         value: widget.expanded ? 1 : 0,
       )..addStatusListener((status) {
         if (status == AnimationStatus.dismissed) {
@@ -210,6 +301,7 @@ class _CollapsibleBodyState extends State<CollapsibleBody>
   void didUpdateWidget(covariant CollapsibleBody oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.expanded != oldWidget.expanded) {
+      controller.duration = AppDuration.motion(context, AppDuration.standard);
       if (widget.expanded) {
         controller.forward();
       } else {
@@ -252,6 +344,7 @@ Future<T?> showOptionsSheet<T>(
 }) {
   final colors = context.colorScheme;
   final screen = MediaQuery.sizeOf(context);
+  final searchable = content == null && options.length >= _pickerSearchThreshold;
 
   Widget buildContent(BuildContext context) {
     return ConstrainedBox(
@@ -265,7 +358,10 @@ Future<T?> showOptionsSheet<T>(
             if (title != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-                child: Text(title, style: ts.s18),
+                child: Text(
+                  title,
+                  style: ts.s18.copyWith(fontWeight: FontWeight.w600),
+                ),
               ),
             Flexible(
               child: content ??
@@ -281,6 +377,9 @@ Future<T?> showOptionsSheet<T>(
   if (screen.width < 600 || forceBottomSheet) {
     return showModalBottomSheet<T>(
       context: context,
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
       useRootNavigator: true,
       showDragHandle: true,
       isScrollControlled: true,
@@ -289,17 +388,26 @@ Future<T?> showOptionsSheet<T>(
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
       ),
-      builder: buildContent,
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(bottom: searchable ? MediaQuery.viewInsetsOf(context).bottom : 0),
+        child: buildContent(context),
+      ),
     );
   }
   return showDialog<T>(
     context: context,
     builder: (context) => ContentDialog(
       title: title,
-      content: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: screen.height * 0.7),
-        child: content ?? _PickerOptions<T>(
-          options: options, selected: selected, icons: icons),
+      content: SizedBox(
+        // Lazy search results cannot supply ContentDialog's intrinsic dimensions.
+        width: searchable ? 400 : null,
+        height: searchable ? (MediaQuery.sizeOf(context).height -
+            MediaQuery.viewInsetsOf(context).vertical - 140).clamp(140.0, 520.0) : null,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: screen.height * 0.7),
+          child: content ?? _PickerOptions<T>(
+            options: options, selected: selected, icons: icons),
+        ),
       ),
     ),
   );
@@ -330,6 +438,9 @@ Future<void> showActionSheet(
     context: context,
     useRootNavigator: true,
     showDragHandle: true,
+    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+        ? AnimationStyle.noAnimation
+        : null,
     isScrollControlled: true,
     elevation: 0,
     backgroundColor: colors.surfaceContainerLow,
@@ -422,6 +533,8 @@ Future<void> showActionSheet(
   }
 }
 
+const _pickerSearchThreshold = 12;
+
 /// Player options use a side panel even on narrow landscape screens.
 Future<T?> showSidePicker<T>(
   BuildContext context, {
@@ -433,6 +546,7 @@ Future<T?> showSidePicker<T>(
   Widget? content,
 }) {
   return showSidePanel<T>(context, title: title,
+    avoidKeyboard: content == null && options.length >= _pickerSearchThreshold,
     builder: (context) => content ?? _PickerOptions<T>(
       options: options, selected: selected, icons: icons));
 }
@@ -444,6 +558,7 @@ Future<T?> showSidePanel<T>(
   required WidgetBuilder builder,
   double? heightFactor,
   bool showCloseButton = false,
+  bool avoidKeyboard = false,
   // Header buttons, placed before the close button.
   List<Widget>? actions,
 }) {
@@ -466,6 +581,9 @@ Future<T?> showSidePanel<T>(
   if (portraitPhone) {
     return showModalBottomSheet<T>(
       context: context,
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : null,
       useRootNavigator: true,
       showDragHandle: true,
       isScrollControlled: true,
@@ -473,14 +591,17 @@ Future<T?> showSidePanel<T>(
       backgroundColor: context.colorScheme.surfaceContainerLow,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl))),
-      builder: (context) => ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: media.size.height * (heightFactor ?? 0.7)),
-        child: SizedBox(
-          height: heightFactor == null ? null : media.size.height * heightFactor,
-          child: SafeArea(top: false,
-            child: Column(mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [header(context), Flexible(child: Builder(builder: builder))]),
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(bottom: avoidKeyboard ? MediaQuery.viewInsetsOf(context).bottom : 0),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: media.size.height * (heightFactor ?? 0.7)),
+          child: SizedBox(
+            height: heightFactor == null ? null : media.size.height * heightFactor,
+            child: SafeArea(top: false,
+              child: Column(mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [header(context), Flexible(child: Builder(builder: builder))]),
+            ),
           ),
         ),
       ),
@@ -536,10 +657,30 @@ class _PickerOptions<T> extends StatefulWidget {
 
 class _PickerOptionsState<T> extends State<_PickerOptions<T>> {
   final selectedKey = GlobalKey();
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  void _filter(String value) {
+    final query = value.trim().toLowerCase();
+    setState(() => _query = query);
+    if (query.isEmpty) _revealSelection();
+  }
 
   @override
   void initState() {
     super.initState();
+    _revealSelection();
+  }
+
+  void _revealSelection() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final selectedContext = selectedKey.currentContext;
       if (mounted && selectedContext != null) {
@@ -550,23 +691,103 @@ class _PickerOptionsState<T> extends State<_PickerOptions<T>> {
 
   @override
   Widget build(BuildContext context) {
-    // Build all rows so ensureVisible can locate even a late episode before
-    // the route's entrance animation finishes. Labels may wrap at any scale.
-    return SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final option in widget.options.entries)
-            OptionRow(
-              key: option.key == widget.selected ? selectedKey : null,
-              icon: widget.icons?[option.key],
-              // An icon menu with nothing selected is a list of actions.
-              radio: widget.icons == null || widget.selected != null,
-              text: option.value,
-              selected: option.key == widget.selected,
-              onTap: () => Navigator.of(context).pop(option.key),
+    final matches = widget.options.entries
+        .where(
+          (entry) =>
+              _query.isEmpty || entry.value.toLowerCase().contains(_query),
+        )
+        .toList();
+    Widget row(MapEntry<T, String> option) => OptionRow(
+      key: option.key == widget.selected ? selectedKey : null,
+      icon: widget.icons?[option.key],
+      radio: widget.icons == null || widget.selected != null,
+      text: option.value,
+      selected: option.key == widget.selected,
+      onTap: () => Navigator.of(context).pop(option.key),
+    );
+    // Only the unfiltered selection needs all variable-height rows mounted
+    // for ensureVisible. Search results always start at the top.
+    final searchable = widget.options.length >= _pickerSearchThreshold;
+    final Widget rows;
+    if (!searchable || (_query.isEmpty && widget.selected != null)) {
+      rows = SingleChildScrollView(
+        primary: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: matches.map(row).toList(),
+        ),
+      );
+    } else if (matches.isEmpty) {
+      rows = Center(child: Text('No results found'.tl));
+    } else {
+      rows = ListView.builder(
+        key: ValueKey(_query),
+        primary: false,
+        padding: EdgeInsets.zero,
+        itemCount: matches.length,
+        itemBuilder: (_, index) => row(matches[index]),
+      );
+    }
+    if (!searchable) return rows;
+    void find() {
+      _searchFocus.requestFocus();
+      _search.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _search.text.length,
+      );
+    }
+
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyF, control: true): find,
+        const SingleActivator(LogicalKeyboardKey.keyF, meta: true): find,
+      },
+      // Unfocusing the field should return focus to the picker, keeping
+      // its shortcuts on the focus path until the panel closes.
+      child: FocusScope(
+        autofocus: true,
+        skipTraversal: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: TextField(
+                controller: _search,
+                focusNode: _searchFocus,
+                onChanged: _filter,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) {
+                  if (matches.length == 1) {
+                    Navigator.pop(context, matches.single.key);
+                  }
+                },
+                decoration: InputDecoration(
+                  hintText: 'Search'.tl,
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  suffixIcon: _search.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear'.tl,
+                          icon: const Icon(Icons.clear, size: 20),
+                          onPressed: () {
+                            _search.clear();
+                            _filter('');
+                            _searchFocus.requestFocus();
+                          },
+                        ),
+                  filled: true,
+                  fillColor: context.colorScheme.surfaceContainerHigh,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
             ),
-        ],
+            Expanded(child: rows),
+          ],
+        ),
       ),
     );
   }
@@ -597,39 +818,54 @@ class OptionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    return InkWell(
-      onTap: onTap,
+    final radius = BorderRadius.circular(AppRadius.sm);
+    return Semantics(
+      selected: radio ? selected : null,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(leftPadding, 12, 24, 12),
-        child: Row(
-          children: [
-            if (radio) ...[
-              Icon(
-                selected
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked_outlined,
-                color: selected ? colors.primary : colors.onSurfaceVariant,
-                size: 20,
-              ),
-              const SizedBox(width: 16),
-            ],
-            if (icon != null) ...[
-              IconTheme(
-                data: IconThemeData(size: 20, color: colors.onSurfaceVariant),
-                child: icon is IconData ? Icon(icon as IconData) : icon as Widget,
-              ),
-              const SizedBox(width: 16),
-            ],
-            Expanded(
-              child: Text(
-                text,
-                style: ts.s14.copyWith(
-                  color: selected ? colors.primary : colors.onSurface,
-                  fontWeight: selected ? FontWeight.w600 : null,
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+        child: Material(
+          color: selected ? colors.primaryContainer : Colors.transparent,
+          borderRadius: radius,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(math.max(0, leftPadding - AppSpacing.sm), 10, 16, 10),
+                child: Row(
+                  children: [
+                    if (radio) ...[
+                      Icon(
+                        selected
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked_outlined,
+                        color: selected ? colors.onPrimaryContainer : colors.onSurfaceVariant,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 16),
+                    ],
+                    if (icon != null) ...[
+                      IconTheme(
+                        data: IconThemeData(size: 20, color: colors.onSurfaceVariant),
+                        child: icon is IconData ? Icon(icon as IconData) : icon as Widget,
+                      ),
+                      const SizedBox(width: 16),
+                    ],
+                    Expanded(
+                      child: Text(
+                        text,
+                        style: ts.s14.copyWith(
+                          color: selected ? colors.onPrimaryContainer : colors.onSurface,
+                          fontWeight: selected ? FontWeight.w600 : null,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -644,6 +880,7 @@ class InlineSelectTile<T> extends StatefulWidget {
     required this.selected,
     required this.onChanged,
     this.sheetTitle,
+    this.inlineValue = false,
   });
 
   final Widget title;
@@ -651,6 +888,7 @@ class InlineSelectTile<T> extends StatefulWidget {
   final T? selected;
   final ValueChanged<T> onChanged;
   final String? sheetTitle;
+  final bool inlineValue;
 
   @override
   State<InlineSelectTile<T>> createState() => _InlineSelectTileState<T>();
@@ -661,15 +899,25 @@ class _InlineSelectTileState<T> extends State<InlineSelectTile<T>> {
 
   @override
   Widget build(BuildContext context) {
+    final value = Text(
+      widget.options[widget.selected] ?? 'None'.tl,
+      style: ts.s14.copyWith(color: context.colorScheme.primary),
+      textAlign: widget.inlineValue ? TextAlign.end : TextAlign.start,
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         ListTile(
-          title: widget.title,
-          subtitle: Text(
-            widget.options[widget.selected] ?? 'None'.tl,
-            style: TextStyle(color: context.colorScheme.primary),
-          ),
+          title: widget.inlineValue
+              ? Row(
+                  children: [
+                    Expanded(flex: 3, child: widget.title),
+                    const SizedBox(width: AppSpacing.md),
+                    Expanded(flex: 2, child: value),
+                  ],
+                )
+              : widget.title,
+          subtitle: widget.inlineValue ? null : value,
           // Long lists open a sheet instead of expanding.
           trailing: widget.options.length > 8
               ? const Icon(Icons.chevron_right)
@@ -726,7 +974,7 @@ class AnimatedChevron extends StatelessWidget {
   Widget build(BuildContext context) {
     return AnimatedRotation(
       turns: expanded ? 0.5 : 0,
-      duration: const Duration(milliseconds: 200),
+      duration: AppDuration.motion(context, AppDuration.standard),
       curve: Curves.easeInOut,
       child: const Icon(Icons.expand_more),
     );
@@ -754,7 +1002,8 @@ class FloatingDetailsAppBar extends StatelessWidget {
     final normalStyle = brightness == Brightness.light
         ? SystemUiOverlayStyle.dark
         : SystemUiOverlayStyle.light;
-    final overlayStyle = (solid ? normalStyle : SystemUiOverlayStyle.light)
+    final opaque = solid || MediaQuery.highContrastOf(context);
+    final overlayStyle = (opaque ? normalStyle : SystemUiOverlayStyle.light)
         .copyWith(
           statusBarColor: Colors.transparent,
           systemNavigationBarColor: Colors.transparent,
@@ -766,8 +1015,8 @@ class FloatingDetailsAppBar extends StatelessWidget {
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: overlayStyle,
       child: TweenAnimationBuilder<double>(
-        tween: Tween(end: solid ? 1 : 0),
-        duration: const Duration(milliseconds: 200),
+        tween: Tween(end: opaque ? 1 : 0),
+        duration: AppDuration.motion(context, AppDuration.standard),
         builder: (context, value, child) {
           final foreground = Color.lerp(Colors.white, colors.onSurface, value)!;
           return SizedBox(
@@ -894,7 +1143,7 @@ class PosterHeader extends StatelessWidget {
                     Positioned.fill(
                       child: ColoredBox(
                         color: colors.surface,
-                        child: backdrop == null
+                        child: backdrop == null || MediaQuery.highContrastOf(context)
                             ? null
                             : LayoutBuilder(
                                 builder: (context, constraints) =>
@@ -915,8 +1164,8 @@ class PosterHeader extends StatelessWidget {
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             colors: [
-                              colors.surface.withValues(alpha: 0),
-                              colors.surface.withValues(alpha: 0.35),
+                              colors.surface.withValues(alpha: 0.12),
+                              colors.surface.withValues(alpha: 0.55),
                               colors.surface,
                             ],
                             stops: const [0, 0.55, 1],
@@ -946,14 +1195,14 @@ class PosterHeader extends StatelessWidget {
               height: coverHeight,
               child: _buildCover(),
             ),
-            const SizedBox(width: 16),
+            const SizedBox(width: AppSpacing.lg),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   title,
                   for (final detail in details) ...[
-                    const SizedBox(height: 6),
+                    const SizedBox(height: AppSpacing.sm),
                     detail,
                   ],
                 ],
@@ -967,23 +1216,15 @@ class PosterHeader extends StatelessWidget {
 
   Widget _buildCover() {
     const radius = BorderRadius.all(Radius.circular(AppRadius.md));
-    // Windows showed a slow first raster frame for the blurred BoxShadow
-    // during the slide. Elevation keeps the shadow without that blur.
+    // Avoid a costly shadow during the page transition on Windows.
     if (App.isWindows) {
-      return PhysicalModel(
-        color: Colors.transparent,
-        shadowColor: Colors.black54,
-        borderRadius: radius,
-        clipBehavior: Clip.antiAlias,
-        elevation: 8,
-        child: cover,
-      );
+      return ClipRRect(borderRadius: radius, child: cover);
     }
     return DecoratedBox(
       decoration: const BoxDecoration(
         borderRadius: radius,
         boxShadow: [
-          BoxShadow(color: Colors.black26, blurRadius: 12, offset: Offset(0, 4)),
+          BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, 2)),
         ],
       ),
       child: ClipRRect(borderRadius: radius, child: cover),
@@ -1206,6 +1447,144 @@ ThemeData posterTheme(ThemeData theme, ColorScheme? tint) {
   );
 }
 
+class DetailProgressCard extends StatelessWidget {
+  const DetailProgressCard({
+    super.key,
+    required this.video,
+    required this.description,
+    required this.position,
+    required this.total,
+    required this.onTap,
+  });
+
+  final bool video;
+  final String description;
+  final int position;
+  final int? total;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colorScheme;
+    final length = total ?? 0;
+    return AppCard(
+      onTap: onTap,
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              AppIconBox(
+                video ? Icons.ondemand_video_outlined : Icons.menu_book_outlined,
+                size: 36,
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      video ? 'Last Watched'.tl : 'Last Reading'.tl,
+                      style: ts.s12.copyWith(color: colors.onSurfaceVariant),
+                    ),
+                    Text(
+                      description,
+                      style: ts.s14.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+              if (onTap != null)
+                Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
+            ],
+          ),
+          if (length > 0 && position > 0) ...[
+            const SizedBox(height: AppSpacing.md),
+            LinearProgressIndicator(
+              value: (position / length).clamp(0.0, 1.0),
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+              backgroundColor: colors.surfaceContainerHighest,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class DetailActions extends StatelessWidget {
+  const DetailActions({
+    super.key,
+    required this.actions,
+    required this.compact,
+    required this.onDownload,
+    required this.onStart,
+    required this.startLabel,
+    this.loading = false,
+  });
+
+  final List<Widget> actions;
+  final bool compact;
+  final VoidCallback onDownload;
+  final VoidCallback? onStart;
+  final String startLabel;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = FilledButton.styleFrom(
+      minimumSize: const Size(0, 48),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (App.isDesktop || !compact)
+          Wrap(
+            spacing: AppSpacing.xs,
+            runSpacing: AppSpacing.xs,
+            children: actions,
+          ).paddingHorizontal(AppSpacing.md)
+        else
+          HorizontalCoverList(
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+              children: actions,
+            ),
+          ).fixHeight(MediaQuery.textScalerOf(context).scale(48)),
+        if (compact)
+          Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: FilledButton.tonal(
+                  style: style,
+                  onPressed: onDownload,
+                  child: Text('Download'.tl),
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                flex: 3,
+                child: FilledButton(
+                  style: style,
+                  onPressed: loading ? null : onStart,
+                  child: loading
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(startLabel, textAlign: TextAlign.center),
+                ),
+              ),
+            ],
+          ).paddingHorizontal(AppSpacing.lg).paddingVertical(AppSpacing.sm),
+      ],
+    );
+  }
+}
+
 class ActionPill extends StatelessWidget {
   const ActionPill({
     super.key,
@@ -1216,8 +1595,10 @@ class ActionPill extends StatelessWidget {
     this.isActive,
     this.onLongPressed,
     this.isLoading,
+    this.primary = false,
   });
 
+  final bool primary;
   final Widget icon;
   final Widget? activeIcon;
   final bool? isActive;
@@ -1230,18 +1611,22 @@ class ActionPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final active = isActive ?? false;
-    final foreground = active ? colors.onSecondaryContainer : colors.primary;
+    final (background, foreground) = primary
+        ? (colors.primary, colors.onPrimary)
+        : active
+            ? (colors.secondaryContainer, colors.onSecondaryContainer)
+            : (colors.surfaceContainer, colors.onSurface);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       child: Material(
-        color: active ? colors.secondaryContainer : colors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(AppRadius.pill),
+        color: background,
+        borderRadius: BorderRadius.circular(AppRadius.md),
         child: InkWell(
           onTap: (isLoading ?? false) ? null : onPressed,
           onLongPress: onLongPressed,
-          borderRadius: BorderRadius.circular(AppRadius.pill),
-          child: SizedBox(
-            height: 40,
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 40),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: IconTheme.merge(
@@ -1261,12 +1646,13 @@ class ActionPill extends StatelessWidget {
                     else
                       active ? (activeIcon ?? icon) : icon,
                     const SizedBox(width: 8),
-                    Text(
-                      text,
-                      style: ts.s14.copyWith(
-                        color: active
-                            ? colors.onSecondaryContainer
-                            : colors.onSurface,
+                    Flexible(
+                      child: Text(
+                        text,
+                        style: ts.s14.copyWith(
+                          color: foreground,
+                          fontWeight: primary ? FontWeight.w600 : FontWeight.w500,
+                        ),
                       ),
                     ),
                   ],
@@ -1713,7 +2099,7 @@ class CoverButton extends StatelessWidget {
     required this.child,
     required this.label,
     this.onLongPress,
-    this.borderRadius = const BorderRadius.all(Radius.circular(AppRadius.sm)),
+    this.borderRadius = const BorderRadius.all(Radius.circular(AppRadius.md)),
     this.clipChild = true,
   });
 
@@ -2013,60 +2399,72 @@ class EpisodeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    var labelColor = item.selected
-        ? colors.onSecondaryContainer
+    final enabled = item.onTap != null;
+    final foreground = item.selected
+        ? colors.onPrimary
         : item.watched
-        ? colors.outline
+        ? colors.onSurfaceVariant
         : colors.onSurface;
-    // The current episode is often not tappable, but must not look disabled.
-    if (item.onTap == null && !item.selected) {
-      labelColor = labelColor.withValues(alpha: 0.38);
-    }
+    final labelColor = enabled || item.selected
+        ? foreground
+        : foreground.withValues(alpha: 0.38);
+    final label = Text(
+      item.label,
+      maxLines: !expand && MediaQuery.textScalerOf(context).scale(14) <= 15
+          ? 2
+          : 1,
+      textAlign: expand ? TextAlign.start : TextAlign.center,
+      overflow: TextOverflow.ellipsis,
+      style: ts.s14.copyWith(
+        height: 1.25,
+        fontWeight: item.selected ? FontWeight.w600 : null,
+        color: labelColor,
+      ),
+    );
+    final radius = BorderRadius.circular(AppRadius.sm);
     Widget tile = Semantics(
       selected: item.selected,
       button: true,
-      enabled: item.onTap != null,
+      enabled: enabled,
       child: Material(
         color: item.selected
-            ? colors.secondaryContainer
+            ? colors.primary
+            : item.watched
+            ? colors.surfaceContainer
             : colors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: radius,
         child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: radius,
           onTap: item.onTap,
           child: SizedBox(
             height: 48,
-            child: Stack(
-              children: [
-                Align(
-                  alignment: expand ? Alignment.centerLeft : Alignment.center,
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: expand ? AppSpacing.lg : AppSpacing.sm,
-                    ),
-                    child: Text(
-                      item.label,
-                      maxLines: 1,
-                      textAlign: expand ? TextAlign.left : TextAlign.center,
-                      overflow: TextOverflow.ellipsis,
-                      style: ts.s14.copyWith(
-                        fontWeight: item.selected ? FontWeight.w600 : null,
-                        color: labelColor,
-                      ),
-                    ),
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: expand ? AppSpacing.md : AppSpacing.xs,
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (item.watched && !item.selected) ...[
+                    Icon(Icons.check, size: 14, color: labelColor),
+                    const SizedBox(width: AppSpacing.xs),
+                  ],
+                  Flexible(
+                    fit: expand ? FlexFit.tight : FlexFit.loose,
+                    child: item.label.length <= 4 && !expand
+                        ? FittedBox(fit: BoxFit.scaleDown, child: label)
+                        : label,
                   ),
-                ),
-                if (item.downloaded)
-                  Positioned(
-                    right: 6,
-                    top: AppSpacing.xs,
-                    child: Icon(
-                      Icons.download_done_outlined,
-                      size: 12,
-                      color: colors.primary,
+                  if (item.downloaded) ...[
+                    const SizedBox(width: AppSpacing.xs),
+                    Icon(
+                      Icons.download_outlined,
+                      size: 16,
+                      color: item.selected ? colors.onPrimary : colors.primary,
                     ),
-                  ),
-              ],
+                  ],
+                ],
+              ),
             ),
           ),
         ),

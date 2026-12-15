@@ -66,7 +66,9 @@ class _MenuButtonState extends State<MenuButton> {
       icon: Icon(widget.icon, color: widget.color),
       onPressed: () {
         var renderBox = context.findRenderObject() as RenderBox;
-        var offset = renderBox.localToGlobal(Offset.zero);
+        final offset = renderBox.localToGlobal(
+          Offset(0, renderBox.size.height + AppSpacing.xs),
+        );
         showMenuX(
           context,
           offset,

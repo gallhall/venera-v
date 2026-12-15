@@ -263,10 +263,10 @@ class _LeftBarState extends State<_LeftBar> implements FolderList {
         color: selected
             ? colors.secondaryContainer
             : colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(AppRadius.xl),
+        borderRadius: BorderRadius.circular(AppRadius.md),
         child: InkWell(
           onTap: onTap,
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           mouseCursor: SystemMouseCursors.click,
           child: SizedBox(
             height: 48,
@@ -289,7 +289,13 @@ class _LeftBarState extends State<_LeftBar> implements FolderList {
                   ),
                   if (count != null) ...[
                     const SizedBox(width: 8),
-                    Text('$count', style: ts.s14.copyWith(color: foreground)),
+                    AppBadge(
+                      '$count',
+                      backgroundColor: selected
+                          ? colors.onSecondaryContainer.withValues(alpha: 0.10)
+                          : colors.surfaceContainerHigh,
+                      foregroundColor: foreground,
+                    ),
                   ],
                 ],
               ),

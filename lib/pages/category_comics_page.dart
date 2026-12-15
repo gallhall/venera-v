@@ -160,19 +160,9 @@ class _CategoryComicsPageState extends State<CategoryComicsPage> {
     int group,
     BuildContext context,
   ) {
-    return ChoiceChip(
-      label: Text(text.ts(sourceKey)),
+    return AppChoiceChip(
+      label: text.ts(sourceKey),
       selected: value == optionsValue[group],
-      showCheckmark: false,
-      shape: const StadiumBorder(),
-      side: BorderSide.none,
-      backgroundColor: context.colorScheme.surfaceContainerHigh,
-      selectedColor: context.colorScheme.secondaryContainer,
-      labelStyle: TextStyle(
-        color: value == optionsValue[group]
-            ? context.colorScheme.onSecondaryContainer
-            : context.colorScheme.onSurface,
-      ),
       onSelected: (_) {
         if (value == optionsValue[group]) {
           return;

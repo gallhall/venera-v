@@ -100,10 +100,20 @@ class _DownloadingPageState extends State<DownloadingPage> {
     return SubPage(title: (anime ? 'Cache management' : 'Downloading').tl,
       body: Column(children: [
         Padding(padding: const EdgeInsets.all(AppSpacing.md),
-          child: SegmentedButton<bool>(segments: [
-            ButtonSegment(value: false, label: Text('Comics'.tl)),
-            ButtonSegment(value: true, label: Text('Anime'.tl)),
-          ], selected: {anime}, onSelectionChanged: (value) => setState(() => anime = value.single))),
+          child: SegmentedButton<bool>(
+            style: SegmentedButton.styleFrom(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+            ),
+            segments: [
+              ButtonSegment(value: false, label: Text('Comics'.tl)),
+              ButtonSegment(value: true, label: Text('Anime'.tl)),
+            ],
+            selected: {anime},
+            onSelectionChanged: (value) => setState(() => anime = value.single),
+          ),
+        ),
         if (DownloadQueue().unrestored.isNotEmpty) buildUnrestored(),
         Expanded(child: anime ? buildCache() : ListView(children: [
           if (comics.isEmpty)
@@ -242,9 +252,13 @@ class _DownloadingPageState extends State<DownloadingPage> {
     final paused = first?.isPaused == true;
     final error = first?.isError == true;
     return AppCard(padding: const EdgeInsets.all(16), child: Row(children: [
-      AppIconBox(paused ? Icons.pause_outlined : error ? Icons.error_outline : Icons.download_outlined),
+      AppIconBox(
+        error ? Icons.error_outline : paused ? Icons.pause_outlined : Icons.download_outlined,
+        color: error ? context.colorScheme.errorContainer : null,
+        iconColor: error ? context.colorScheme.onErrorContainer : null,
+      ),
       const SizedBox(width: 12),
-      Expanded(child: Text(paused ? 'Paused'.tl : error ? 'Error'.tl :
+      Expanded(child: Text(error ? 'Error'.tl : paused ? 'Paused'.tl :
         '${bytesToReadableString(first?.speed ?? 0)}/s',
         style: ts.s16.copyWith(fontWeight: FontWeight.w600))),
       if (first != null) FilledButton.tonalIcon(
@@ -311,7 +325,7 @@ class _DownloadTaskTileState extends State<_DownloadTaskTile> {
             width: 56,
             height: 78,
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.sm),
+              borderRadius: BorderRadius.circular(AppRadius.md),
               color: colors.surfaceContainerHigh,
             ),
             clipBehavior: Clip.antiAlias,
@@ -337,7 +351,9 @@ class _DownloadTaskTileState extends State<_DownloadTaskTile> {
                 const SizedBox(height: 8),
                 Text(
                   task.isPaused && !task.isError ? "Paused".tl : task.message,
-                  style: ts.s12.copyWith(color: colors.onSurfaceVariant),
+                  style: ts.s12.copyWith(
+                    color: task.isError ? colors.error : colors.onSurfaceVariant,
+                  ),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -346,13 +362,22 @@ class _DownloadTaskTileState extends State<_DownloadTaskTile> {
                   value: task.progress,
                   minHeight: 6,
                   borderRadius: BorderRadius.circular(AppRadius.xs),
-                  color: colors.primary,
+                  color: task.isError
+                      ? colors.error
+                      : task.isPaused ? colors.outline : colors.primary,
                   backgroundColor: colors.surfaceContainerHighest,
                 ),
                 const SizedBox(height: 4),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
+                    if (task.progress > 0)
+                      Expanded(
+                        child: Text(
+                          '${(task.progress.clamp(0, 1) * 100).floor()}%',
+                          style: ts.s12.copyWith(color: colors.onSurfaceVariant),
+                        ),
+                      ),
                     IconButton(
                       tooltip: "Move To First".tl,
                       icon: const Icon(Icons.vertical_align_top_outlined, size: 20),

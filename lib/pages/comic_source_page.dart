@@ -241,11 +241,14 @@ class _BodyState extends State<_Body> {
         buildCard(context),
         SliverToBoxAdapter(
           child: ListTile(
-            title: Text('Installed sources'.tl),
+            title: Text(
+              'Installed sources'.tl,
+              style: ts.s16.copyWith(fontWeight: FontWeight.w600),
+            ),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('${sources.length}', style: ts.s14),
+                AppBadge('${sources.length}'),
                 IconButton(
                   onPressed: sources.isEmpty
                       ? null
@@ -377,15 +380,11 @@ class _BodyState extends State<_Body> {
               ),
               const SizedBox(height: 16),
               TextField(
-                decoration: InputDecoration(
+                decoration: appSearchDecoration(
+                  context,
+                  hint: 'https://...',
+                ).copyWith(
                   labelText: 'Source URL'.tl,
-                  hintText: 'https://...',
-                  filled: true,
-                  fillColor: context.colorScheme.surfaceContainerHigh,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    borderSide: BorderSide.none,
-                  ),
                   prefixIcon: const Icon(Icons.link_outlined),
                   suffixIcon: IconButton(
                     tooltip: 'Add'.tl,

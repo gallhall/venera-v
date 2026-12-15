@@ -539,12 +539,14 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
             final actions = <Widget>[
               if (hasHistory && !isMobile)
                 ActionPill(
+                  primary: true,
                   icon: const Icon(Icons.menu_book_outlined),
                   text: 'Continue'.tl,
                   onPressed: continueRead,
                 ),
               if (!isMobile || hasHistory)
                 ActionPill(
+                  primary: !hasHistory,
                   icon: const Icon(Icons.play_circle_outline),
                   text: isVideo ? 'Play'.tl : 'Start'.tl,
                   onPressed: read,
@@ -604,116 +606,63 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
                 onPressed: share,
               ),
             ];
-            if (App.isDesktop || context.width >= 600) {
-              return Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: actions,
-              ).paddingHorizontal(AppSpacing.sm);
-            }
-            return HorizontalCoverList(
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                children: actions,
-              ),
-            ).fixHeight(MediaQuery.textScalerOf(context).scale(48));
+            return DetailActions(
+              actions: actions,
+              compact: isMobile,
+              onDownload: download,
+              onStart: hasHistory ? continueRead : read,
+              startLabel: hasHistory ? 'Continue'.tl : (isVideo ? 'Play'.tl : 'Read'.tl),
+            );
           }),
-          if (isMobile)
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.tonal(
-                    style: FilledButton.styleFrom(
-                      fixedSize: const Size.fromHeight(48),
-                      shape: const StadiumBorder(),
-                    ),
-                    onPressed: download,
-                    child: Text("Download".tl),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: hasHistory
-                      ? FilledButton(
-                          style: FilledButton.styleFrom(
-                            fixedSize: const Size.fromHeight(48),
-                            shape: const StadiumBorder(),
-                          ),
-                          onPressed: continueRead,
-                          child: Text("Continue".tl),
-                        )
-                      : FilledButton(
-                          style: FilledButton.styleFrom(
-                            fixedSize: const Size.fromHeight(48),
-                            shape: const StadiumBorder(),
-                          ),
-                          onPressed: read,
-                          child: Text(isVideo ? "Play".tl : "Read".tl),
-                        ),
-                ),
-              ],
-            ).paddingHorizontal(16).paddingVertical(8),
           if (history != null)
-            AppCard(
+            DetailProgressCard(
+              video: isVideo,
+              position: history!.page,
+              total: history!.maxPage,
+              description: _resumeDescription(isVideo),
               onTap: continueRead,
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const AppIconBox(Icons.history_outlined, size: 36),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Builder(
-                      builder: (context) {
-                        bool haveChapter = comic.chapters != null;
-                        var page = history!.page;
-                        var ep = history!.ep;
-                        var group = history!.group;
-                        String? chapterName;
-                        if (haveChapter) {
-                          var epName = "E$ep";
-                          String? groupName;
-                          try {
-                            if (group == null) {
-                              epName = comic.chapters!.titles.elementAt(
-                                math.min(ep - 1, comic.chapters!.length - 1),
-                              );
-                            } else {
-                              groupName = comic.chapters!.groups.elementAt(
-                                group - 1,
-                              );
-                              epName = comic.chapters!
-                                  .getGroupByIndex(group - 1)
-                                  .values
-                                  .elementAt(ep - 1);
-                            }
-                          } catch (e) {
-                            // ignore
-                          }
-                          chapterName = groupName == null
-                              ? epName
-                              : "$groupName $epName";
-                        }
-                        // Video sources store the playback position in
-                        // seconds instead of a page.
-                        var position = isVideo
-                            ? History.formatSeconds(page)
-                            : "P$page";
-                        var label = isVideo ? "Last Watched" : "Last Reading";
-                        return Text(
-                          ["${label.tl}:", ?chapterName, position].join(" "),
-                        );
-                      },
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right),
-                ],
-              ),
-            ).toAlign(Alignment.centerLeft),
+            ),
         ],
       ).paddingTop(4),
     );
+  }
+
+  String _resumeDescription(bool isVideo) {
+    bool haveChapter = comic.chapters != null;
+    var page = history!.page;
+    var ep = history!.ep;
+    var group = history!.group;
+    String? chapterName;
+    if (haveChapter) {
+      var epName = "E$ep";
+      String? groupName;
+      try {
+        if (group == null) {
+          epName = comic.chapters!.titles.elementAt(
+            math.min(ep - 1, comic.chapters!.length - 1),
+          );
+        } else {
+          groupName = comic.chapters!.groups.elementAt(
+            group - 1,
+          );
+          epName = comic.chapters!
+              .getGroupByIndex(group - 1)
+              .values
+              .elementAt(ep - 1);
+        }
+      } catch (e) {
+        // ignore
+      }
+      chapterName = groupName == null
+          ? epName
+          : "$groupName $epName";
+    }
+    // Video sources store the playback position in
+    // seconds instead of a page.
+    var position = isVideo
+        ? History.formatSeconds(page)
+        : 'Page @page'.tlParams({'page': page});
+    return [?chapterName, position].join(' · ');
   }
 
   Widget buildDescription() {
@@ -740,47 +689,31 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
     }
 
     Widget buildTag({required String text, VoidCallback? onTap}) {
-      final color = context.colorScheme.surfaceContainerHigh;
-      final borderRadius = BorderRadius.circular(AppRadius.sm);
-      const padding = EdgeInsets.symmetric(horizontal: 14, vertical: 8);
-
-      if (onTap != null) {
-        return Material(
-          color: color,
-          borderRadius: borderRadius,
-          child: InkWell(
-            borderRadius: borderRadius,
-            onTap: onTap,
-            onLongPress: () {
-              Clipboard.setData(ClipboardData(text: text));
-              context.showMessage(message: "Copied".tl);
-            },
-            onSecondaryTapDown: (details) {
-              showMenuX(context, details.globalPosition, [
-                MenuEntry(
-                  icon: Icons.remove_red_eye_outlined,
-                  text: "View".tl,
-                  onClick: onTap,
-                ),
-                MenuEntry(
-                  icon: Icons.copy_outlined,
-                  text: "Copy".tl,
-                  onClick: () {
-                    Clipboard.setData(ClipboardData(text: text));
-                    context.showMessage(message: "Copied".tl);
-                  },
-                ),
-              ], title: comic.title);
-            },
-            child: Text(text, style: ts.s14).padding(padding),
-          ),
-        );
-      } else {
-        return Container(
-          decoration: BoxDecoration(color: color, borderRadius: borderRadius),
-          child: Text(text, style: ts.s14).padding(padding),
-        );
+      if (onTap == null) return AppTag(label: text);
+      void copyTag() {
+        Clipboard.setData(ClipboardData(text: text));
+        context.showMessage(message: "Copied".tl);
       }
+
+      return AppTag(
+        label: text,
+        onTap: onTap,
+        onLongPress: copyTag,
+        onSecondaryTapDown: (details) {
+          showMenuX(context, details.globalPosition, [
+            MenuEntry(
+              icon: Icons.remove_red_eye_outlined,
+              text: "View".tl,
+              onClick: onTap,
+            ),
+            MenuEntry(
+              icon: Icons.copy_outlined,
+              text: "Copy".tl,
+              onClick: copyTag,
+            ),
+          ], title: comic.title);
+        },
+      );
     }
 
     String formatTime(String time) {

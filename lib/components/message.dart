@@ -120,7 +120,7 @@ class _ToastOverlay extends StatelessWidget {
           alignment: Alignment.bottomCenter,
           child: Material(
             color: Theme.of(context).colorScheme.inverseSurface,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
+            borderRadius: BorderRadius.circular(AppRadius.md),
             elevation: 2,
             // From the theme, which sets the font: the overlay is above the
             // pages' default text style.
@@ -142,12 +142,14 @@ class _ToastOverlay extends StatelessWidget {
                     children: [
                       if (icon != null) icon!.paddingRight(8),
                       Expanded(
-                        child: Text(
-                          message,
-                          style: ts.s16.copyWith(
-                              fontWeight: FontWeight.w500),
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            message,
+                            style: ts.s14.copyWith(fontWeight: FontWeight.w500),
+                            maxLines: 3,
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       ),
                       if (trailing != null) trailing!.paddingLeft(8)
@@ -322,11 +324,12 @@ LoadingDialogController showLoadingDialog(
           });
         };
         return ContentDialog(
-          title: controller._message ?? 'Loading',
+          title: controller._message ?? 'Loading'.tl,
           content: LinearProgressIndicator(
+            borderRadius: BorderRadius.circular(AppRadius.xs),
             value: controller._progress,
             backgroundColor: context.colorScheme.surfaceContainer,
-          ).paddingHorizontal(16).paddingVertical(16),
+          ).paddingHorizontal(AppSpacing.xl).paddingVertical(AppSpacing.md),
           actions: [
             FilledButton(
               onPressed: allowCancel
@@ -375,8 +378,23 @@ class ContentDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final content = SingleChildScrollView(
-      padding: const EdgeInsets.symmetric(vertical: 16),
+    final media = MediaQuery.of(context);
+    final available = media.size.height - media.viewInsets.vertical - media.padding.vertical;
+    // Keep the actions reachable while reading a long message. With a keyboard
+    // or little vertical room, scroll the entire dialog instead.
+    final pinActions = actions.isNotEmpty && available >= 360 &&
+        actions.length <= 2 && media.textScaler.scale(14) <= 18;
+    final footer = Padding(
+      padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+      child: Wrap(
+        alignment: WrapAlignment.end,
+        spacing: AppSpacing.sm,
+        runSpacing: AppSpacing.xs,
+        children: actions,
+      ),
+    );
+    final scroll = SingleChildScrollView(
+      padding: EdgeInsets.only(top: 16, bottom: actions.isEmpty ? 16 : 0),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -402,30 +420,32 @@ class ContentDialog extends StatelessWidget {
               ),
             ),
           this.content,
-          if (actions.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),
-              child: Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
-                children: actions,
-              ),
-            ),
+          if (!pinActions && actions.isNotEmpty) footer,
         ],
       ),
     );
+    final content = pinActions
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Flexible(child: scroll),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: available * 0.4),
+                child: SingleChildScrollView(child: footer),
+              ),
+            ],
+          )
+        : scroll;
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.xl)),
       clipBehavior: Clip.antiAlias,
       surfaceTintColor: context.colorScheme.surface.withValues(alpha: 0),
-      insetPadding: context.width < 400
-          ? const EdgeInsets.symmetric(horizontal: 4)
-          : const EdgeInsets.symmetric(horizontal: 16),
+      insetPadding: const EdgeInsets.all(AppSpacing.lg),
       elevation: 0,
       backgroundColor: context.colorScheme.surfaceContainerLow,
       child: AnimatedSize(
-        duration: const Duration(milliseconds: 200),
+        duration: AppDuration.motion(context, AppDuration.standard),
         alignment: Alignment.topCenter,
         child: IntrinsicWidth(
           child: ConstrainedBox(

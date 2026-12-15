@@ -369,11 +369,16 @@ class _AppTabBarState extends State<AppTabBar> {
       final position = scrollController.position;
       final x = tab.localToGlobal(Offset.zero, ancestor: content).dx;
       final offset = x - (position.viewportDimension - tab.size.width) / 2;
-      scrollController.animateTo(
-        offset.clamp(position.minScrollExtent, position.maxScrollExtent),
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeInOut,
-      );
+      final target = offset.clamp(position.minScrollExtent, position.maxScrollExtent);
+      if (MediaQuery.disableAnimationsOf(context)) {
+        scrollController.jumpTo(target);
+      } else {
+        scrollController.animateTo(
+          target,
+          duration: AppDuration.standard,
+          curve: Curves.easeInOut,
+        );
+      }
     });
   }
 
@@ -406,75 +411,114 @@ class _AppTabBarState extends State<AppTabBar> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    return SizedBox(
-      height: MediaQuery.textScalerOf(context).scale(36) + 12,
-      width: double.infinity,
-      child: MouseRegion(
-        onEnter: (_) {
-          if (scrollController.hasClients &&
-              scrollController.position.maxScrollExtent > 0) {
-            scrollParent?.onChildActive(scrollId);
-          }
-        },
-        onExit: (_) => scrollParent?.onChildInactive(scrollId),
-        child: Listener(
-          onPointerSignal: onPointerSignal,
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context).copyWith(
-              dragDevices: {
-                ...ScrollConfiguration.of(context).dragDevices,
-                PointerDeviceKind.mouse,
-              },
-            ),
-            child: widget.tabs.isEmpty
-                ? const SizedBox.shrink()
-                : SingleChildScrollView(
-                    key: const PageStorageKey('scroll'),
-                    controller: scrollController,
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      key: contentKey,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TabBar(
-                          controller: _controller,
-                          isScrollable: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          tabAlignment: TabAlignment.start,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4, vertical: 6,
-                          ),
-                          labelPadding: const EdgeInsets.symmetric(horizontal: 16),
-                          indicatorSize: TabBarIndicatorSize.tab,
-                          indicator: BoxDecoration(
-                            color: colors.secondaryContainer,
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                          ),
-                          dividerColor: Colors.transparent,
-                          automaticIndicatorColorAdjustment: false,
-                          labelColor: colors.onSecondaryContainer,
-                          unselectedLabelColor: colors.onSurfaceVariant,
-                          labelStyle: ts.s14.copyWith(fontWeight: FontWeight.w600),
-                          unselectedLabelStyle: ts.s14.copyWith(
-                            fontWeight: FontWeight.w500,
-                          ),
-                          splashBorderRadius: BorderRadius.circular(AppRadius.pill),
-                          tabs: List.generate(widget.tabs.length, (i) => SizedBox(
-                            key: keys[i],
-                            height: MediaQuery.textScalerOf(context).scale(36),
-                            child: widget.tabs[i],
-                          )),
-                        ),
-                        if (widget.actionButton != null)
-                          widget.actionButton!.paddingHorizontal(6),
-                      ],
-                    ),
-                  ),
+    final height = MediaQuery.textScalerOf(context).scale(36) + 12;
+    final strip = MouseRegion(
+      onEnter: (_) {
+        if (scrollController.hasClients &&
+            scrollController.position.maxScrollExtent > 0) {
+          scrollParent?.onChildActive(scrollId);
+        }
+      },
+      onExit: (_) => scrollParent?.onChildInactive(scrollId),
+      child: Listener(
+        onPointerSignal: onPointerSignal,
+        child: ScrollConfiguration(
+          behavior: ScrollConfiguration.of(context).copyWith(
+            dragDevices: {
+              ...ScrollConfiguration.of(context).dragDevices,
+              PointerDeviceKind.mouse,
+            },
           ),
+          child: widget.tabs.isEmpty
+              ? const SizedBox.shrink()
+              : SingleChildScrollView(
+                  key: const PageStorageKey('scroll'),
+                  controller: scrollController,
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    key: contentKey,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      TabBar(
+                        controller: _controller,
+                        isScrollable: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        tabAlignment: TabAlignment.start,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.sm, vertical: 6,
+                        ),
+                        labelPadding: const EdgeInsets.symmetric(horizontal: 16),
+                        indicatorSize: TabBarIndicatorSize.tab,
+                        indicator: BoxDecoration(
+                          color: colors.secondaryContainer,
+                          borderRadius: BorderRadius.circular(AppRadius.md),
+                        ),
+                        dividerColor: Colors.transparent,
+                        automaticIndicatorColorAdjustment: false,
+                        labelColor: colors.onSecondaryContainer,
+                        unselectedLabelColor: colors.onSurfaceVariant,
+                        labelStyle: ts.s14.copyWith(fontWeight: FontWeight.w600),
+                        unselectedLabelStyle: ts.s14.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
+                        splashBorderRadius: BorderRadius.circular(AppRadius.md),
+                        tabs: List.generate(widget.tabs.length, (i) => SizedBox(
+                          key: keys[i],
+                          height: MediaQuery.textScalerOf(context).scale(36),
+                          child: widget.tabs[i],
+                        )),
+                      ),
+                    ],
+                  ),
+                ),
         ),
       ),
     );
+    return SizedBox(
+      height: height,
+      width: double.infinity,
+      child: widget.actionButton == null
+          ? strip
+          : Row(
+              children: [
+                Expanded(child: strip),
+                const VerticalDivider(width: 1, indent: 12, endIndent: 12),
+                widget.actionButton!.paddingHorizontal(AppSpacing.xs),
+              ],
+            ),
+    );
   }
+}
+
+InputDecoration appSearchDecoration(
+  BuildContext context, {
+  String? hint,
+  Widget? prefixIcon,
+  Widget? suffixIcon,
+  bool dense = false,
+}) {
+  final colors = context.colorScheme;
+  final border = OutlineInputBorder(
+    borderRadius: BorderRadius.circular(AppRadius.lg),
+    borderSide: BorderSide.none,
+  );
+  return InputDecoration(
+    hintText: hint ?? 'Search'.tl,
+    filled: true,
+    isDense: dense,
+    fillColor: colors.surfaceContainer,
+    prefixIcon: prefixIcon,
+    suffixIcon: suffixIcon,
+    contentPadding: EdgeInsets.symmetric(
+      horizontal: AppSpacing.lg,
+      vertical: dense ? AppSpacing.md : AppSpacing.lg,
+    ),
+    border: border,
+    enabledBorder: border,
+    focusedBorder: border.copyWith(
+      borderSide: BorderSide(color: colors.primary, width: 1.5),
+    ),
+  );
 }
 
 class SearchBarController {
@@ -731,30 +775,12 @@ class _RoundedSearchBar extends StatelessWidget {
                       focusNode: focusNode,
                       controller: editingController,
                       textInputAction: TextInputAction.search,
-                      decoration: InputDecoration(
-                        hintText: "Search".tl,
-                        filled: true,
-                        fillColor: colors.surfaceContainerHigh,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 16,
-                        ),
+                      decoration: appSearchDecoration(
+                        context,
                         prefixIcon: Icon(
                           Icons.search_outlined,
                           size: 22,
                           color: colors.onSurfaceVariant,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.xl),
-                          borderSide: BorderSide.none,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.xl),
-                          borderSide: BorderSide.none,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppRadius.xl),
-                          borderSide: BorderSide(color: colors.primary),
                         ),
                         suffixIcon: ListenableBuilder(
                           listenable: editingController,
@@ -775,7 +801,10 @@ class _RoundedSearchBar extends StatelessWidget {
                       onChanged: onChanged,
                     ),
                   ),
-                  if (action != null) action!,
+                  if (action != null) ...[
+                    const SizedBox(width: AppSpacing.sm),
+                    action!,
+                  ],
                 ],
               ),
             ),

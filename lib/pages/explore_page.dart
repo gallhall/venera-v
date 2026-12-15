@@ -174,16 +174,10 @@ class _ExplorePageState extends State<ExplorePage>
     }
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const AppIconBox(Icons.explore_outlined, size: 56),
-            const SizedBox(height: 16),
-            Text(msg, textAlign: TextAlign.center),
-            const SizedBox(height: 16),
-            FilledButton.tonal(onPressed: onTap, child: Text("Manage".tl)),
-          ],
+        child: AppEmptyView(
+          icon: Icons.explore_outlined,
+          text: msg,
+          action: FilledButton.tonal(onPressed: onTap, child: Text("Manage".tl)),
         ),
       ),
     );
@@ -260,10 +254,10 @@ class _ExplorePageState extends State<ExplorePage>
         ),
         Positioned(
           right: 16,
-          bottom: 16,
+          bottom: context.padding.bottom + AppSpacing.lg,
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 150),
-            reverseDuration: const Duration(milliseconds: 150),
+            duration: AppDuration.motion(context, AppDuration.fast),
+            reverseDuration: AppDuration.motion(context, AppDuration.fast),
             child: showFB ? buildFAB() : const SizedBox(),
             transitionBuilder: (widget, animation) {
               var tween = Tween<Offset>(
@@ -477,15 +471,13 @@ Iterable<Widget> _buildExplorePagePart(
   Widget buildTitle(ExplorePagePart part) {
     return SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 12, 4),
         child: Row(
           children: [
-            const AppIconBox(Icons.explore_outlined, size: 36),
-            const SizedBox(width: 12),
             Expanded(
               child: Text(
                 part.title,
-                style: ts.s16.copyWith(fontWeight: FontWeight.w600),
+                style: ts.s18.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
             if (part.viewMore != null)

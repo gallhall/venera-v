@@ -143,7 +143,10 @@ class _ImportDialogState extends State<_ImportDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(method.description.tl).paddingHorizontal(24),
+            Text(
+              method.description.tl,
+              style: ts.s14.copyWith(color: context.colorScheme.onSurfaceVariant),
+            ).paddingHorizontal(AppSpacing.xl),
             if (method.supportsFavorites)
               Padding(
                 padding: const EdgeInsets.fromLTRB(24, 12, 24, 0),

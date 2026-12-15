@@ -54,6 +54,17 @@ void main() {
     expect(find.byType(ContentDialog), findsNothing);
   });
 
+  testWidgets('long dialog content leaves the actions reachable', (tester) async {
+    await tester.pumpWidget(frame((context) => ContentDialog(
+      title: 'Long content',
+      content: const SizedBox(height: 1200),
+      actions: [
+        FilledButton(onPressed: () {}, child: const Text('Confirm')),
+      ],
+    )));
+    expect(find.text('Confirm').hitTestable(), findsOneWidget);
+  });
+
   testWidgets('ContentDialog disables close when not dismissible', (tester) async {
     await tester.pumpWidget(frame((context) => TextButton(
       onPressed: () => showDialog<void>(

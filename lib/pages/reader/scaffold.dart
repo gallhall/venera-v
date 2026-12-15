@@ -136,12 +136,9 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
             child: widget.child,
           ),
         ),
-        if (context.reader.settings.showPageNumberInReader == true && !isOnChapterCommentsPage)
-          buildPageInfoText(),
-        if (!isOnChapterCommentsPage)
-          buildStatusInfo(),
+        if (!isOnChapterCommentsPage) buildReadingInfo(),
         AnimatedPositioned(
-          duration: const Duration(milliseconds: 180),
+          duration: AppDuration.motion(context, AppDuration.overlay),
           right: 16 + MediaQuery.paddingOf(context).right,
           bottom: calcReaderEpChangeButtonBottom(
             visible: showFloatingButtonValue != 0,
@@ -154,7 +151,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
           child: buildEpChangeButton(),
         ),
         AnimatedPositioned(
-          duration: const Duration(milliseconds: 180),
+          duration: AppDuration.motion(context, AppDuration.overlay),
           top: _isOpen ? 0 : -(kTopBarHeight + context.padding.top),
           left: 0,
           right: 0,
@@ -162,7 +159,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
           child: buildTop(),
         ),
         AnimatedPositioned(
-          duration: const Duration(milliseconds: 180),
+          duration: AppDuration.motion(context, AppDuration.overlay),
           bottom: _isOpen
               ? 0
               : -(kBottomBarHeight + MediaQuery.of(context).padding.bottom),
@@ -620,46 +617,35 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
     );
   }
 
-  Widget buildPageInfoText() {
-    var epName =
-        context.reader.widget.chapters?.titles.elementAtOrNull(
-          context.reader.chapter - 1,
-        ) ??
-        "E${context.reader.chapter}";
-    if (epName.length > 8) {
-      epName = "${epName.substring(0, 8)}...";
-    }
-    var pageText = "${context.reader.page}/${context.reader.maxPage}";
-    var text = context.reader.widget.chapters != null
-        ? "$epName : $pageText"
-        : pageText;
-
+  Widget buildReadingInfo() {
+    final reader = context.reader;
+    final pages = reader.settings.showPageNumberInReader == true;
+    final status = reader.settings.enableClockAndBatteryInfoInReader;
+    if (!pages && !status) return const SizedBox.shrink();
+    final insets = MediaQuery.paddingOf(context);
+    final chapters = reader.widget.chapters;
     return Positioned(
-      bottom: 13 + MediaQuery.paddingOf(context).bottom,
-      left: 25 + MediaQuery.paddingOf(context).left,
-      child: MediaPill(label: text),
+      bottom: 13 + insets.bottom,
+      left: AppSpacing.lg + insets.left,
+      right: AppSpacing.lg + insets.right,
+      child: ReaderInfoRow(
+        chapter: !pages || chapters == null
+            ? null
+            : chapters.titles.elementAtOrNull(reader.chapter - 1) ??
+                'E${reader.chapter}',
+        pages: pages ? '${reader.page}/${reader.maxPage}' : null,
+        status: status
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _ClockWidget(),
+                  const SizedBox(width: AppSpacing.sm),
+                  _BatteryWidget(),
+                ],
+              )
+            : null,
+      ),
     );
-  }
-
-  Widget buildStatusInfo() {
-    if (context.reader.settings.enableClockAndBatteryInfoInReader) {
-      return Positioned(
-        bottom: 13 + MediaQuery.paddingOf(context).bottom,
-        right: 25 + MediaQuery.paddingOf(context).right,
-        child: MediaPill(
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _ClockWidget(),
-              const SizedBox(width: 10),
-              _BatteryWidget(),
-            ],
-          ),
-        ),
-      );
-    } else {
-      return const SizedBox.shrink();
-    }
   }
 
   void openChapterDrawer() {
@@ -1108,6 +1094,9 @@ class _ReaderBarSurface extends StatelessWidget {
           style: IconButton.styleFrom(
             iconSize: 24,
             foregroundColor: colors.onSurfaceVariant,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
           ),
         ),
       ),
@@ -1175,7 +1164,7 @@ class ReaderFloatingSquareButton extends StatelessWidget {
       width: _kReaderEpButtonSize,
       height: _kReaderEpButtonSize,
       child: Material(
-        color: MediaOverlayColors.scrim,
+        color: MediaOverlayColors.background(context),
         shape: RoundedRectangleBorder(borderRadius: radius),
         clipBehavior: Clip.antiAlias,
         elevation: 0,

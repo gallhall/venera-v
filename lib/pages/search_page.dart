@@ -242,23 +242,10 @@ class _SearchPageState extends State<SearchPage> {
           SliverAppbar(title: Text("Search".tl)),
           SliverFillRemaining(
             hasScrollBody: false,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const AppIconBox(Icons.search_off_outlined, size: 56),
-                    const SizedBox(height: 16),
-                    Text(msg, textAlign: TextAlign.center),
-                    const SizedBox(height: 16),
-                    FilledButton.tonal(
-                      onPressed: onTap,
-                      child: Text("Manage".tl),
-                    ),
-                  ],
-                ),
-              ),
+            child: AppEmptyView(
+              icon: Icons.search_off_outlined,
+              text: msg,
+              action: FilledButton.tonal(onPressed: onTap, child: Text("Manage".tl)),
             ),
           ),
         ],
@@ -323,7 +310,7 @@ class _SearchPageState extends State<SearchPage> {
       if (searchSources.isNotEmpty) {
         yield buildSearchTarget();
         yield SliverAnimatedPaintExtent(
-          duration: const Duration(milliseconds: 200),
+          duration: AppDuration.motion(context, AppDuration.standard),
           child: buildSearchOptions(),
         );
       }
@@ -349,25 +336,13 @@ class _SearchPageState extends State<SearchPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
-              spacing: 6,
-              runSpacing: 6,
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
               children: sources
                   .map(
-                    (e) => ChoiceChip(
-                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      visualDensity: VisualDensity.compact,
-                      label: Text(e.name),
+                    (e) => AppChoiceChip(
+                      label: e.name,
                       selected: searchTarget == e.key || aggregatedSearch,
-                      showCheckmark: false,
-                      shape: const StadiumBorder(),
-                      side: BorderSide.none,
-                      backgroundColor: context.colorScheme.surfaceContainerHigh,
-                      selectedColor: context.colorScheme.secondaryContainer,
-                      labelStyle: TextStyle(
-                        color: searchTarget == e.key || aggregatedSearch
-                            ? context.colorScheme.onSecondaryContainer
-                            : context.colorScheme.onSurfaceVariant,
-                      ),
                       onSelected: (_) {
                         if (aggregatedSearch) {
                           return;
@@ -619,6 +594,8 @@ class SearchOptionWidget extends StatelessWidget {
         onChanged: onChanged,
       );
     }
+    final multi = option.type == 'multi-select';
+    final selected = multi ? jsonDecode(value) as List : const [];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -631,49 +608,37 @@ class SearchOptionWidget extends StatelessWidget {
             runSpacing: 6,
             spacing: 6,
             children: option.options.entries.map((e) {
-              return ChoiceChip(
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: VisualDensity.compact,
-                label: Text(e.value.ts(sourceKey)),
+              return AppChoiceChip(
+                label: e.value.ts(sourceKey),
                 selected: value == e.key,
-                showCheckmark: false,
-                shape: const StadiumBorder(),
-                side: BorderSide.none,
-                backgroundColor: context.colorScheme.surfaceContainerHigh,
-                selectedColor: context.colorScheme.secondaryContainer,
-                labelStyle: TextStyle(
-                  color: value == e.key
-                      ? context.colorScheme.onSecondaryContainer
-                      : context.colorScheme.onSurfaceVariant,
-                ),
                 onSelected: (_) {
                   onChanged(e.key);
                 },
               );
             }).toList(),
           ),
-        if (option.type == 'multi-select')
+        if (multi)
           Wrap(
             runSpacing: 6,
             spacing: 6,
             children: option.options.entries.map((e) {
+              final checked = selected.contains(e.key);
+              final colors = context.colorScheme;
               return FilterChip(
-                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                visualDensity: VisualDensity.compact,
                 label: Text(e.value.ts(sourceKey)),
-                selected: (jsonDecode(value) as List).contains(e.key),
-                shape: const StadiumBorder(),
+                selected: checked,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
                 side: BorderSide.none,
-                backgroundColor: context.colorScheme.surfaceContainerHigh,
-                selectedColor: context.colorScheme.secondaryContainer,
-                checkmarkColor: context.colorScheme.onSecondaryContainer,
-                labelStyle: TextStyle(
-                  color: (jsonDecode(value) as List).contains(e.key)
-                      ? context.colorScheme.onSecondaryContainer
-                      : context.colorScheme.onSurfaceVariant,
+                backgroundColor: colors.surfaceContainer,
+                selectedColor: colors.primaryContainer,
+                checkmarkColor: colors.onPrimaryContainer,
+                labelStyle: ts.s14.copyWith(
+                  color: checked ? colors.onPrimaryContainer : colors.onSurfaceVariant,
                 ),
                 onSelected: (_) {
-                  var list = jsonDecode(value) as List;
+                  final list = List.of(selected);
                   if (list.contains(e.key)) {
                     list.remove(e.key);
                   } else {
@@ -781,33 +746,24 @@ class _SearchHistoryState extends State<_SearchHistory> {
 
     return Builder(
       builder: (context) {
-        return Material(
-          color: context.colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-          child: InkWell(
-            mouseCursor: SystemMouseCursors.click,
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            onTap: () {
-              widget.search(appdata.searchHistory[index]);
-            },
-            onLongPress: () {
-              var renderBox = context.findRenderObject() as RenderBox;
-              var offset = renderBox.localToGlobal(Offset.zero);
-              showMenu(
-                Offset(
-                  offset.dx + renderBox.size.width / 2 - 121,
-                  offset.dy + renderBox.size.height - 8,
-                ),
-              );
-            },
-            onSecondaryTapUp: (details) {
-              showMenu(details.globalPosition);
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Text(appdata.searchHistory[index], style: ts.s14),
-            ),
-          ),
+        return AppTag(
+          label: appdata.searchHistory[index],
+          onTap: () {
+            widget.search(appdata.searchHistory[index]);
+          },
+          onLongPress: () {
+            var renderBox = context.findRenderObject() as RenderBox;
+            var offset = renderBox.localToGlobal(Offset.zero);
+            showMenu(
+              Offset(
+                offset.dx + renderBox.size.width / 2 - 121,
+                offset.dy + renderBox.size.height - 8,
+              ),
+            );
+          },
+          onSecondaryTapUp: (details) {
+            showMenu(details.globalPosition);
+          },
         );
       },
     );

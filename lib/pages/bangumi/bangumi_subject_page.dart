@@ -591,8 +591,10 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
   }
 
   Future<void> download() async {
+    final active = current;
     await showSubPage(context,
       AnimeCachePage(subjectId: widget.subjectId,
+        playbackSource: active == null ? null : (sourceKey: active.sourceKey, id: active.id),
         title: subject?.displayName ?? widget.initialTitle ?? 'Episode cache'.tl,
         initialEpisodeId: continueEpisode?.id));
   }
@@ -807,6 +809,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
             final actions = <Widget>[
               if (hasHistory && !mobile)
                 ActionPill(
+                  primary: true,
                   icon: const Icon(Icons.play_arrow_outlined),
                   text: playLabel,
                   onPressed: canPlayEpisode(continueEpisode)
@@ -815,6 +818,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
                 ),
               if (!mobile || hasHistory)
                 ActionPill(
+                  primary: !hasHistory,
                   icon: const Icon(Icons.play_circle_outline),
                   text: 'Play'.tl,
                   onPressed: canPlayEpisode(episodes.firstOrNull)
@@ -883,78 +887,23 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
                     Share.shareText('${subject.displayName}\n${subject.url}'),
               ),
             ];
-            if (App.isDesktop || context.width >= 600) {
-              return Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: actions,
-              ).paddingHorizontal(AppSpacing.sm);
-            }
-            return HorizontalCoverList(
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
-                children: actions,
-              ),
-            ).fixHeight(MediaQuery.textScalerOf(context).scale(48));
+            return DetailActions(
+              actions: actions,
+              compact: mobile,
+              onDownload: download,
+              onStart: canPlayEpisode(continueEpisode) ? continueWatching : null,
+              startLabel: playLabel,
+              loading: playLoading,
+            );
           }),
-          if (mobile)
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.tonal(
-                    style: FilledButton.styleFrom(
-                      fixedSize: const Size.fromHeight(48),
-                      shape: const StadiumBorder(),
-                    ),
-                    onPressed: download,
-                    child: Text('Download'.tl),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      fixedSize: const Size.fromHeight(48),
-                      shape: const StadiumBorder(),
-                    ),
-                    onPressed: playLoading || !canPlayEpisode(continueEpisode)
-                        ? null
-                        : continueWatching,
-                    child: playLoading
-                        ? SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: context.colorScheme.onPrimary,
-                            ),
-                          )
-                        : Text(
-                            playLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                  ),
-                ),
-              ],
-            ).paddingHorizontal(16).paddingVertical(8),
           if (history != null)
-            AppCard(
+            DetailProgressCard(
+              video: true,
+              position: history.page,
+              total: history.maxPage,
+              description: history.description,
               onTap: canPlayEpisode(continueEpisode) ? continueWatching : null,
-              padding: const EdgeInsets.all(12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const AppIconBox(Icons.history_outlined, size: 36),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text('${'Last Watched'.tl}: ${history.description}'),
-                  ),
-                  const Icon(Icons.chevron_right),
-                ],
-              ),
-            ).toAlign(Alignment.centerLeft),
+            ),
           if (playError != null)
             AppErrorView.inline(message: playError!),
           if (playError != null)
@@ -988,33 +937,23 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
         return count != 0 ? count : a.name.compareTo(b.name);
       });
     Widget tag(String text, {VoidCallback? onTap}) {
-      var radius = BorderRadius.circular(AppRadius.sm);
-      return Material(
-        color: context.colorScheme.surfaceContainerHigh,
-        borderRadius: radius,
-        child: InkWell(
-          borderRadius: radius,
-          onTap: onTap,
-          onLongPress: onTap == null ? null : () => copy(text),
-          onSecondaryTapDown: onTap == null
-              ? null
-              : (details) => showMenuX(context, details.globalPosition, [
-                  MenuEntry(
-                    icon: Icons.remove_red_eye_outlined,
-                    text: 'View'.tl,
-                    onClick: onTap,
-                  ),
-                  MenuEntry(
-                    icon: Icons.copy_outlined,
-                    text: 'Copy'.tl,
-                    onClick: () => copy(text),
-                  ),
-                ], title: subject.displayName),
-          child: Text(
-            text,
-            style: ts.s14,
-          ).padding(const EdgeInsets.symmetric(horizontal: 14, vertical: 8)),
-        ),
+      if (onTap == null) return AppTag(label: text);
+      return AppTag(
+        label: text,
+        onTap: onTap,
+        onLongPress: () => copy(text),
+        onSecondaryTapDown: (details) => showMenuX(context, details.globalPosition, [
+          MenuEntry(
+            icon: Icons.remove_red_eye_outlined,
+            text: 'View'.tl,
+            onClick: onTap,
+          ),
+          MenuEntry(
+            icon: Icons.copy_outlined,
+            text: 'Copy'.tl,
+            onClick: () => copy(text),
+          ),
+        ], title: subject.displayName),
       );
     }
 

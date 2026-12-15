@@ -20,7 +20,15 @@ class _ImageFavoritesItem extends StatefulWidget {
 }
 
 class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
-  late final imageFavorites = widget.imageFavoritesComic.images.toList();
+  late var imageFavorites = widget.imageFavoritesComic.images.toList();
+
+  @override
+  void didUpdateWidget(_ImageFavoritesItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.imageFavoritesComic != widget.imageFavoritesComic) {
+      imageFavorites = widget.imageFavoritesComic.images.toList();
+    }
+  }
 
   void goComicInfo(ImageFavoritesComic comic) {
     App.mainNavigatorKey?.currentContext?.to(
@@ -122,10 +130,11 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
         },
         child: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             buildTop(),
             SizedBox(
-              height: 136 + MediaQuery.textScalerOf(context).scale(10),
+              height: 136 + MediaQuery.textScalerOf(context).scale(12) * 1.5,
               child: HorizontalCoverList(
                 child: ListView.builder(
                   scrollDirection: Axis.horizontal,
@@ -149,8 +158,10 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
         ? '@a Cover'.tlParams({"a": image.epName})
         : curPage.toString();
 
-    return CoverButton(
+    return FavoriteImageTile(
       label: "${widget.imageFavoritesComic.title} $pageText",
+      caption: pageText,
+      selected: widget.multiSelectMode ? isSelected : null,
       onTap: () {
         // 单击去阅读页面, 跳转到当前点击的page
         if (widget.multiSelectMode) {
@@ -162,82 +173,42 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
       onLongPress: () {
         goPhotoView(image);
       },
-      borderRadius: BorderRadius.circular(AppRadius.md),
-      child: Container(
-        width: 98,
-        height: 136 + MediaQuery.textScalerOf(context).scale(10),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          color: isSelected
-              ? Theme.of(context).colorScheme.primaryContainer
-              : null,
-        ),
-        padding: const EdgeInsets.symmetric(horizontal: 4),
-        child: Column(
-          children: [
-            Container(
-              height: 128,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(AppRadius.md),
-                color: context.colorScheme.surfaceContainerHigh,
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Hero(
-                tag: "${image.sourceKey}${image.ep}${image.page}",
-                child: AnimatedImage(
-                  image: ImageFavoritesProvider(image),
-                  width: 96,
-                  height: 128,
-                  fit: BoxFit.cover,
-                  filterQuality: FilterQuality.medium,
-                ),
-              ),
-            ),
-            Text(
-              pageText,
-              style: ts.s12,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+      child: Hero(
+        tag: "${image.sourceKey}${image.ep}${image.page}",
+        child: AnimatedImage(
+          image: ImageFavoritesProvider(image),
+          width: 96,
+          height: 128,
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.medium,
         ),
       ),
-    ).paddingHorizontal(4);
+    ).paddingHorizontal(AppSpacing.xs);
   }
 
   Widget buildTop() {
     return Row(
       children: [
         Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: context.colorScheme.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(AppRadius.md),
-            ),
-            child: Text(
-              widget.imageFavoritesComic.title,
-              style: ts.s14.copyWith(fontWeight: FontWeight.w600),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              softWrap: true,
-            ),
+          child: Text(
+            widget.imageFavoritesComic.title,
+            style: ts.s16.copyWith(fontWeight: FontWeight.w600),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
         ),
-        const SizedBox(width: 8),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-          decoration: BoxDecoration(
-            color: context.colorScheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-          ),
-          child: Text(
-            "${imageFavorites.length}/${widget.imageFavoritesComic.maxPageFromEp}",
-            style: ts.s12,
+        const SizedBox(width: AppSpacing.sm),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 96),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: AppBadge(
+              "${imageFavorites.length}/${widget.imageFavoritesComic.maxPageFromEp}",
+            ),
           ),
         ),
       ],
-    ).paddingHorizontal(16).paddingVertical(8);
+    ).paddingHorizontal(AppSpacing.lg).paddingVertical(AppSpacing.md);
   }
 
   Widget buildBottom() {
@@ -257,33 +228,121 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
       }
     }
     var comicSource = ComicSource.find(widget.imageFavoritesComic.sourceKey);
-    return Row(
+    final style = ts.s12.copyWith(color: context.colorScheme.onSurfaceVariant);
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      spacing: AppSpacing.md,
+      runSpacing: AppSpacing.xs,
       children: [
-        Flexible(
-          child: Text(
-            "$time | ${comicSource?.name ?? "Unknown"}",
+        Text(
+          "$time · ${comicSource?.name ?? 'Unknown'.tl}",
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: style,
+        ),
+        if (tags.isNotEmpty)
+          Text(
+            tags
+                .map((e) => enableTranslate ? e.translateTagsToCN : e)
+                .join(" · "),
+            style: style,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.left,
-            style: ts.s12,
-          ),
-        ),
-        const SizedBox(width: 8),
-        if (tags.isNotEmpty)
-          Expanded(
-            child: Text(
-              tags
-                  .map((e) => enableTranslate ? e.translateTagsToCN : e)
-                  .join(" "),
-              textAlign: TextAlign.right,
-              style: ts.s12.copyWith(
-                overflow: TextOverflow.ellipsis,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
           ),
       ],
-    ).paddingHorizontal(8).paddingBottom(8);
+    ).paddingHorizontal(AppSpacing.lg).paddingBottom(AppSpacing.md);
+  }
+}
+
+class FavoriteImageTile extends StatelessWidget {
+  const FavoriteImageTile({
+    super.key,
+    required this.label,
+    required this.caption,
+    required this.selected,
+    required this.onTap,
+    required this.onLongPress,
+    required this.child,
+  });
+
+  final String label;
+  final String caption;
+  final bool? selected;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colorScheme;
+    return Semantics(
+      selected: selected,
+      child: CoverButton.captioned(
+        label: label,
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: SizedBox(
+          width: 96,
+          child: Column(
+            children: [
+              Container(
+                height: 128,
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  color: colors.surfaceContainerHigh,
+                ),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    child,
+                    if (selected != null)
+                      PositionedDirectional(
+                        top: 6,
+                        end: 6,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: selected!
+                                ? colors.primary
+                                : MediaOverlayColors.scrim,
+                            border: Border.all(
+                              color: MediaOverlayColors.content,
+                            ),
+                          ),
+                          child: SizedBox.square(
+                            dimension: 22,
+                            child: selected!
+                                ? Icon(
+                                    Icons.check,
+                                    size: 16,
+                                    color: colors.onPrimary,
+                                  )
+                                : null,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                caption,
+                style: ts.s12.copyWith(
+                  color: selected == true
+                      ? colors.primary
+                      : colors.onSurfaceVariant,
+                  fontWeight: selected == true
+                      ? FontWeight.w600
+                      : FontWeight.w400,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

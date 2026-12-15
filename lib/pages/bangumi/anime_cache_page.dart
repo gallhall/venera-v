@@ -14,7 +14,8 @@ import 'package:venera/utils/translations.dart';
 /// Source-only groups can also open their downloaded episode list here.
 class AnimeCachePage extends StatefulWidget {
   const AnimeCachePage({super.key, this.subjectId, this.groupKey,
-    required this.title, this.initialEpisodeId});
+    required this.title, this.initialEpisodeId, this.playbackSource});
+  final BangumiSourceChoice? playbackSource;
   final int? subjectId;
   final String? groupKey;
   final String title;
@@ -99,6 +100,7 @@ class _AnimeCachePageState extends State<AnimeCachePage> {
       manage(entry);
     } else {
       await showSubPage(context, BangumiDownloadPanel(subjectId: widget.subjectId!,
+        playbackSource: widget.playbackSource,
         initiallySelectedEpisode: episode));
       await cache.refresh();
     }
