@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/context.dart';
+import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/sync/canonical_json.dart' show canonicalize;
+import 'package:venera/foundation/sync/engine/restore_points.dart';
 import 'package:venera/foundation/sync/engine/sync_engine.dart';
 import 'package:venera/foundation/sync/entity_rules.dart';
 import 'package:venera/foundation/sync/local/favorites_adapter.dart';
@@ -37,6 +39,9 @@ String _networkFailureText(SyncReport report) =>
 /// The reason of a report, for the user.
 String reasonText(SyncReport r) {
   var e = r.error;
+  if (e is RestorePointFailed) {
+    return 'Could not save a safety copy. Check your free space and try again.'.tl;
+  }
   var tooLarge = tooLargeOf(r);
   if (tooLarge != null) {
     if (tooLarge.recordTooLarge) {
@@ -58,7 +63,7 @@ String reasonText(SyncReport r) {
       DavErrorKind.busy =>
         'The server is busy or requests are too frequent. Try again later'.tl,
       DavErrorKind.network => _networkFailureText(r),
-      _ => e.message,
+      _ => 'Check your WebDAV settings and try again.'.tl,
     };
   }
   if (e is DavNetworkError) return _networkFailureText(r);
@@ -73,7 +78,7 @@ String reasonText(SyncReport r) {
   return switch (r.reason) {
     null => _vaultIssueText(r.sourceVaultIssue),
     'suspected deletions wait for confirmation' =>
-      'Some records disappeared on this device. Confirm or keep them'.tl,
+      'Some records are missing. Review them in Advanced management.'.tl,
     'this device identity is in conflict' =>
       'Another device uses the same sync identity'.tl,
     'this device has been retired' =>
@@ -96,17 +101,19 @@ String reasonText(SyncReport r) {
       'The sync data on the server is invalid; nothing was changed'.tl,
     'network error' ||
     'network error while publishing' => _networkFailureText(r),
-    var other => other,
+    'sync.db is newer than this app' =>
+      'Update the app to continue syncing.'.tl,
+    _ => 'Try again or check the sync log in Advanced management.'.tl,
   };
 }
 
 String _vaultIssueText(VaultIssue? issue) => switch (issue) {
   null => '',
-  VaultIssue.locked => 'Source sync is locked. Unlock it in Two-way Sync.'.tl,
+  VaultIssue.locked => 'Unlock source sync in Advanced management.'.tl,
   VaultIssue.authentication => 'The source sync passphrase is wrong or the encrypted data was changed.'.tl,
   VaultIssue.invalid => 'Encrypted sources could not be verified. Check that all devices use the same passphrase.'.tl,
   VaultIssue.interrupted => 'Encrypted source sync was interrupted. Try again.'.tl,
-  VaultIssue.approval => 'Some JavaScript sources are waiting for approval.'.tl,
+  VaultIssue.approval => 'Tap Sync now to review new source scripts.'.tl,
   VaultIssue.changed => 'Sources changed during sync. Try again.'.tl,
   VaultIssue.conflict => 'There are conflicting source or sign-in changes. Both versions are kept.'.tl,
   VaultIssue.localMissing => 'A source or sign-in disappeared without a recorded removal. Encrypted source sync is paused.'.tl,
@@ -131,6 +138,15 @@ Future<bool> _confirmSyncedScript(
   return approved;
 }
 
+String _syncTime(BuildContext context, DateTime time) {
+  final local = MaterialLocalizations.of(context);
+  final clock = local.formatTimeOfDay(
+    TimeOfDay.fromDateTime(time),
+    alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+  );
+  return '${local.formatShortDate(time)} $clock';
+}
+
 /// One line about the last sync.
 String statusText(SyncController c) {
   var r = c.lastReport;
@@ -138,7 +154,8 @@ String statusText(SyncController c) {
     case SyncUiState.running:
       return stageText(c.stage);
     case SyncUiState.idle:
-      return 'Not synced in this session'.tl;
+      if (r?.outcome == SyncOutcome.cancelled) return 'Sync cancelled'.tl;
+      return 'Ready to sync'.tl;
     case SyncUiState.done:
       var n = r?.unrepresentable ?? 0;
       return n == 0
@@ -206,44 +223,67 @@ class _SyncStatusCardState extends State<SyncStatusCard> {
       onTap: widget.opensDetails
           ? () => showSubPage(context, const SyncPage())
           : null,
-      child: ListTile(
-        leading: AppIconBox(
-          statusIcon(c.state),
-          size: 36,
-          color: error ? context.colorScheme.errorContainer : null,
-          iconColor: error ? context.colorScheme.onErrorContainer : null,
-        ),
-        title: Text('Two-way Sync'.tl),
-        subtitle: Text(
-          statusText(c),
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        trailing: c.running
-            ? Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ListTile(
+            leading: AppIconBox(
+              statusIcon(c.state),
+              size: 36,
+              color: error ? context.colorScheme.errorContainer : null,
+              iconColor: error ? context.colorScheme.onErrorContainer : null,
+            ),
+            title: Text('Two-way Sync'.tl),
+            trailing: c.running
+                ? Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      IconButton(
+                        key: const ValueKey('sync-cancel'),
+                        tooltip: 'Cancel'.tl,
+                        icon: const Icon(Icons.close),
+                        onPressed: c.canCancel ? c.cancel : null,
+                      ),
+                    ],
+                  )
+                : FilledButton.tonal(
+                    key: const ValueKey('sync-now'),
+                    onPressed: () => c.syncNow(
+                      approveSourceScript: (s, v, h) =>
+                          _confirmSyncedScript(context, s, v, h),
+                    ),
+                    child: Text('Sync now'.tl),
                   ),
-                  IconButton(
-                    key: const ValueKey('sync-cancel'),
-                    tooltip: 'Cancel'.tl,
-                    icon: const Icon(Icons.close),
-                    onPressed: c.canCancel ? c.cancel : null,
-                  ),
-                ],
-              )
-            : FilledButton.tonal(
-                key: const ValueKey('sync-now'),
-                onPressed: () => c.syncNow(
-                  approveSourceScript: (s, v, h) =>
-                      _confirmSyncedScript(context, s, v, h),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  statusText(c),
+                  style: Theme.of(context).textTheme.bodyMedium,
+                  maxLines: widget.opensDetails ? 2 : null,
+                  overflow: widget.opensDetails ? TextOverflow.ellipsis : null,
                 ),
-                child: Text('Sync now'.tl),
-              ),
+                if (c.lastSuccess case final DateTime time)
+                  Text(
+                    'Last successful sync: @time'.tlParams({
+                      'time': _syncTime(context, time),
+                    }),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: context.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -263,7 +303,7 @@ Future<bool> showFirstSyncDialog(BuildContext context) async {
   return ok;
 }
 
-/// Status, things to handle, conflicts and the archive.
+/// Everyday sync controls. Management pages load their data only when opened.
 class SyncPage extends StatefulWidget {
   const SyncPage({super.key});
 
@@ -384,8 +424,47 @@ mixin _FollowsSync<T extends StatefulWidget> on State<T> {
 class _SyncPageState extends State<SyncPage> with _FollowsSync {
   @override
   Widget build(BuildContext context) {
+    final c = SyncController();
+    final report = c.lastReport;
+    final reviewDeletes = !c.running &&
+        report?.reason == 'suspected deletions wait for confirmation';
+    return SubPage(
+      title: 'Two-way Sync'.tl,
+      body: ListView(
+        children: [
+          const SyncStatusCard(),
+          SwitchListTile(
+            secondary: const Icon(Icons.sync_outlined),
+            title: Text('Automatic sync'.tl),
+            subtitle: Text('When you open or return to the app, then every 10 minutes while active.'.tl),
+            value: c.automatic,
+            onChanged: c.enabled ? c.setAutomatic : null,
+          ),
+          ListTile(
+            leading: const Icon(Icons.tune_outlined),
+            title: Text('Advanced management'.tl),
+            subtitle: reviewDeletes ? Text('Review missing records'.tl) : null,
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showSubPage(context, const _SyncManagementPage()),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SyncManagementPage extends StatefulWidget {
+  const _SyncManagementPage();
+
+  @override
+  State<_SyncManagementPage> createState() => _SyncManagementPageState();
+}
+
+class _SyncManagementPageState extends State<_SyncManagementPage> with _FollowsSync {
+  @override
+  Widget build(BuildContext context) {
     var c = SyncController();
-    var store = c.store;
+    final store = c.store?.readOnly == true ? null : c.store;
     var suspects = store?.suspects().length ?? 0;
     var conflictCount = store == null
         ? 0
@@ -394,10 +473,9 @@ class _SyncPageState extends State<SyncPage> with _FollowsSync {
     var unrepresentable = store?.unrepresentable().length ?? 0;
     var archived = store?.archiveEntries().length ?? 0;
     return SubPage(
-      title: 'Two-way Sync'.tl,
+      title: 'Advanced management'.tl,
       body: ListView(
         children: [
-          const SyncStatusCard(),
           if (c.enabled)
             ListTile(
               leading: const Icon(Icons.lock_outline),
@@ -441,16 +519,16 @@ class _SyncPageState extends State<SyncPage> with _FollowsSync {
               ),
             ),
           ListTile(
-            leading: const Icon(Icons.report_outlined),
-            title: Text('Needs attention'.tl),
-            subtitle: Text('Suspected deletions: @n'.tlParams({'n': suspects})),
-            onTap: () => showSubPage(context, const SuspectsPage()),
+            leading: const Icon(Icons.delete_outline),
+            title: Text('Review missing records'.tl),
+            trailing: Text('$suspects'),
+            onTap: store == null ? null : () => showSubPage(context, const SuspectsPage()),
           ),
           ListTile(
             leading: const Icon(Icons.call_split_outlined),
             title: Text('Sync conflicts'.tl),
             trailing: Text('$conflictCount'),
-            onTap: () => showSubPage(context, const ConflictsPage()),
+            onTap: store == null ? null : () => showSubPage(context, const ConflictsPage()),
           ),
           ListTile(
             leading: const Icon(Icons.storage_outlined),
@@ -459,7 +537,7 @@ class _SyncPageState extends State<SyncPage> with _FollowsSync {
               'Kept in sync and on other devices; not a failure'.tl,
             ),
             trailing: Text('$unrepresentable'),
-            onTap: () => showSubPage(context, const UnrepresentablePage()),
+            onTap: store == null ? null : () => showSubPage(context, const UnrepresentablePage()),
           ),
           ListTile(
             leading: const Icon(Icons.inventory_2_outlined),
@@ -470,10 +548,85 @@ class _SyncPageState extends State<SyncPage> with _FollowsSync {
               }),
             ),
             trailing: Text('$archived'),
-            onTap: () => showSubPage(context, const ArchivePage()),
+            onTap: store == null ? null : () => showSubPage(context, const ArchivePage()),
+          ),
+          ListTile(
+            leading: const Icon(Icons.restore_outlined),
+            title: Text('Restore points'.tl),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showSubPage(context, const _RestorePointsPage()),
+          ),
+          ListTile(
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: Text('Sync log'.tl),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => showSubPage(context, const _SyncLogPage()),
           ),
         ],
       ),
+    );
+  }
+}
+
+class _RestorePointsPage extends StatelessWidget {
+  const _RestorePointsPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final store = SyncController().store;
+    final points = store == null || store.readOnly
+        ? const <RestorePointRow>[]
+        : store.restorePoints().reversed;
+    return SubPage(
+      title: 'Restore points'.tl,
+      body: points.isEmpty
+          ? AppEmptyView(text: 'No restore points yet'.tl)
+          : ListView(
+              children: [
+                for (final point in points)
+                  ExpansionTile(
+                    title: Text(_syncTime(context, DateTime.fromMillisecondsSinceEpoch(point.createdAt))),
+                    subtitle: Text(point.kind == RestoreKind.first
+                        ? 'Before the first sync'.tl
+                        : 'Before a large change'.tl),
+                    children: [
+                      ListTile(
+                        title: Text(point.verified ? 'Verified when created'.tl : 'Not verified'.tl),
+                        subtitle: SelectableText(point.path),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+class _SyncLogPage extends StatefulWidget {
+  const _SyncLogPage();
+
+  @override
+  State<_SyncLogPage> createState() => _SyncLogPageState();
+}
+
+class _SyncLogPageState extends State<_SyncLogPage> with _FollowsSync {
+  @override
+  Widget build(BuildContext context) {
+    final logs = Log.logs.reversed.where((item) => item.title == 'Sync').toList();
+    return SubPage(
+      title: 'Sync log'.tl,
+      body: logs.isEmpty
+          ? AppEmptyView(text: 'No sync activity this session'.tl)
+          : ListView.builder(
+              itemCount: logs.length,
+              itemBuilder: (context, index) {
+                final item = logs[index];
+                return ListTile(
+                  title: Text(_syncTime(context, item.time)),
+                  subtitle: SelectableText(item.content),
+                );
+              },
+            ),
     );
   }
 }
@@ -742,17 +895,16 @@ class _SuspectsPageState extends State<SuspectsPage> with _FollowsSync {
     var keys = store?.suspects().keys.toList() ?? const <String>[];
     var state = store?.load();
     var report = c.lastReport;
-    var notice = report != null && report.outcome == SyncOutcome.needsAttention
-        ? reasonText(report)
-        : '';
+    final showNotice = keys.isNotEmpty ||
+        report?.reason == 'suspected deletions wait for confirmation';
     return SubPage(
-      title: 'Needs attention'.tl,
+      title: 'Review missing records'.tl,
       body: ListView(
         children: [
-          if (notice.isNotEmpty)
+          if (showNotice)
             ListTile(
               leading: const Icon(Icons.info_outline),
-              title: Text(notice),
+              title: Text('Keep restores the record here. Delete removes it from all devices on the next sync.'.tl),
             ),
           if (keys.isEmpty)
             AppEmptyView(text: 'Nothing to handle'.tl)
@@ -771,7 +923,7 @@ class _SuspectsPageState extends State<SuspectsPage> with _FollowsSync {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     TextButton(
-                      onPressed: () {
+                      onPressed: c.running ? null : () {
                         keepRecord(store!, ek);
                         c.changed();
                         setState(() {});
@@ -779,7 +931,7 @@ class _SuspectsPageState extends State<SuspectsPage> with _FollowsSync {
                       child: Text('Keep'.tl),
                     ),
                     TextButton(
-                      onPressed: () {
+                      onPressed: c.running ? null : () {
                         confirmDeletion(store!, ek);
                         c.changed();
                         setState(() {});
@@ -913,7 +1065,7 @@ class _ConflictsPageState extends State<ConflictsPage> with _FollowsSync {
                             builder: (_) => Text(preview.describe(x.key, v)),
                           ),
                           trailing: TextButton(
-                            onPressed: () {
+                            onPressed: c.running ? null : () {
                               resolveConflict(store!, x.key, v);
                               c.changed();
                               setState(() {});

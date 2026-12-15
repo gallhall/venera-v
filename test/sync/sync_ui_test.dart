@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart' hide Version;
 import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/sync/canonical_json.dart';
 import 'package:venera/foundation/sync/engine/remote_book_codec.dart';
 import 'package:venera/foundation/sync/engine/sync_engine.dart';
@@ -96,6 +97,13 @@ void main() {
       await showHome(tester);
       await tester.tap(find.text('Two-way Sync'));
       await tester.pumpAndSettle();
+      expect(find.text('Automatic sync'), findsOneWidget);
+      expect(find.text('Sync devices'), findsNothing);
+      expect(find.text('Sync conflicts'), findsNothing);
+      await tester.tap(find.text('Advanced management'));
+      await tester.pumpAndSettle();
+      expect(find.text('Restore points'), findsOneWidget);
+      expect(find.text('Sync log'), findsOneWidget);
       final row = find.text('Sync devices').hitTestable();
       final point = tester.getCenter(row);
       await tester.tap(row);
@@ -118,6 +126,115 @@ void main() {
       expect(devices, findsNothing);
       expect(find.byType(SyncPage), findsOneWidget);
     });
+  });
+
+  group('automatic two-way sync', () {
+    setUp(() {
+      final account = appdata.settings['webdav'];
+      final preferences = appdata.implicitData;
+      appdata.settings['webdav'] = ['https://example.org', 'user', 'password'];
+      appdata.implicitData = {'webdavAutoSync': true};
+      addTearDown(() {
+        appdata.settings['webdav'] = account;
+        appdata.implicitData = preferences;
+      });
+    });
+
+    test('separate opt-in, no overlap, no repeated sync on quick resume', () async {
+      var runs = 0;
+      final pending = Completer<SyncReport>();
+      final c = SyncController.forTest(runner: (_, _) {
+        runs++;
+        return pending.future;
+      });
+      await c.syncAutomatically(SyncTrigger.resume);
+      expect(runs, 0);
+      final first = c.setAutomatic(true);
+      expect(runs, 1);
+      await c.syncAutomatically(SyncTrigger.timer);
+      expect(runs, 1);
+      pending.complete(SyncReport(SyncOutcome.done));
+      await first;
+      await c.syncAutomatically(SyncTrigger.resume);
+      expect(runs, 1);
+      expect(c.lastSuccess, isNotNull);
+      final reopened = SyncController.forTest();
+      expect(reopened.automatic, isTrue);
+      expect(reopened.lastSuccess, c.lastSuccess);
+      appdata.settings['webdav'] = ['https://other.example', 'user', 'password'];
+      expect(reopened.automatic, isFalse);
+      expect(reopened.lastSuccess, isNull);
+      expect(appdata.implicitData['webdavAutoSync'], isTrue);
+    });
+
+    testWidgets('timer runs only while opted in and in the foreground', (tester) async {
+      var runs = 0;
+      final c = SyncController.forTest(
+        now: tester.binding.clock.now,
+        runner: (_, _) async {
+          runs++;
+          return SyncReport(SyncOutcome.done);
+        },
+      );
+      addTearDown(c.dispose);
+      c.setForeground(true);
+      await tester.pump(const Duration(minutes: 10));
+      expect(runs, 0);
+      await c.setAutomatic(true);
+      expect(runs, 1);
+      await tester.pump(const Duration(minutes: 10));
+      expect(runs, 2);
+      c.setForeground(false);
+      await tester.pump(const Duration(minutes: 20));
+      expect(runs, 2);
+      c.setForeground(true);
+      await tester.pump();
+      expect(runs, 3);
+      await c.setAutomatic(false);
+      await tester.pump(const Duration(minutes: 20));
+      expect(runs, 3);
+    });
+
+    testWidgets('automatic switch syncs and keeps last success on failure', (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 700);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      var outcome = SyncOutcome.done;
+      final c = SyncController.forTest(runner: (_, _) async => SyncReport(outcome));
+      SyncController.instance = c;
+      await tester.pumpWidget(const MaterialApp(home: SyncPage()));
+      await tester.tap(find.text('Automatic sync'));
+      await tester.pumpAndSettle();
+      expect(c.automatic, isTrue);
+      expect(find.textContaining('Last successful sync'), findsOneWidget);
+      final success = c.lastSuccess;
+      for (final result in [SyncOutcome.failed, SyncOutcome.partial, SyncOutcome.cancelled]) {
+        outcome = result;
+        await tester.tap(find.text('Sync now'));
+        await tester.pumpAndSettle();
+        expect(c.lastSuccess, success);
+      }
+      await tester.tap(find.text('Automatic sync'));
+      await tester.pumpAndSettle();
+      expect(c.automatic, isFalse);
+      expect(appdata.implicitData['webdavAutoSync'], isTrue);
+    });
+  });
+
+  testWidgets('advanced log only shows two-way sync events', (tester) async {
+    SyncController.instance = SyncController.forTest();
+    Log.info('Network', 'unrelated request');
+    Log.info('Sync', 'sync test event');
+    await tester.pumpWidget(const MaterialApp(home: SyncPage()));
+    expect(find.text('Sync log'), findsNothing);
+    await tester.tap(find.text('Advanced management'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Sync log'));
+    await tester.tap(find.text('Sync log'));
+    await tester.pumpAndSettle();
+    expect(find.text('sync test event'), findsOneWidget);
+    expect(find.text('unrelated request'), findsNothing);
   });
 
   group('the sync card', () {
@@ -218,7 +335,7 @@ void main() {
       );
       expect(c.state, SyncUiState.needsAttention);
       expect(find.textContaining('Needs attention'), findsOneWidget);
-      expect(find.textContaining('Confirm or keep them'), findsOneWidget);
+      expect(find.textContaining('Review them in Advanced management'), findsOneWidget);
     });
 
     testWidgets('failed', (tester) async {
@@ -290,7 +407,7 @@ void main() {
       await tester.pump();
       await finish(tester, SyncReport(SyncOutcome.cancelled));
       expect(c.state, SyncUiState.idle);
-      expect(find.text('Not synced in this session'), findsOneWidget);
+      expect(find.text('Sync cancelled'), findsOneWidget);
     });
   });
 
@@ -300,7 +417,7 @@ void main() {
     var c = SyncController.forTest();
     SyncController.instance = c;
     await tester.pumpWidget(const MaterialApp(home: SuspectsPage()));
-    expect(find.textContaining('Confirm or keep them'), findsNothing);
+    expect(find.textContaining('Delete removes it from all devices'), findsNothing);
     c.debugReport(
       SyncReport(
         SyncOutcome.needsAttention,
@@ -308,7 +425,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.textContaining('Confirm or keep them'), findsOneWidget);
+    expect(find.textContaining('Delete removes it from all devices'), findsOneWidget);
   });
 
   test('failure texts name the cause', () {
@@ -343,7 +460,7 @@ void main() {
     keys.addAll([
       'Two-way Sync',
       'Merge History, Watch Later, and local favorites with your other devices',
-      'Sync status and conflicts',
+      'Sync settings',
       'Fill in the WebDAV account first',
       'After clearing, the next sync also deletes these history records on your other devices.',
     ]);
@@ -400,6 +517,22 @@ void main() {
       fields: {'title': title, 'subtitle': '', 'cover': '', 'time': 1},
     );
 
+    testWidgets('restore points are listed only in advanced management', (tester) async {
+      SyncController.instance = SyncController.forTest(store: store);
+      store.addRestorePoint('first.zip', 'first');
+      await tester.pumpWidget(const MaterialApp(home: SyncPage()));
+      expect(find.text('Restore points'), findsNothing);
+      await tester.tap(find.text('Advanced management'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Restore points'));
+      await tester.tap(find.text('Restore points'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Before the first sync'));
+      await tester.pumpAndSettle();
+      expect(find.text('first.zip'), findsOneWidget);
+      expect(find.text('Verified when created'), findsOneWidget);
+    });
+
     testWidgets('source conflicts show the applied version and redact URLs', (
       tester,
     ) async {
@@ -432,6 +565,8 @@ void main() {
       SyncController.instance = _SourcePreviewController(vaultChoices(store));
 
       await tester.pumpWidget(const MaterialApp(home: SyncPage()));
+      await tester.tap(find.text('Advanced management'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Source conflicts and archive'));
       await tester.pumpAndSettle();
       expect(find.text('Comic source list address'), findsNWidgets(2));

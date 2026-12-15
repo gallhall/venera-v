@@ -673,7 +673,8 @@ class _WebdavSettingsState extends State<WebdavSettings> {
     await appdata.saveData(false);
     if (!mounted) return;
     SyncController().enable();
-    if (mounted) setState(() {});
+    setState(() {});
+    showSubPage(context, const SyncPage());
   }
 
   void onAutoSyncChanged(bool value) {
@@ -694,7 +695,10 @@ class _WebdavSettingsState extends State<WebdavSettings> {
         appdata.implicitData['webdavAutoSync'] == automatic) {
       return;
     }
+    final accountChanged = saved is! List ||
+        !listEquals(saved.take(2).toList(), config.take(2).toList());
     appdata.settings['webdav'] = config;
+    if (accountChanged) SyncController().accountChanged();
     appdata.settings['disableSyncFields'] = disableSync;
     appdata.implicitData['webdavAutoSync'] = automatic;
     appdata.writeImplicitData();
@@ -839,10 +843,10 @@ class _WebdavSettingsState extends State<WebdavSettings> {
             if (SyncController().enabled)
               ListTile(
                 leading: const Icon(Icons.manage_history_outlined),
-                title: Text("Sync status and conflicts".tl),
+                title: Text("Sync settings".tl),
                 contentPadding: EdgeInsets.zero,
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => showSubPage(context, const SyncPage()),
+                onTap: working ? null : () => showSubPage(context, const SyncPage()),
               ),
             const SizedBox(height: 12),
             Wrap(

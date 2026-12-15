@@ -3,6 +3,7 @@
 /// is separate and has its own switch (§2).
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -55,9 +56,12 @@ class SyncController with ChangeNotifier {
     SyncRunner? runner,
     SyncStore? store,
     bool enabled = true,
+    DateTime Function()? now,
   }) : _runner = runner,
        _store = store,
-       _enabledForTest = enabled;
+       _enabledForTest = enabled {
+    if (now != null) _now = now;
+  }
 
   static SyncController? _instance;
 
@@ -67,6 +71,7 @@ class SyncController with ChangeNotifier {
   static set instance(SyncController? c) => _instance = c;
 
   SyncRunner? _runner;
+  DateTime Function() _now = DateTime.now;
   SyncStore? _store;
   bool? _enabledForTest;
   VaultKey? _sourceKey;
@@ -76,7 +81,7 @@ class SyncController with ChangeNotifier {
   List<VaultChoice> get sourceChoices =>
       sourceSyncUnlocked ? _sourceChoices : const [];
 
-  String? get _sourceProfile {
+  String? get _profile {
     final config = appdata.settings['webdav'];
     if (config is! List ||
         config.length != 3 ||
@@ -89,14 +94,14 @@ class SyncController with ChangeNotifier {
   }
 
   bool get sourceSyncEnabled =>
-      _sourceProfile != null &&
-      appdata.implicitData['webdavSourceSync'] == _sourceProfile;
+      _profile != null &&
+      appdata.implicitData['webdavSourceSync'] == _profile;
 
   bool get sourceSyncUnlocked =>
-      _sourceKey != null && _unlockedProfile == _sourceProfile;
+      _sourceKey != null && _unlockedProfile == _profile;
 
   void unlockSourceSync(String passphrase) {
-    final profile = _sourceProfile;
+    final profile = _profile;
     if (running || !enabled || profile == null) return;
     _sourceKey = VaultKey.fromPassphrase(passphrase);
     _sourceChoices = const [];
@@ -126,6 +131,85 @@ class SyncController with ChangeNotifier {
   }
 
   SyncStore? get store => _store ?? SyncService.store;
+
+  // Device-only preferences. Never reuse consent or a success time for
+  // another WebDAV server or user, or enable automatic full backups here.
+  bool get automatic {
+    final profile = _profile;
+    return enabled && profile != null &&
+        appdata.implicitData['automaticTwoWaySync'] == profile;
+  }
+
+  DateTime? get lastSuccess {
+    final saved = appdata.implicitData['lastTwoWaySync'];
+    if (saved is! Map || saved['profile'] != _profile) return null;
+    final time = saved['time'];
+    return time is String ? DateTime.tryParse(time)?.toLocal() : null;
+  }
+
+  void _savePreferences() {
+    if (_enabledForTest == null) appdata.writeImplicitData();
+  }
+
+  Future<void> setAutomatic(bool value) async {
+    if (value && (!enabled || _profile == null)) return;
+    if (value) {
+      appdata.implicitData['automaticTwoWaySync'] = _profile;
+    } else {
+      appdata.implicitData.remove('automaticTwoWaySync');
+    }
+    _savePreferences();
+    _updateTimer();
+    notifyListeners();
+    if (value) await syncAutomatically(SyncTrigger.resume);
+  }
+
+  DateTime? _lastAttempt;
+  Timer? _timer;
+  bool _foreground = false;
+
+  void setForeground(bool active) {
+    if (_foreground == active) return;
+    _foreground = active;
+    _updateTimer();
+    if (active) unawaited(syncAutomatically(SyncTrigger.resume));
+  }
+
+  void _updateTimer() {
+    _timer?.cancel();
+    _timer = null;
+    if (_foreground && automatic) {
+      _timer = Timer.periodic(const Duration(minutes: 10), (_) {
+        unawaited(syncAutomatically(SyncTrigger.timer));
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  void accountChanged() {
+    appdata.implicitData.remove('automaticTwoWaySync');
+    appdata.implicitData.remove('lastTwoWaySync');
+    _updateTimer();
+    _lastAttempt = null;
+    _report = null;
+    if (!running) _state = SyncUiState.idle;
+    notifyListeners();
+  }
+
+  Future<void> syncAutomatically(SyncTrigger trigger) async {
+    if (!automatic || running || SyncService.restoringBackup) return;
+    final last = _lastAttempt;
+    if (last != null &&
+        _now().difference(last).abs() < const Duration(minutes: 1)) {
+      return;
+    }
+    await syncNow(trigger: trigger);
+  }
 
   bool get identityIsolated {
     final s = store;
@@ -194,7 +278,9 @@ class SyncController with ChangeNotifier {
   /// keeps being tracked, so turning sync on again cannot start a second
   /// one beside it.
   void disable() {
+    appdata.implicitData.remove('automaticTwoWaySync');
     appdata.implicitData['webdavSync'] = false;
+    _updateTimer();
     appdata.writeImplicitData();
     _sourceKey = null;
     _unlockedProfile = null;
@@ -209,6 +295,7 @@ class SyncController with ChangeNotifier {
 
   /// 立即同步. While a sync runs, returns that one.
   Future<SyncReport?> syncNow({
+    SyncTrigger trigger = SyncTrigger.manual,
     bool rescueIdentity = false,
     String? retireDevice,
     ScriptApproval? approveSourceScript,
@@ -216,6 +303,8 @@ class SyncController with ChangeNotifier {
   }) async {
     if (!enabled) return null;
     if (running) return null;
+    final profile = _profile;
+    _lastAttempt = _now();
     var cancel = _cancel = CancelToken();
     _state = SyncUiState.running;
     _stage = null;
@@ -236,6 +325,7 @@ class SyncController with ChangeNotifier {
           : await _runApp(
               cancel,
               onStage,
+              trigger: trigger,
               rescueIdentity: rescueIdentity,
               retireDevice: retireDevice,
               approveSourceScript: approveSourceScript,
@@ -254,7 +344,19 @@ class SyncController with ChangeNotifier {
           ', new suspects ${report.newSuspects.length}',
     );
     _stage = null;
-    _finish(report);
+    if (profile == _profile && enabled) {
+      _finish(report);
+      if (report.outcome == SyncOutcome.done && profile != null) {
+        appdata.implicitData['lastTwoWaySync'] = {
+          'profile': profile,
+          'time': _now().toUtc().toIso8601String(),
+        };
+        _savePreferences();
+      }
+    } else {
+      _report = null;
+      _state = SyncUiState.idle;
+    }
     _pruneArchive();
     notifyListeners();
     return report;
@@ -306,11 +408,20 @@ class SyncController with ChangeNotifier {
   }
 
   /// Something on the sync pages changed `sync.db`.
-  void changed() => notifyListeners();
+  void changed() {
+    if (!running &&
+        _report?.reason == 'suspected deletions wait for confirmation' &&
+        store?.suspects().isEmpty == true) {
+      _report = null;
+      _state = SyncUiState.idle;
+    }
+    notifyListeners();
+  }
 
   Future<SyncReport> _runApp(
     CancelToken cancel,
     void Function(SyncStage) onStage, {
+    required SyncTrigger trigger,
     required bool rescueIdentity,
     required String? retireDevice,
     required ScriptApproval? approveSourceScript,
@@ -344,7 +455,7 @@ class SyncController with ChangeNotifier {
       engine.stage.addListener(listener);
       try {
         final report = await engine.run(
-          SyncTrigger.manual,
+          trigger,
           cancel: cancel,
           rescueIdentity: rescueIdentity,
           retireDevice: retireDevice,
@@ -374,7 +485,7 @@ class SyncController with ChangeNotifier {
     final local = AppVaultLocal();
     try {
       return await SyncService.withSourceSync(() async {
-        final file = '${App.dataPath}/source-sync-${_sourceProfile!}.db';
+        final file = '${App.dataPath}/source-sync-${_profile!}.db';
         final store = SourceVault.openStore(file);
         try {
           final issue =
