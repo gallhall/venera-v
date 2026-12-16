@@ -4,208 +4,208 @@
 
 <h1>Venera-V</h1>
 
-<strong>Read comics and follow anime in one library</strong><br>
-Resume a chapter or an episode right where you left off.
+<strong>漫画与番剧，收进同一个书库</strong><br>
+漫画接着上次那一页读，番剧从上次暂停的地方继续播。
 
-[简体中文](README.zh-CN.md) | English
+简体中文 | [English](README.en.md)
 
-[![Latest release](https://img.shields.io/github/v/release/gallhall/venera-v?label=release&color=485bd8)](https://github.com/gallhall/venera-v/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/gallhall/venera-v/total?color=087970)](https://github.com/gallhall/venera-v/releases)
+[![最新版本](https://img.shields.io/github/v/release/gallhall/venera-v?label=release&color=485bd8)](https://github.com/gallhall/venera-v/releases/latest)
+[![累计下载](https://img.shields.io/github/downloads/gallhall/venera-v/total?color=087970)](https://github.com/gallhall/venera-v/releases)
 [![Stars](https://img.shields.io/github/stars/gallhall/venera-v?color=b86a15)](https://github.com/gallhall/venera-v/stargazers)
-[![Release build](https://img.shields.io/github/actions/workflow/status/gallhall/venera-v/main.yml?event=release&label=build)](https://github.com/gallhall/venera-v/actions/workflows/main.yml)
+[![发布构建](https://img.shields.io/github/actions/workflow/status/gallhall/venera-v/main.yml?event=release&label=build)](https://github.com/gallhall/venera-v/actions/workflows/main.yml)
 [![GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-7553bd)](LICENSE)
 
-**[Download](https://github.com/gallhall/venera-v/releases/latest)** · [Quick start](#quick-start) · [Releases](https://github.com/gallhall/venera-v/releases) · [Telegram](https://t.me/VeneraV_Updates)
+**[下载最新版](https://github.com/gallhall/venera-v/releases/latest)** · [快速上手](#快速上手) · [更新日志](https://github.com/gallhall/venera-v/releases) · [Telegram](https://t.me/VeneraV_Updates)
 
 Android · iOS · Windows · macOS · Linux
 
-<a href="doc/readme/en-series.png"><img src="doc/readme/en-series.png" alt="Local playback with the episode list in dark mode" width="100%"></a>
+<a href="doc/readme/zh-series.png"><img src="doc/readme/zh-series.png" alt="深色模式下播放本地视频，右侧显示剧集列表" width="100%"></a>
 
 </div>
 
-## Features
+## 主要功能
 
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="doc/readme/book-open.svg" width="22" align="middle" alt=""> <strong>Read comics</strong><br>
-      Import your comics or add a source. Save favorites, download chapters and resume on the last page you read.
+      <img src="doc/readme/book-open.svg" width="22" align="middle" alt=""> <strong>漫画阅读</strong><br>
+      导入本地漫画或连接漫画源。收藏作品、下载章节，稍后从上次阅读的位置继续。
     </td>
     <td width="50%" valign="top">
-      <img src="doc/readme/play-circle.svg" width="22" align="middle" alt=""> <strong>Follow anime</strong><br>
-      Browse the Bangumi calendar, sync watched episodes and switch streams in the player. If a stream fails, the player tries another source.
-    </td>
-  </tr>
-  <tr>
-    <td width="50%" valign="top">
-      <img src="doc/readme/chat-centered-text.svg" width="22" align="middle" alt=""> <strong>Danmaku and subtitles</strong><br>
-      Load danmaku from Bilibili or DanDanPlay, read episode comments and use styled ASS/SSA subtitles with local videos.
-    </td>
-    <td width="50%" valign="top">
-      <img src="doc/readme/sparkle.svg" width="22" align="middle" alt=""> <strong>Quality and downloads</strong><br>
-      Upscale with Anime4K or choose a quality for offline playback. Download DASH streams, export video files or play torrents as they download.
+      <img src="doc/readme/play-circle.svg" width="22" align="middle" alt=""> <strong>番剧与播放</strong><br>
+      用 Bangumi 查放送表、同步追番进度。在播放器中选集、切换线路，线路失效时自动换源。
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="doc/readme/cloud.svg" width="22" align="middle" alt=""> <strong>Sync across devices</strong><br>
-      Merge records across devices with WebDAV. Review sync logs, resolve conflicts and manage restore points.
+      <img src="doc/readme/chat-centered-text.svg" width="22" align="middle" alt=""> <strong>弹幕与字幕</strong><br>
+      加载哔哩哔哩或弹弹play 弹幕，查看单集评论，也能为本地视频加载 ASS/SSA 特效字幕。
     </td>
     <td width="50%" valign="top">
-      <img src="doc/readme/chart-bar.svg" width="22" align="middle" alt=""> <strong>History and statistics</strong><br>
-      Find past titles by name or ID. Compare time, trends and rankings for comics and anime separately.
+      <img src="doc/readme/sparkle.svg" width="22" align="middle" alt=""> <strong>画质与离线</strong><br>
+      开启 Anime4K 超分，或按画质下载剧集离线观看。支持 DASH 下载、视频导出和 BT 边下边播。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="doc/readme/cloud.svg" width="22" align="middle" alt=""> <strong>多设备同步</strong><br>
+      通过 WebDAV 合并多台设备的记录。查看同步日志，处理冲突，管理恢复点。
+    </td>
+    <td width="50%" valign="top">
+      <img src="doc/readme/chart-bar.svg" width="22" align="middle" alt=""> <strong>记录与统计</strong><br>
+      用标题或 ID 查找历史记录。分开查看漫画和番剧的时长、趋势与排行。
     </td>
   </tr>
 </table>
 
 <details>
-<summary>More player and library features</summary>
+<summary>更多播放与书库功能</summary>
 
-- **Watch later**　Browse Bangumi collections and airing schedules. Starting a comic or an episode removes it from Watch Later.
-- **Playback and cache**　Use fullscreen gestures, lock the controls, skip ahead or back, and detect streams on web pages. Manage the cache by series or episode.
-- **RSS feeds**　Filter torrents from Mikan, Nyaa and other feeds by release group, resolution and subtitle preferences.
-- **Display**　All platforms include a CJK font. On phones, Anime4K can lower its preset when the device gets hot or drops frames.
+- **追番与稍后看**　从 Bangumi 收藏和放送表找番。加入「稍后看」的作品会在开始阅读或播放后自动移出。
+- **播放与缓存**　支持全屏手势、锁定、快进快退和网页视频探测。缓存可按番剧或单集管理。
+- **RSS 订阅**　可从蜜柑计划、Nyaa 等来源获取 BT 资源，按字幕组、分辨率和字幕偏好筛选。
+- **显示效果**　各平台内置中日韩字体。手机使用 Anime4K 时，发热或掉帧会触发自动降档。
 
 </details>
 
-## Screenshots
+## 界面预览
 
-Resume a comic or video from Home, or open your local library. Select any screenshot to see it at full size.
+首页可以继续阅读或播放，也能直接进入本地书库。点击截图可查看原图。
 
-<a href="doc/readme/en-home.png"><img src="doc/readme/en-home.png" alt="Home and recent titles" width="100%"></a>
+<a href="doc/readme/zh-home.png"><img src="doc/readme/zh-home.png" alt="首页与最近阅读" width="100%"></a>
 
 <p align="center">
-  <a href="doc/readme/en-books.png"><img src="doc/readme/en-books.png" alt="Local library" width="31%"></a>
-  <a href="doc/readme/en-page.png"><img src="doc/readme/en-page.png" alt="Comic reader" width="33.2%"></a>
-  <a href="doc/readme/en-time.png"><img src="doc/readme/en-time.png" alt="Reading statistics" width="31%"></a>
+  <a href="doc/readme/zh-books.png"><img src="doc/readme/zh-books.png" alt="本地书库" width="31%"></a>
+  <a href="doc/readme/zh-page.png"><img src="doc/readme/zh-page.png" alt="漫画阅读器" width="33.2%"></a>
+  <a href="doc/readme/zh-time.png"><img src="doc/readme/zh-time.png" alt="阅读统计" width="31%"></a>
 </p>
 
-Captured in the Windows app at different window widths. Covers, video and reading history are sample content.
+以上为 Windows 版在不同窗口宽度下的实拍截图。封面、视频和阅读记录均为演示内容。
 
 <details>
-<summary>See appearance and theme settings</summary>
+<summary>查看外观与主题设置</summary>
 
-<a href="doc/readme/en-theme.png"><img src="doc/readme/en-theme.png" alt="Appearance settings" width="100%"></a>
+<a href="doc/readme/zh-theme.png"><img src="doc/readme/zh-theme.png" alt="外观设置" width="100%"></a>
 
 </details>
 
-## Download and install
+## 下载与安装
 
-[Download the latest release](https://github.com/gallhall/venera-v/releases/latest) or browse [previous releases](https://github.com/gallhall/venera-v/releases).
+[下载最新版](https://github.com/gallhall/venera-v/releases/latest) 或查看[历史版本](https://github.com/gallhall/venera-v/releases)。
 
-| Platform | File |
+| 平台 | 文件 |
 |---|---|
-| Android | `.apk` (choose the universal build if unsure of the device architecture) |
-| iOS | `.ipa` (requires signing before installation) |
-| Windows | `.exe` installer or `.zip` archive |
+| Android | `.apk`，不确定设备架构时选择通用版 |
+| iOS | `.ipa`，需自行签名安装 |
+| Windows | `.exe` 安装包或 `.zip` 压缩包 |
 | macOS | `.dmg` |
-| Linux | `.deb` (x64 or arm64) or `.pkg.tar.zst` for Arch Linux |
+| Linux | `.deb`（x64、arm64）或 Arch 的 `.pkg.tar.zst` |
 
-Venera-V can be installed alongside Venera. Its Android package name is `com.github.gallhall.venerav`.
+Android 包名为 `com.github.gallhall.venerav`，可以和原版 Venera 同时安装。
 
-## Quick start
+## 快速上手
 
-Venera-V comes without a content library. Start with your own files or add a source under **Comic Source**.
+第一次打开时没有内置作品。你可以先导入本地文件，也可以在「漫画源」中添加自己的来源。
 
-### Import local media
-Choose **Import** on the home screen's Local card or in the **Local** toolbar. The import button stays visible even when the library is empty. The download button next to it opens the download manager.
+### 导入本地作品
+在首页的本地卡片或「本地」页面点击「导入」。即使还没有作品，工具栏也会显示导入按钮。旁边的下载按钮直接打开下载管理。
 
-| Category | Import options |
+| 分类 | 导入方式 |
 |---|---|
-| Comics | A single comic, multiple comics, one archive, multiple archives |
-| Video | Video files, a video folder |
-| Other imports | EhViewer downloads, restore local downloads |
+| 漫画 | 单部漫画、多部漫画、单个压缩包、多个压缩包 |
+| 视频 | 视频文件、视频文件夹 |
+| 其他导入 | EhViewer 下载、恢复本地下载 |
 
-### Add an online source
+### 添加在线来源
 
-Open **Comic Source** to install a JavaScript source, [Kazumi rules](doc/kazumi_rules.md) or [Animeko subscriptions](https://github.com/creamycake-anime/animeko-subs). Sign-in, comments and ratings depend on the source.
+在「漫画源」里安装 JavaScript 源、[Kazumi 规则](doc/kazumi_rules.md) 或 [Animeko 订阅](https://github.com/creamycake-anime/animeko-subs)。支持的登录、评论和评分功能取决于来源。
 
-### Download anime and find episodes
-1. Open an anime's details, choose **Download**, and select an episode that isn't cached yet.
-2. On the **Data sources** screen, choose **BT resources** or **Online**. A match for the current playback source and title appears first with a **Playing** badge. Retry failed sources at the bottom of the list.
-3. To switch episodes, select the episode number below the search field. Lists with 12 or more options have their own search field. Enter an episode number or title, or clear the field to return to your selection.
+### 下载番剧与查找剧集
+1. 打开番剧详情，点击「下载」，选择尚未缓存的剧集。
+2. 在「数据源」页面选择「BT 资源」或「在线」。在线列表会将匹配的当前播放项置顶并标注「播放中」。加载失败的来源可在列表底部重试。
+3. 想换一集时，点击搜索框下方的集数按钮。选项达到 12 个时，可以在弹出的列表里输入集数或名称。清空搜索会回到原选项。
 
 <details>
-<summary>Desktop shortcuts</summary>
+<summary>桌面快捷键</summary>
 
-On desktop, press `Ctrl + F` or `Command + F` on macOS to focus the list's search field again. Press Enter to select a single match. In context menus, use ↑ / ↓ to move, Home / End to jump to the first or last item, Enter to confirm, and Esc to close.
+在桌面端，按 `Ctrl + F`（macOS 上也可按 `Command + F`）可重新聚焦列表的搜索框。只有一个匹配项时，按回车即可选中。在右键菜单中，可用 ↑ / ↓ 移动、Home / End 跳到首尾、Enter 确认、Esc 关闭。
 
 </details>
 
-### Sync devices with WebDAV
-Open **Settings → APP → Data Sync** on each device and configure the same WebDAV directory. Open **Two-way Sync** and choose **Sync now**. This screen shows the sync status and the last sync time. Enable **Automatic sync** to sync periodically while the app is in the foreground.
+### 使用 WebDAV 同步多台设备
+在各设备上打开「设置 → 应用 → 数据同步」，填写同一个 WebDAV 同步目录的连接信息。进入「双向同步」后点击「立即同步」，可查看同步状态和上次同步时间。开启「自动同步」后，应用在前台时会定期同步。
 
-Open **Advanced management** to resolve conflicts, review possible deletions, view logs, or manage devices, sync archives, and restore points.
+需要处理冲突、确认疑似删除的记录或查看同步日志时，打开「高级管理」。这里也可以管理设备、同步存档和恢复点。
 
-> **Restoring a full backup replaces local data.** Use **Two-way Sync** to merge records across devices.
+> **恢复完整备份会替换本机数据。** 日常合并多台设备的记录请使用「双向同步」。
 
-## How Venera-V compares with Venera
+## 与原版 Venera 的区别
 
-Venera-V is a fork of [Venera](https://github.com/venera-app/venera), which is no longer maintained.
+Venera-V 基于已停止维护的 [Venera](https://github.com/venera-app/venera)。
 
-| Use case | [Original Venera](https://github.com/venera-app/venera#features) | Venera-V |
+| 使用场景 | [原版 Venera](https://github.com/venera-app/venera#features) | Venera-V |
 |---|---|---|
-| Comics | Local and online reading, favorites and downloads | All of these plus reading time statistics |
-| Video | Not listed | Player, danmaku, subtitles and Anime4K |
-| Following series | Not listed | Bangumi progress sync, RSS subscriptions and torrent playback |
+| 阅读漫画 | 本地和在线阅读、收藏、下载 | 保留这些功能，增加阅读时长统计 |
+| 观看番剧 | 未列出 | 播放器、弹幕、字幕、Anime4K |
+| 追番与下载 | 未列出 | Bangumi 进度同步、RSS 订阅、BT 边下边播 |
 
-## Development and documentation
+## 开发与文档
 
-[Default source list](https://github.com/gallhall/venerav-configs) · [Local imports](doc/import_comic.md) · [JavaScript API](doc/js_api.md) · [Headless](doc/headless_doc.md)
+[默认源列表](https://github.com/gallhall/venerav-configs) · [本地导入](doc/import_comic.md) · [JavaScript API](doc/js_api.md) · [Headless](doc/headless_doc.md)
 
 <details>
-<summary>Build from source and write custom sources</summary>
+<summary>从源码构建与编写自定义源</summary>
 
-### Build from source
-1. Clone the repository
-2. Install Flutter, see [flutter.dev](https://flutter.dev/docs/get-started/install)
-3. Install Rust, see [rustup.rs](https://rustup.rs/)
-4. Build for your platform: e.g. `flutter build apk`
+### 从源码构建
+1. 克隆本仓库
+2. 安装 Flutter，见 [flutter.dev](https://flutter.dev/docs/get-started/install)
+3. 安装 Rust，见 [rustup.rs](https://rustup.rs/)
+4. 构建对应平台，例如 `flutter build apk`
 
-Publishing a GitHub Release runs the `Build ALL` workflow, which builds every platform and uploads the installers to that release.
+在 GitHub 上发布 Release 会运行 `Build ALL` 工作流，构建所有平台并把安装包上传到这个 Release。
 
-### Create a new comic source
-See [Comic Source](doc/comic_source.md)
+### 编写漫画源
+见 [Comic Source](doc/comic_source.md)
 
-### Create a new video source
-Use `mediaType = "video"` and supply playback URLs through `video.loadPlayInfo`. See [Video Source](doc/video_source.md). [demo_video.js](doc/demo_video.js) is a complete example that plays public test streams.
+### 编写视频源
+视频源使用 `mediaType = "video"`，通过 `video.loadPlayInfo` 提供播放地址。见 [Video Source](doc/video_source.md)。[demo_video.js](doc/demo_video.js) 是一个完整的示例，播放的是公开的测试视频流。
 
 </details>
 
 <details>
-<summary>Credits and open source projects</summary>
+<summary>致谢与开源项目</summary>
 
 ### venera
-[venera](https://github.com/venera-app/venera) by [wgh136](https://github.com/wgh136) and its contributors, which this project is built on.
+本项目基于 [wgh136](https://github.com/wgh136) 及其贡献者的 [venera](https://github.com/venera-app/venera)。
 
-### Tags Translation
+### 标签翻译
 [EhTagTranslation](https://github.com/EhTagTranslation/Database)
 
-The Chinese translation of the manga tags is from this project.
+漫画标签的中文翻译来自这个项目。
 
 ### Kazumi
-[Kazumi](https://github.com/Predidit/Kazumi) and [KazumiRules](https://github.com/Predidit/KazumiRules)
+[Kazumi](https://github.com/Predidit/Kazumi) 和 [KazumiRules](https://github.com/Predidit/KazumiRules)
 
-venera-v reads the anime rule format of Kazumi.
+venera-v 支持 Kazumi 的动漫规则格式。
 
 ### Animeko
-[Animeko](https://github.com/open-ani/animeko) and [animeko-subs](https://github.com/creamycake-anime/animeko-subs)
+[Animeko](https://github.com/open-ani/animeko) 和 [animeko-subs](https://github.com/creamycake-anime/animeko-subs)
 
-venera-v reads Animeko subscription sources, and its BT and RSS playback follows the way Animeko does it.
+venera-v 支持 Animeko 的订阅源，BT 和 RSS 播放参考了 Animeko 的做法。
 
-### Others
-- [Bangumi](https://bgm.tv) for subjects, episodes, collections and comments
-- [DanDanPlay](https://www.dandanplay.com) and Bilibili for danmaku
-- [Anime4K](https://github.com/bloc97/Anime4K) for the upscaling shaders
-- [media_kit](https://github.com/media-kit/media-kit) for playback
-- [dtorrent_task_v2](https://github.com/atlet99/dtorrent_task_v2), [rhttp](https://codeberg.org/Tienisto/rhttp), [tray_manager](https://github.com/leanflutter/tray_manager) and [connectivity_plus](https://github.com/fluttercommunity/plus_plugins), included in `packages/` with changes
+### 其他
+- [Bangumi](https://bgm.tv)：条目、剧集、收藏和评论
+- [弹弹play](https://www.dandanplay.com) 和哔哩哔哩：弹幕
+- [Anime4K](https://github.com/bloc97/Anime4K)：超分着色器
+- [media_kit](https://github.com/media-kit/media-kit)：播放
+- [dtorrent_task_v2](https://github.com/atlet99/dtorrent_task_v2)、[rhttp](https://codeberg.org/Tienisto/rhttp)、[tray_manager](https://github.com/leanflutter/tray_manager) 和 [connectivity_plus](https://github.com/fluttercommunity/plus_plugins)：修改后放在 `packages/` 中
 - [Phosphor Icons](https://github.com/phosphor-icons/core) · [MIT](doc/readme/Phosphor-LICENSE.txt)
 
 </details>
 
-## Disclaimer
-- venera-v is a free, open-source client for learning and personal use. The project does not host or provide any comics, videos, torrents, subtitles or other content.
-- Everything shown in the app comes from sources the user adds or chooses (comic and video sources, rules, RSS feeds, BT swarms) and from third-party services. The copyright of that content belongs to its owners. venera-v does not check, endorse or take responsibility for it.
-- Users are responsible for what they access, download and share, and for complying with the laws of their country or region and the terms of the services they use. BT downloads also upload to other peers while they run.
-- venera-v is not affiliated with Bangumi, DanDanPlay, Bilibili, Kazumi, Animeko or any source it can use.
-- The software is provided "as is", without warranty of any kind, under the [GPL-3.0 License](LICENSE). The authors are not liable for any loss or damage arising from its use.
+## 免责声明
+- venera-v 是免费、开源的客户端，仅供学习和个人使用。本项目不托管、也不提供任何漫画、视频、种子、字幕或其他内容。
+- 应用中显示的所有内容都来自用户自行添加或选择的来源（漫画源、视频源、规则、RSS 订阅、BT 网络）以及第三方服务，其版权归原权利人所有。venera-v 不对这些内容进行审核、背书，也不承担任何责任。
+- 用户应对自己访问、下载和分享的内容负责，并遵守所在国家或地区的法律以及所用服务的条款。BT 下载在进行时也会向其他用户上传数据。
+- venera-v 与 Bangumi、弹弹play、哔哩哔哩、Kazumi、Animeko 及其可使用的任何来源均无关联。
+- 本软件按"原样"提供，不附带任何形式的担保，依据 [GPL-3.0 许可证](LICENSE) 发布。作者不对因使用本软件造成的任何损失或损害负责。
