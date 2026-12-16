@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/motion.dart';
 
 const double _kBackGestureWidth = 20.0;
 const int _kMaxDroppedSwipePageForwardAnimationTime = 800;
@@ -59,7 +60,26 @@ mixin _AppRouteTransitionMixin<T> on PageRoute<T> {
   Widget buildContent(BuildContext context);
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 300);
+  Duration get transitionDuration => AppDuration.page;
+
+  @protected
+  bool get usesPredictiveBack => App.isAndroid;
+
+  @override
+  bool get popGestureEnabled {
+    if (!super.popGestureEnabled) return false;
+    if (!usesPredictiveBack) return true;
+    // Flutter asks every predictive-back observer. A route can still be
+    // current inside a nested Navigator while a root dialog covers it.
+    var owner = navigator;
+    while (owner != null) {
+      final parent = ModalRoute.of(owner.context);
+      if (parent == null) break;
+      if (!parent.isCurrent) return false;
+      owner = parent.navigator;
+    }
+    return true;
+  }
 
   @override
   Color? get barrierColor => null;
@@ -118,7 +138,7 @@ mixin _AppRouteTransitionMixin<T> on PageRoute<T> {
   @override
   Widget buildTransitions(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
     PageTransitionsBuilder builder;
-    if (App.isAndroid) {
+    if (usesPredictiveBack) {
       builder = PredictiveBackPageTransitionsBuilder();
     } else {
       builder = SlidePageTransitionBuilder();
@@ -472,12 +492,12 @@ class SlidePageTransitionBuilder extends PageTransitionsBuilder {
       animation = kAlwaysCompleteAnimation;
       secondaryAnimation = kAlwaysDismissedAnimation;
     }
-    final Animation<double> primaryAnimation = App.isIOS
-        ? animation
-        : CurvedAnimation(parent: animation, curve: Curves.ease);
-    final Animation<double> secondaryCurve = App.isIOS
-        ? secondaryAnimation
-        : CurvedAnimation(parent: secondaryAnimation, curve: Curves.ease);
+    // Keep both pages locked to the finger until the back gesture settles.
+    final dragging = route.popGestureInProgress;
+    final timing = CurveTween(curve: AppCurves.page);
+    final primaryAnimation = dragging ? animation : animation.drive(timing);
+    final secondaryCurve =
+        dragging ? secondaryAnimation : secondaryAnimation.drive(timing);
 
     return SlideTransition(
       position: Tween<Offset>(

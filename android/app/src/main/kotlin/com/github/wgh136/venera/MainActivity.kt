@@ -29,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import dev.flutter.packages.file_selector_android.FileUtils
+import io.flutter.embedding.android.FlutterFragment
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -42,6 +43,13 @@ import java.util.concurrent.atomic.AtomicInteger
 class UpdateFileProvider : FileProvider()
 
 class MainActivity : FlutterFragmentActivity() {
+    override fun createFlutterFragment(): FlutterFragment {
+        val fragment = super.createFlutterFragment()
+        if (Build.VERSION.SDK_INT < 34) return fragment
+        // Preserve the embedding's engine, launch and restoration options.
+        return PredictiveBackFragment().apply { arguments = fragment.arguments }
+    }
+
     var volumeListen = VolumeListen()
     var listening = false
 

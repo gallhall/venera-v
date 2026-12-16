@@ -1813,7 +1813,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
               right: 16,
               bottom: 64,
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
+                duration: AppDuration.motion(context, AppDuration.overlay),
+                switchInCurve: AppCurves.fade,
+                switchOutCurve: AppCurves.fade,
                 layoutBuilder: (current, previous) => Stack(
                   alignment: Alignment.bottomRight,
                   children: [
@@ -1914,7 +1916,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         alignment: Alignment.centerLeft,
         child: AnimatedOpacity(
           opacity: showUnlock ? 1 : 0,
-          duration: const Duration(milliseconds: 200),
+          duration: AppDuration.motion(context, AppDuration.standard),
+          curve: AppCurves.fade,
           child: IgnorePointer(
             ignoring: !showUnlock,
             child: MediaPill(

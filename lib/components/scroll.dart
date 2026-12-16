@@ -423,7 +423,8 @@ class _AppScrollBarState extends State<AppScrollBar> {
                   right: 0,
                   child: AnimatedOpacity(
                     opacity: widget.persistent || _isVisible ? 1.0 : 0.0,
-                    duration: const Duration(milliseconds: 200),
+                    duration: AppDuration.motion(context, AppDuration.standard),
+                    curve: AppCurves.fade,
                     child: MouseRegion(
                       cursor: widget.persistent
                           ? (_draggedThumbTop == null

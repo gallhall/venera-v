@@ -632,7 +632,8 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
     }
     final appbarTitle = AnimatedOpacity(
       opacity: showAppbarTitle ? 1 : 0,
-      duration: const Duration(milliseconds: 200),
+      duration: AppDuration.motion(context, AppDuration.standard),
+      curve: AppCurves.fade,
       child: Text(subject?.displayName ?? 'Bangumi'),
     );
     final appbarActions = [
@@ -652,11 +653,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
     return Scaffold(
       floatingActionButton: showFAB
           ? FloatingActionButton(
-              onPressed: () => scrollController.animateTo(
-                0,
-                duration: const Duration(milliseconds: 200),
-                curve: Curves.ease,
-              ),
+              onPressed: () => AppMotion.scrollTo(context, scrollController, 0),
               child: const Icon(Icons.arrow_upward),
             )
           : null,

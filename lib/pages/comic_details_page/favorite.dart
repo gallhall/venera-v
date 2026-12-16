@@ -253,6 +253,7 @@ class _NetworkSectionState extends State<_NetworkSection> {
           ),
         ),
         Shimmer(
+          enabled: !MediaQuery.disableAnimationsOf(context),
           child: Column(
             children: List.generate(3, (index) {
               return ListTile(

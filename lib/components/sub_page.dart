@@ -12,12 +12,22 @@ Future<T?> showSubPage<T>(
   bool showBarrier = true,
 }) {
   return Navigator.of(context, rootNavigator: true).push<T>(
-    SubPageRoute<T>(page, width: width, showBarrier: showBarrier),
+    SubPageRoute<T>(
+      page,
+      width: width,
+      showBarrier: showBarrier,
+      transitionDuration: AppDuration.motion(context, AppDuration.page),
+    ),
   );
 }
 
 class SubPageRoute<T> extends PopupRoute<T> {
-  SubPageRoute(this.page, {this.width = 500, this.showBarrier = true});
+  SubPageRoute(
+    this.page, {
+    this.width = 500,
+    this.showBarrier = true,
+    this.transitionDuration = AppDuration.page,
+  });
 
   final Widget page;
 
@@ -136,7 +146,12 @@ class SubPageRoute<T> extends PopupRoute<T> {
   }
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 300);
+  final Duration transitionDuration;
+
+  @override
+  Duration get reverseTransitionDuration => transitionDuration == Duration.zero
+      ? Duration.zero
+      : AppDuration.layout;
 
   @override
   Widget buildTransitions(BuildContext context, Animation<double> animation,
@@ -147,7 +162,7 @@ class SubPageRoute<T> extends PopupRoute<T> {
       position: Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero)
           .animate(dragging
               ? animation
-              : CurvedAnimation(parent: animation, curve: Curves.fastOutSlowIn)),
+              : CurvedAnimation(parent: animation, curve: AppCurves.panel)),
       child: child,
     );
   }
@@ -214,7 +229,7 @@ class _SubPageState extends State<SubPage> {
       child: Column(
         children: [
           AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
+            duration: AppDuration.motion(context, AppDuration.feedback),
             constraints: BoxConstraints(minHeight: 56 + topPadding),
             padding: EdgeInsets.only(
               top: topPadding,

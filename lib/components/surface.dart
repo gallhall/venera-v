@@ -294,8 +294,16 @@ class _CollapsibleBodyState extends State<CollapsibleBody>
       });
   late final animation = CurvedAnimation(
     parent: controller,
-    curve: Curves.easeInOut,
+    curve: AppCurves.expand,
   );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context) && controller.isAnimating) {
+      controller.value = widget.expanded ? 1 : 0;
+    }
+  }
 
   @override
   void didUpdateWidget(covariant CollapsibleBody oldWidget) {
@@ -377,9 +385,7 @@ Future<T?> showOptionsSheet<T>(
   if (screen.width < 600 || forceBottomSheet) {
     return showModalBottomSheet<T>(
       context: context,
-      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : null,
+      sheetAnimationStyle: AppMotion.sheetStyle(context),
       useRootNavigator: true,
       showDragHandle: true,
       isScrollControlled: true,
@@ -396,6 +402,7 @@ Future<T?> showOptionsSheet<T>(
   }
   return showDialog<T>(
     context: context,
+    animationStyle: AppMotion.dialogStyle(context),
     builder: (context) => ContentDialog(
       title: title,
       content: SizedBox(
@@ -419,6 +426,7 @@ Future<T?> showFormSheet<T>(
   required WidgetBuilder builder,
 }) => showModalBottomSheet<T>(
   context: context,
+  sheetAnimationStyle: AppMotion.sheetStyle(context),
   isScrollControlled: true,
   useSafeArea: true,
   enableDrag: false,
@@ -438,9 +446,7 @@ Future<void> showActionSheet(
     context: context,
     useRootNavigator: true,
     showDragHandle: true,
-    sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-        ? AnimationStyle.noAnimation
-        : null,
+    sheetAnimationStyle: AppMotion.sheetStyle(context),
     isScrollControlled: true,
     elevation: 0,
     backgroundColor: colors.surfaceContainerLow,
@@ -581,9 +587,7 @@ Future<T?> showSidePanel<T>(
   if (portraitPhone) {
     return showModalBottomSheet<T>(
       context: context,
-      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : null,
+      sheetAnimationStyle: AppMotion.sheetStyle(context),
       useRootNavigator: true,
       showDragHandle: true,
       isScrollControlled: true,
@@ -609,6 +613,7 @@ Future<T?> showSidePanel<T>(
   }
   return showDialog<T>(
     context: context,
+    animationStyle: AppMotion.dialogStyle(context),
     useSafeArea: false,
     builder: (context) {
       // The dialog's own insets: a caller inside a SafeArea (the player's
@@ -975,7 +980,7 @@ class AnimatedChevron extends StatelessWidget {
     return AnimatedRotation(
       turns: expanded ? 0.5 : 0,
       duration: AppDuration.motion(context, AppDuration.standard),
-      curve: Curves.easeInOut,
+      curve: AppCurves.expand,
       child: const Icon(Icons.expand_more),
     );
   }
@@ -1017,6 +1022,7 @@ class FloatingDetailsAppBar extends StatelessWidget {
       child: TweenAnimationBuilder<double>(
         tween: Tween(end: opaque ? 1 : 0),
         duration: AppDuration.motion(context, AppDuration.standard),
+        curve: AppCurves.fade,
         builder: (context, value, child) {
           final foreground = Color.lerp(Colors.white, colors.onSurface, value)!;
           return SizedBox(

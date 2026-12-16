@@ -88,21 +88,17 @@ class _ImageFavoritesPhotoViewState extends State<ImageFavoritesPhotoView> {
             return;
           }
           if (event is PointerScrollEvent) {
-            if (event.scrollDelta.dy > 0) {
-              if (controller.page! >= images.length - 1) {
-                return;
-              }
-              controller.nextPage(
-                duration: Duration(milliseconds: 180),
-                curve: Curves.ease,
-              );
+            if (event.scrollDelta.dy == 0) return;
+            final delta = event.scrollDelta.dy > 0 ? 1 : -1;
+            final target = controller.page!.round() + delta;
+            if (target < 0 || target >= images.length) return;
+            if (MediaQuery.disableAnimationsOf(context)) {
+              controller.jumpToPage(target);
             } else {
-              if (controller.page! <= 0) {
-                return;
-              }
-              controller.previousPage(
-                duration: Duration(milliseconds: 180),
-                curve: Curves.ease,
+              controller.animateToPage(
+                target,
+                duration: AppDuration.photoTurn,
+                curve: AppCurves.pageTurn,
               );
             }
           }
@@ -142,7 +138,8 @@ class _ImageFavoritesPhotoViewState extends State<ImageFavoritesPhotoView> {
               top: isAppBarShow ? 0 : -(context.padding.top + 52),
               left: 0,
               right: 0,
-              duration: Duration(milliseconds: 180),
+              duration: AppDuration.motion(context, AppDuration.overlay),
+              curve: AppCurves.panel,
               child: buildAppBar(),
             ),
           ],

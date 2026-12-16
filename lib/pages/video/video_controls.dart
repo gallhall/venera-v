@@ -580,6 +580,7 @@ class _VideoControlsState extends State<VideoControls> {
               child: AnimatedOpacity(
                 opacity: visible ? 1 : 0,
                 duration: AppDuration.motion(context, AppDuration.fast),
+                curve: AppCurves.fade,
                 child: Listener(
                   // Any touch on the controls keeps them shown.
                   onPointerDown: (_) => scheduleHide(),

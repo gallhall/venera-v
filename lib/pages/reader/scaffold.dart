@@ -139,6 +139,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
         if (!isOnChapterCommentsPage) buildReadingInfo(),
         AnimatedPositioned(
           duration: AppDuration.motion(context, AppDuration.overlay),
+          curve: AppCurves.panel,
           right: 16 + MediaQuery.paddingOf(context).right,
           bottom: calcReaderEpChangeButtonBottom(
             visible: showFloatingButtonValue != 0,
@@ -152,6 +153,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
         ),
         AnimatedPositioned(
           duration: AppDuration.motion(context, AppDuration.overlay),
+          curve: AppCurves.panel,
           top: _isOpen ? 0 : -(kTopBarHeight + context.padding.top),
           left: 0,
           right: 0,
@@ -160,6 +162,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
         ),
         AnimatedPositioned(
           duration: AppDuration.motion(context, AppDuration.overlay),
+          curve: AppCurves.panel,
           bottom: _isOpen
               ? 0
               : -(kBottomBarHeight + MediaQuery.of(context).padding.bottom),

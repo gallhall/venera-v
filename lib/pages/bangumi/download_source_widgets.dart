@@ -99,7 +99,7 @@ class DownloadModeMenu extends StatelessWidget {
                 AnimatedRotation(
                   turns: open ? 0.5 : 0,
                   duration: AppDuration.motion(context, AppDuration.fast),
-                  curve: Curves.easeOut,
+                  curve: AppCurves.expand,
                   child: const Icon(Icons.expand_more, size: 18),
                 ),
               ],
