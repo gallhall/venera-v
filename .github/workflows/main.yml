@@ -6,6 +6,13 @@ on:
     branches: [master]
     paths:
       - '.github/workflows/main.yml'
+      - '.github/actions/rhttp-cache/**'
+      - 'packages/rhttp/android/**'
+      - 'packages/rhttp/ios/**'
+      - 'ios/Podfile'
+      - 'ios/Runner.xcodeproj/project.pbxproj'
+      - 'android/app/build.gradle'
+      - 'android/settings.gradle'
       - 'macos/Podfile'
       - 'packages/rhttp/rust/**'
       - 'packages/rhttp/macos/**'
@@ -38,6 +45,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/main.yml'
+      - '.github/actions/rhttp-cache/**'
       - '.github/scripts/check_release_assets.sh'
       - '.github/scripts/dart_defines.py'
       - '.github/scripts/set_version.sh'
@@ -161,10 +169,10 @@ jobs:
           compression-level: 0
           path: result/
   Build_IOS:
-    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'ios'))
+    if: github.event_name == 'push' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'ios'))
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v6
       - name: Set version from the release tag
         if: github.event_name == 'release'
         shell: bash
@@ -175,13 +183,15 @@ jobs:
           DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
           DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
         run: python3 .github/scripts/dart_defines.py || python .github/scripts/dart_defines.py
+      - run: sudo xcode-select --switch /Applications/Xcode_16.4.app
+      - uses: ./.github/actions/rhttp-cache
+        if: github.event_name != 'workflow_dispatch' || (inputs.ios_build_mode == 'release' && !inputs.ios_archive_symbols)
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
           flutter-version-file: pubspec.yaml
-          architecture: x64
-      - run: sudo xcode-select --switch /Applications/Xcode_16.4.app
-      - run: flutter pub get
+          architecture: arm64
+          cache: true
       - name: Build Flutter iOS App
         shell: bash
         run: |
@@ -216,7 +226,7 @@ jobs:
           mkdir -p build/ios/iphoneos/Payload
           mv build/ios/iphoneos/Runner.app build/ios/iphoneos/Payload
           cd build/ios/iphoneos/
-          zip -r venera-v-ios.ipa Payload
+          zip -qr venera-v-ios.ipa Payload
       - name: Add version to filename
         shell: bash
         run: |
@@ -227,20 +237,21 @@ jobs:
           fi
           mkdir -p result
           mv build/ios/iphoneos/venera-v-ios.ipa "result/venera-v-ios-$APP_VERSION$SUFFIX.ipa"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
+          compression-level: 0
           name: ios_build
           path: result/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.ios_archive_symbols)
         with:
           name: ios_symbols
           path: ios_symbols/
   Build_Android:
-    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'android'))
+    if: github.event_name == 'push' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'android'))
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v6
       - name: Set version from the release tag
         if: github.event_name == 'release'
         shell: bash
@@ -251,7 +262,7 @@ jobs:
           DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
           DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
         run: python3 .github/scripts/dart_defines.py || python .github/scripts/dart_defines.py
-      - run: rm -rf /opt/hostedtoolcache
+      - uses: ./.github/actions/rhttp-cache
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
@@ -264,23 +275,29 @@ jobs:
         run: |
             echo "$STORE_FILE" | base64 --decode > android/keystore.jks
             echo "$PROPERTY_FILE" > android/key.properties
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: 'oracle'
           java-version: '17'
-      - name: Check rust-toolchain.toml
-        run: rustup show
-      - run: flutter pub get
-      - run: flutter build apk --release --dart-define-from-file=dart_defines.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/cache@v5
         with:
+          path: |
+            ~/.gradle/wrapper/dists
+            ~/.gradle/caches/modules-2
+          key: gradle-deps-v1-${{ runner.arch }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: gradle-deps-v1-${{ runner.arch }}-
+      # Let Flutter regenerate the release registrant without integration_test.
+      - run: flutter build apk --release --dart-define-from-file=dart_defines.json
+      - uses: actions/upload-artifact@v7
+        with:
+          compression-level: 0
           name: apks
           path: build/app/outputs/apk/release
   Build_Windows:
-    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'windows'))
+    if: github.event_name == 'push' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'windows'))
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v6
       - name: Set version from the release tag
         if: github.event_name == 'release'
         shell: bash
@@ -291,30 +308,33 @@ jobs:
           DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
           DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
         run: python3 .github/scripts/dart_defines.py || python .github/scripts/dart_defines.py
-      - name: install dependencies
-        run: | 
-          choco install yq -y
-          pip install httpx
       - name: Install Inno Setup
         run: choco install innosetup --no-progress
+      - uses: ./.github/actions/rhttp-cache
       - uses: subosito/flutter-action@v2
         with:
           channel: "stable"
           flutter-version-file: pubspec.yaml
           architecture: x64
       - name: build
-        run: |
-          flutter pub get
-          python windows/build.py
-      - uses: actions/upload-artifact@v4
+        env:
+          CL: /MP2
+        run: python windows/build.py
+      - uses: actions/upload-artifact@v7
         with:
+          name: windows_warnings
+          path: ${{ runner.temp }}/windows-warnings.txt
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v7
+        with:
+          compression-level: 0
           name: windows_build
           path: build/windows/Venera-*
   Build_Linux:
-    if: github.event_name == 'pull_request' || github.event_name == 'release' || inputs.targets == 'all' || inputs.targets == 'linux'
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'release' || inputs.targets == 'all' || inputs.targets == 'linux'
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Set version from the release tag
         if: github.event_name == 'release'
         shell: bash
@@ -325,6 +345,7 @@ jobs:
           DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
           DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
         run: python3 .github/scripts/dart_defines.py || python .github/scripts/dart_defines.py
+      - uses: ./.github/actions/rhttp-cache
       - uses: subosito/flutter-action@v2
         with:
           channel: 'stable'
@@ -370,21 +391,23 @@ jobs:
           # Debug symbols, which makepkg packages on its own.
           sudo rm -f build/linux/arch/*-debug-*.pkg.tar.zst
           ls build/linux/arch
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
+          compression-level: 0
           name: deb_build
           if-no-files-found: error
           path: build/linux/x64/release/debian
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
+          compression-level: 0
           name: arch_build
           if-no-files-found: error
           path: build/linux/arch/
   Build_Linux_ARM64:
-    if: github.event_name == 'pull_request' || github.event_name == 'release' || inputs.targets == 'all' || inputs.targets == 'linux'
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'release' || inputs.targets == 'all' || inputs.targets == 'linux'
     runs-on: ubuntu-22.04-arm
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Set version from the release tag
         if: github.event_name == 'release'
         shell: bash
@@ -395,6 +418,7 @@ jobs:
           DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
           DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
         run: python3 .github/scripts/dart_defines.py || python .github/scripts/dart_defines.py
+      - uses: ./.github/actions/rhttp-cache
       - uses: subosito/flutter-action@v2
         with:
           channel: 'master'
@@ -415,8 +439,9 @@ jobs:
         run: |
           dart run patch/font.dart
       - run: python3 debian/build.py arm64
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
+          compression-level: 0
           name: deb_arm64_build
           if-no-files-found: error
           path: build/linux/x64/release/debian # This is a bug related to flutter_to_debian, but it's not a big deal.

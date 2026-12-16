@@ -1,6 +1,9 @@
 import subprocess
 import os
-import httpx
+import re
+import sys
+import urllib.request
+from pathlib import Path
 
 # Build-time credentials, written by CI from repository secrets.
 DEFINES = (["--dart-define-from-file=dart_defines.json"]
@@ -11,7 +14,36 @@ content = file.read()
 file.close()
 
 # Failures fail the script, so that CI does not upload empty packages.
-subprocess.run(["flutter", "build", "windows"] + DEFINES, shell=True, check=True)
+command = ["flutter", "build", "windows"] + DEFINES
+if os.getenv("GITHUB_ACTIONS") == "true":
+    temp = Path(os.environ["RUNNER_TEMP"])
+    log = temp / "windows-build.log"
+    with log.open("wb") as output:
+        result = subprocess.run(command, shell=True, stdout=output, stderr=subprocess.STDOUT)
+    lines = log.read_text(encoding="utf-8", errors="replace").splitlines(True)
+    if result.returncode:
+        sys.stdout.buffer.write(log.read_bytes())
+        sys.exit(result.returncode)
+    seen = set()
+    warnings = []
+    for line in lines:
+        if "warning " in line:
+            warnings.append(line)
+        # Collapse only repeated vendor diagnostics. Keep the first of each
+        # kind per file and archive every original location for inspection.
+        match = re.search(
+            r"(flutter_qjs[\\/]cxx[\\/]quickjs-ng[\\/][^()]+|WebView2EnvironmentOptions\.h)"
+            r"\(\d+,\d+\): warning (C4244|C4267|C4018|C4146|C4458):", line)
+        if match:
+            if match.groups() in seen:
+                continue
+            seen.add(match.groups())
+        sys.stdout.buffer.write(line.encode("utf-8"))
+    if warnings:
+        (temp / "windows-warnings.txt").write_text("".join(warnings), encoding="utf-8")
+        print(f"{len(warnings)} warnings. See windows_warnings for all locations.")
+else:
+    subprocess.run(command, shell=True, check=True)
 
 if os.path.exists("build/app-windows.zip"):
     os.remove("build/app-windows.zip")
@@ -35,9 +67,7 @@ file.close()
 if not os.path.exists("windows/ChineseSimplified.isl"):
     # download ChineseSimplified.isl
     url = "https://cdn.jsdelivr.net/gh/kira-96/Inno-Setup-Chinese-Simplified-Translation@latest/ChineseSimplified.isl"
-    response = httpx.get(url)
-    with open('windows/ChineseSimplified.isl', 'wb') as file:
-        file.write(response.content)
+    urllib.request.urlretrieve(url, 'windows/ChineseSimplified.isl')
 
 try:
     subprocess.run(["iscc", "windows/build.iss"], shell=True, check=True)

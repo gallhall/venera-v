@@ -1,0 +1,18 @@
+name: Cache native rhttp release library
+description: Share only native libraries and their checksums across builds.
+runs:
+  using: composite
+  steps:
+    - id: native
+      shell: bash
+      run: |
+        echo "VENERA_RHTTP_CACHE=$RUNNER_TEMP/rhttp-release" >> "$GITHUB_ENV"
+        if [[ "$RUNNER_OS" == macOS ]]; then
+          echo "sdk=$(xcrun --sdk iphoneos --show-sdk-build-version)-$(xcodebuild -version | awk '/Build version/{print $3}')" >> "$GITHUB_OUTPUT"
+        else
+          echo "sdk=$ImageOS" >> "$GITHUB_OUTPUT"
+        fi
+    - uses: actions/cache@v5
+      with:
+        path: ${{ runner.temp }}/rhttp-release
+        key: native-v1-${{ github.job }}-${{ runner.arch }}-${{ steps.native.outputs.sdk }}-${{ hashFiles('packages/rhttp/rust/**', 'packages/rhttp/cargokit/**', 'packages/rhttp/android/**', 'packages/rhttp/ios/**', 'rust-toolchain.toml', 'ios/Podfile', 'ios/Runner.xcodeproj/project.pbxproj', 'android/app/build.gradle', 'android/settings.gradle') }}
