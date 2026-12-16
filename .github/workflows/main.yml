@@ -287,8 +287,8 @@ jobs:
             ~/.gradle/caches/modules-2
           key: gradle-deps-v1-${{ runner.arch }}-${{ hashFiles('android/**/*.gradle*', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
           restore-keys: gradle-deps-v1-${{ runner.arch }}-
-      - run: flutter pub get
-      - run: flutter build apk --release --no-pub --dart-define-from-file=dart_defines.json
+      # Let Flutter regenerate the release registrant without integration_test.
+      - run: flutter build apk --release --dart-define-from-file=dart_defines.json
       - uses: actions/upload-artifact@v7
         with:
           compression-level: 0
