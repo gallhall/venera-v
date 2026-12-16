@@ -1,76 +1,96 @@
-# venera-v
-[![flutter](https://img.shields.io/badge/flutter-3.41.4-blue)](https://flutter.dev/)
-[![License](https://img.shields.io/github/license/gallhall/venera-v)](https://github.com/gallhall/venera-v/blob/master/LICENSE)
-[![Download](https://img.shields.io/github/v/release/gallhall/venera-v)](https://github.com/gallhall/venera-v/releases)
+<div align="center">
 
-[English](README.md) | 简体中文
+<img src="assets/app_icon.png" width="84" alt="Venera-V">
 
-跨平台漫画阅读器和视频播放器，支持本地导入、在线阅读与播放、离线下载和 WebDAV 多设备同步。
+<h1>Venera-V</h1>
 
-venera-v 是 [venera](https://github.com/venera-app/venera) 的分支，venera 已停止维护。
-venera-v 保留了 venera 的全部功能，并增加了视频播放和番剧管理。
+<strong>漫画与番剧，收进同一个书库</strong><br>
+漫画接着上次那一页读，番剧从上次暂停的地方继续播。
 
-[下载最新版](https://github.com/gallhall/venera-v/releases/latest) · [使用指南](#使用指南) · [从源码构建](#从源码构建)
+简体中文 | [English](README.md)
 
-## 功能
-- 阅读本地漫画
-- 使用 JavaScript 编写漫画源
-- 从网络漫画源阅读漫画
-- 管理收藏的漫画
-- 下载漫画
-- 查看漫画的评论、标签等信息（需漫画源支持）
-- 登录后评论、评分等操作（需漫画源支持）
+[![最新版本](https://img.shields.io/github/v/release/gallhall/venera-v?label=release&color=485bd8)](https://github.com/gallhall/venera-v/releases/latest)
+[![累计下载](https://img.shields.io/github/downloads/gallhall/venera-v/total?color=087970)](https://github.com/gallhall/venera-v/releases)
+[![Stars](https://img.shields.io/github/stars/gallhall/venera-v?color=b86a15)](https://github.com/gallhall/venera-v/stargazers)
+[![发布构建](https://img.shields.io/github/actions/workflow/status/gallhall/venera-v/main.yml?event=release&label=build)](https://github.com/gallhall/venera-v/actions/workflows/main.yml)
+[![GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-7553bd)](LICENSE)
 
-### 视频（venera-v 新增）
-- 视频源：`mediaType = "video"` 的漫画源，通过 `video.loadPlayInfo` 提供播放地址
-- 把 [Kazumi](https://github.com/Predidit/Kazumi) 的动漫规则和 [Animeko](https://github.com/creamycake-anime/animeko-subs) 的订阅源用作视频源，见 [Kazumi Rules](doc/kazumi_rules.md)
-- 视频播放器：选集、全屏、手势、锁定、快进快退，并记住播放设置；在播放器内切换来源和线路，播放失败时自动换源
-- 播放历史，从上次的位置继续播放
-- 按选择的画质下载剧集（包括 DASH 流），离线播放，并可导出为文件
-- 导入本地视频和字幕
-- 打开视频网页来查找视频流
-- 所有平台均使用 media_kit 播放
+**[下载最新版](https://github.com/gallhall/venera-v/releases/latest)** · [快速上手](#快速上手) · [更新日志](https://github.com/gallhall/venera-v/releases) · [Telegram](https://t.me/VeneraV_Updates)
 
-### 阅读记录（venera-v 新增）
-- 稍后看：把漫画和番剧加入稍后看，开始阅读或播放后自动移出
-- 阅读/观看统计：按今天、本周、本月、全部查看时长、图表和排行
-- 历史记录搜索：按标题或作品 ID 搜索，可按漫画/番剧筛选
+Android · iOS · Windows · macOS · Linux
 
-### 看番（venera-v 新增）
-- [Bangumi](https://bgm.tv)：按条目找番、放送表、收藏，并同步观看进度
-- BT：从蜜柑计划、Nyaa 等 RSS 源边下边播，可设置偏好的字幕组、分辨率和字幕；也可以下载
-- 弹幕：B 站弹幕优先，[弹弹play](https://www.dandanplay.com) 备用
-- 在播放器里查看 Bangumi 的条目吐槽和单集评论
-- [Anime4K](https://github.com/bloc97/Anime4K) 超分，手机有专门的档位，掉帧或发热时自动降档
-- ASS/SSA 特效字幕，各平台内置中日韩字体
-- 按番剧和剧集管理缓存
+<a href="doc/readme/zh-series.png"><img src="doc/readme/zh-series.png" alt="深色模式下播放本地视频，右侧显示剧集列表" width="100%"></a>
 
-## 使用指南
+</div>
 
-### 导入本地作品
-在首页的本地卡片或「本地」页面点击「导入」。即使还没有作品，工具栏也会显示导入按钮。旁边的下载按钮直接打开下载管理。
+## 主要功能
 
-| 分类 | 导入方式 |
-|---|---|
-| 漫画 | 单部漫画、多部漫画、单个压缩包、多个压缩包 |
-| 视频 | 视频文件、视频文件夹 |
-| 其他导入 | EhViewer 下载、恢复本地下载 |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="doc/readme/book-open.svg" width="22" align="middle" alt=""> <strong>漫画阅读</strong><br>
+      导入本地漫画或连接漫画源。收藏作品、下载章节，稍后从上次阅读的位置继续。
+    </td>
+    <td width="50%" valign="top">
+      <img src="doc/readme/play-circle.svg" width="22" align="middle" alt=""> <strong>番剧与播放</strong><br>
+      用 Bangumi 查放送表、同步追番进度。在播放器中选集、切换线路，线路失效时自动换源。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="doc/readme/chat-centered-text.svg" width="22" align="middle" alt=""> <strong>弹幕与字幕</strong><br>
+      加载哔哩哔哩或弹弹play 弹幕，查看单集评论，也能为本地视频加载 ASS/SSA 特效字幕。
+    </td>
+    <td width="50%" valign="top">
+      <img src="doc/readme/sparkle.svg" width="22" align="middle" alt=""> <strong>画质与离线</strong><br>
+      开启 Anime4K 超分，或按画质下载剧集离线观看。支持 DASH 下载、视频导出和 BT 边下边播。
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="doc/readme/cloud.svg" width="22" align="middle" alt=""> <strong>多设备同步</strong><br>
+      通过 WebDAV 合并多台设备的记录。查看同步日志，处理冲突，管理恢复点。
+    </td>
+    <td width="50%" valign="top">
+      <img src="doc/readme/chart-bar.svg" width="22" align="middle" alt=""> <strong>记录与统计</strong><br>
+      用标题或 ID 查找历史记录。分开查看漫画和番剧的时长、趋势与排行。
+    </td>
+  </tr>
+</table>
 
-### 下载番剧与查找剧集
-1. 打开番剧详情，点击「下载」，选择尚未缓存的剧集。
-2. 在「数据源」页面选择「BT 资源」或「在线」。在线列表会将匹配的当前播放项置顶并标注「播放中」。加载失败的来源可在列表底部重试。
-3. 想换一集时，点击搜索框下方的集数按钮。选项达到 12 个时，可以在弹出的列表里输入集数或名称。清空搜索会回到原选项。
+<details>
+<summary>更多播放与书库功能</summary>
 
-在桌面端，按 `Ctrl + F`（macOS 上也可按 `Command + F`）可重新聚焦列表的搜索框。只有一个匹配项时，按回车即可选中。在右键菜单中，可用 ↑ / ↓ 移动、Home / End 跳到首尾、Enter 确认、Esc 关闭。
+- **追番与稍后看**　从 Bangumi 收藏和放送表找番。加入「稍后看」的作品会在开始阅读或播放后自动移出。
+- **播放与缓存**　支持全屏手势、锁定、快进快退和网页视频探测。缓存可按番剧或单集管理。
+- **RSS 订阅**　可从蜜柑计划、Nyaa 等来源获取 BT 资源，按字幕组、分辨率和字幕偏好筛选。
+- **显示效果**　各平台内置中日韩字体。手机使用 Anime4K 时，发热或掉帧会触发自动降档。
 
-### 使用 WebDAV 同步多台设备
-在各设备上打开「设置 → 应用 → 数据同步」，填写同一个 WebDAV 同步目录的连接信息。进入「双向同步」后点击「立即同步」，可查看同步状态和上次同步时间。开启「自动同步」后，应用在前台时会定期同步。
+</details>
 
-需要处理冲突、确认疑似删除的记录或查看同步日志时，打开「高级管理」。这里也可以管理设备、同步存档和恢复点。
+## 界面预览
 
-**恢复完整备份会替换本机数据。** 日常合并多台设备的记录请使用「双向同步」。
+首页可以继续阅读或播放，也能直接进入本地书库。点击截图可查看原图。
 
-## 下载
+<a href="doc/readme/zh-home.png"><img src="doc/readme/zh-home.png" alt="首页与最近阅读" width="100%"></a>
+
+<p align="center">
+  <a href="doc/readme/zh-books.png"><img src="doc/readme/zh-books.png" alt="本地书库" width="31%"></a>
+  <a href="doc/readme/zh-page.png"><img src="doc/readme/zh-page.png" alt="漫画阅读器" width="33.2%"></a>
+  <a href="doc/readme/zh-time.png"><img src="doc/readme/zh-time.png" alt="阅读统计" width="31%"></a>
+</p>
+
+以上为 Windows 版在不同窗口宽度下的实拍截图。封面、视频和阅读记录均为演示内容。
+
+<details>
+<summary>查看外观与主题设置</summary>
+
+<a href="doc/readme/zh-theme.png"><img src="doc/readme/zh-theme.png" alt="外观设置" width="100%"></a>
+
+</details>
+
+## 下载与安装
+
 [下载最新版](https://github.com/gallhall/venera-v/releases/latest) 或查看[历史版本](https://github.com/gallhall/venera-v/releases)。
 
 | 平台 | 文件 |
@@ -81,29 +101,79 @@ venera-v 保留了 venera 的全部功能，并增加了视频播放和番剧管
 | macOS | `.dmg` |
 | Linux | `.deb`（x64、arm64）或 Arch 的 `.pkg.tar.zst` |
 
-venera-v 是独立的应用（Android 包名为 `com.github.gallhall.venerav`），可以和 venera 同时安装。
+Android 包名为 `com.github.gallhall.venerav`，可以和原版 Venera 同时安装。
 
-## 相关链接
-- [Releases](https://github.com/gallhall/venera-v/releases)：各个版本的安装包
-- [venerav-configs](https://github.com/gallhall/venerav-configs)：venera-v 默认使用的漫画源列表
-- [Telegram 频道](https://t.me/VeneraV_Updates)：新版本发布通知
-- [venera](https://github.com/venera-app/venera)：venera-v 所基于的项目
+## 快速上手
 
-## 从源码构建
+第一次打开时没有内置作品。你可以先导入本地文件，也可以在「漫画源」中添加自己的来源。
+
+### 导入本地作品
+在首页的本地卡片或「本地」页面点击「导入」。即使还没有作品，工具栏也会显示导入按钮。旁边的下载按钮直接打开下载管理。
+
+| 分类 | 导入方式 |
+|---|---|
+| 漫画 | 单部漫画、多部漫画、单个压缩包、多个压缩包 |
+| 视频 | 视频文件、视频文件夹 |
+| 其他导入 | EhViewer 下载、恢复本地下载 |
+
+### 添加在线来源
+
+在「漫画源」里安装 JavaScript 源、[Kazumi 规则](doc/kazumi_rules.md) 或 [Animeko 订阅](https://github.com/creamycake-anime/animeko-subs)。支持的登录、评论和评分功能取决于来源。
+
+### 下载番剧与查找剧集
+1. 打开番剧详情，点击「下载」，选择尚未缓存的剧集。
+2. 在「数据源」页面选择「BT 资源」或「在线」。在线列表会将匹配的当前播放项置顶并标注「播放中」。加载失败的来源可在列表底部重试。
+3. 想换一集时，点击搜索框下方的集数按钮。选项达到 12 个时，可以在弹出的列表里输入集数或名称。清空搜索会回到原选项。
+
+<details>
+<summary>桌面快捷键</summary>
+
+在桌面端，按 `Ctrl + F`（macOS 上也可按 `Command + F`）可重新聚焦列表的搜索框。只有一个匹配项时，按回车即可选中。在右键菜单中，可用 ↑ / ↓ 移动、Home / End 跳到首尾、Enter 确认、Esc 关闭。
+
+</details>
+
+### 使用 WebDAV 同步多台设备
+在各设备上打开「设置 → 应用 → 数据同步」，填写同一个 WebDAV 同步目录的连接信息。进入「双向同步」后点击「立即同步」，可查看同步状态和上次同步时间。开启「自动同步」后，应用在前台时会定期同步。
+
+需要处理冲突、确认疑似删除的记录或查看同步日志时，打开「高级管理」。这里也可以管理设备、同步存档和恢复点。
+
+> **恢复完整备份会替换本机数据。** 日常合并多台设备的记录请使用「双向同步」。
+
+## 与原版 Venera 的区别
+
+Venera-V 基于已停止维护的 [Venera](https://github.com/venera-app/venera)。
+
+| 使用场景 | [原版 Venera](https://github.com/venera-app/venera#features) | Venera-V |
+|---|---|---|
+| 阅读漫画 | 本地和在线阅读、收藏、下载 | 保留这些功能，增加阅读时长统计 |
+| 观看番剧 | 未列出 | 播放器、弹幕、字幕、Anime4K |
+| 追番与下载 | 未列出 | Bangumi 进度同步、RSS 订阅、BT 边下边播 |
+
+## 开发与文档
+
+[默认源列表](https://github.com/gallhall/venerav-configs) · [本地导入](doc/import_comic.md) · [JavaScript API](doc/js_api.md) · [Headless](doc/headless_doc.md)
+
+<details>
+<summary>从源码构建与编写自定义源</summary>
+
+### 从源码构建
 1. 克隆本仓库
-2. 安装 flutter，见 [flutter.dev](https://flutter.dev/docs/get-started/install)
-3. 安装 rust，见 [rustup.rs](https://rustup.rs/)
+2. 安装 Flutter，见 [flutter.dev](https://flutter.dev/docs/get-started/install)
+3. 安装 Rust，见 [rustup.rs](https://rustup.rs/)
 4. 构建对应平台，例如 `flutter build apk`
 
 在 GitHub 上发布 Release 会运行 `Build ALL` 工作流，构建所有平台并把安装包上传到这个 Release。
 
-## 编写漫画源
+### 编写漫画源
 见 [Comic Source](doc/comic_source.md)
 
-## 编写视频源
-见 [Video Source](doc/video_source.md)。[demo_video.js](doc/demo_video.js) 是一个完整的示例，播放的是公开的测试视频流。
+### 编写视频源
+视频源使用 `mediaType = "video"`，通过 `video.loadPlayInfo` 提供播放地址。见 [Video Source](doc/video_source.md)。[demo_video.js](doc/demo_video.js) 是一个完整的示例，播放的是公开的测试视频流。
 
-## 致谢
+</details>
+
+<details>
+<summary>致谢与开源项目</summary>
 
 ### venera
 本项目基于 [wgh136](https://github.com/wgh136) 及其贡献者的 [venera](https://github.com/venera-app/venera)。
@@ -129,9 +199,9 @@ venera-v 支持 Animeko 的订阅源，BT 和 RSS 播放参考了 Animeko 的做
 - [Anime4K](https://github.com/bloc97/Anime4K)：超分着色器
 - [media_kit](https://github.com/media-kit/media-kit)：播放
 - [dtorrent_task_v2](https://github.com/atlet99/dtorrent_task_v2)、[rhttp](https://codeberg.org/Tienisto/rhttp)、[tray_manager](https://github.com/leanflutter/tray_manager) 和 [connectivity_plus](https://github.com/fluttercommunity/plus_plugins)：修改后放在 `packages/` 中
+- [Phosphor Icons](https://github.com/phosphor-icons/core) · [MIT](doc/readme/Phosphor-LICENSE.txt)
 
-## Headless 模式
-见 [Headless Doc](doc/headless_doc.md)
+</details>
 
 ## 免责声明
 - venera-v 是免费、开源的客户端，仅供学习和个人使用。本项目不托管、也不提供任何漫画、视频、种子、字幕或其他内容。

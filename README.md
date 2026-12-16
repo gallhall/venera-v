@@ -1,76 +1,96 @@
-# venera-v
-[![flutter](https://img.shields.io/badge/flutter-3.41.4-blue)](https://flutter.dev/)
-[![License](https://img.shields.io/github/license/gallhall/venera-v)](https://github.com/gallhall/venera-v/blob/master/LICENSE)
-[![Download](https://img.shields.io/github/v/release/gallhall/venera-v)](https://github.com/gallhall/venera-v/releases)
+<div align="center">
 
-English | [简体中文](README.zh-CN.md)
+<img src="assets/app_icon.png" width="84" alt="Venera-V">
 
-A cross-platform comic reader and video player with local imports, online reading and streaming, offline downloads, and WebDAV sync across devices.
+<h1>Venera-V</h1>
 
-venera-v is a fork of [venera](https://github.com/venera-app/venera), which is no longer maintained.
-It keeps everything venera does and adds video playback and anime library management.
+<strong>Read comics and follow anime in one library</strong><br>
+Resume a chapter or an episode right where you left off.
 
-[Download the latest release](https://github.com/gallhall/venera-v/releases/latest) · [Quick start](#quick-start) · [Build from source](#build-from-source)
+[简体中文](README.zh-CN.md) | English
+
+[![Latest release](https://img.shields.io/github/v/release/gallhall/venera-v?label=release&color=485bd8)](https://github.com/gallhall/venera-v/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/gallhall/venera-v/total?color=087970)](https://github.com/gallhall/venera-v/releases)
+[![Stars](https://img.shields.io/github/stars/gallhall/venera-v?color=b86a15)](https://github.com/gallhall/venera-v/stargazers)
+[![Release build](https://img.shields.io/github/actions/workflow/status/gallhall/venera-v/main.yml?event=release&label=build)](https://github.com/gallhall/venera-v/actions/workflows/main.yml)
+[![GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-7553bd)](LICENSE)
+
+**[Download](https://github.com/gallhall/venera-v/releases/latest)** · [Quick start](#quick-start) · [Releases](https://github.com/gallhall/venera-v/releases) · [Telegram](https://t.me/VeneraV_Updates)
+
+Android · iOS · Windows · macOS · Linux
+
+<a href="doc/readme/en-series.png"><img src="doc/readme/en-series.png" alt="Local playback with the episode list in dark mode" width="100%"></a>
+
+</div>
 
 ## Features
-- Read local comics
-- Use JavaScript to create comic sources
-- Read comics from network sources
-- Manage favorite comics
-- Download comics
-- View comments, tags, and other information of comics if the source supports
-- Login to comment, rate, and other operations if the source supports
 
-### Video (venera-v only)
-- Video sources: comic sources with `mediaType = "video"`, plus `video.loadPlayInfo` for playback
-- Use [Kazumi](https://github.com/Predidit/Kazumi) anime rules and [Animeko](https://github.com/creamycake-anime/animeko-subs) subscriptions as video sources, see [Kazumi Rules](doc/kazumi_rules.md)
-- Video player with episodes, fullscreen, gestures, lock, skips and remembered settings; switch sources and lines inside the player, and switch automatically when one fails
-- Playback history and resume from the saved position
-- Download episodes (including DASH streams) in a chosen quality, play them offline, and export them as files
-- Import local videos and subtitles
-- Find streams by opening the web page of a video
-- Playback with media_kit on every platform
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="doc/readme/book-open.svg" width="22" align="middle" alt=""> <strong>Read comics</strong><br>
+      Import your comics or add a source. Save favorites, download chapters and resume on the last page you read.
+    </td>
+    <td width="50%" valign="top">
+      <img src="doc/readme/play-circle.svg" width="22" align="middle" alt=""> <strong>Follow anime</strong><br>
+      Browse the Bangumi calendar, sync watched episodes and switch streams in the player. If a stream fails, the player tries another source.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="doc/readme/chat-centered-text.svg" width="22" align="middle" alt=""> <strong>Danmaku and subtitles</strong><br>
+      Load danmaku from Bilibili or DanDanPlay, read episode comments and use styled ASS/SSA subtitles with local videos.
+    </td>
+    <td width="50%" valign="top">
+      <img src="doc/readme/sparkle.svg" width="22" align="middle" alt=""> <strong>Quality and downloads</strong><br>
+      Upscale with Anime4K or choose a quality for offline playback. Download DASH streams, export video files or play torrents as they download.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="doc/readme/cloud.svg" width="22" align="middle" alt=""> <strong>Sync across devices</strong><br>
+      Merge records across devices with WebDAV. Review sync logs, resolve conflicts and manage restore points.
+    </td>
+    <td width="50%" valign="top">
+      <img src="doc/readme/chart-bar.svg" width="22" align="middle" alt=""> <strong>History and statistics</strong><br>
+      Find past titles by name or ID. Compare time, trends and rankings for comics and anime separately.
+    </td>
+  </tr>
+</table>
 
-### Reading records (venera-v only)
-- Watch later: add comics and anime to a watch-later list; they leave it once you start reading or watching
-- Reading and watching statistics: time, charts and rankings for today, this week, this month and all time
-- History search: find entries by title or by id, filtered by comics or anime
+<details>
+<summary>More player and library features</summary>
 
-### Anime (venera-v only)
-- [Bangumi](https://bgm.tv): find anime by subject, airing schedule, collections, and sync of watched episodes
-- BT: play torrents while they download from RSS sources such as Mikan and Nyaa, with preferred release groups, resolution and subtitles; download them too
-- Danmaku: Bilibili first, [DanDanPlay](https://www.dandanplay.com) as fallback
-- Bangumi comments of the subject and of each episode, in the player
-- [Anime4K](https://github.com/bloc97/Anime4K) upscaling, with presets for phones that step down when frames drop or the device is hot
-- Styled ASS/SSA subtitles, and a CJK font on every platform
-- Cache management by anime and episode
+- **Watch later**　Browse Bangumi collections and airing schedules. Starting a comic or an episode removes it from Watch Later.
+- **Playback and cache**　Use fullscreen gestures, lock the controls, skip ahead or back, and detect streams on web pages. Manage the cache by series or episode.
+- **RSS feeds**　Filter torrents from Mikan, Nyaa and other feeds by release group, resolution and subtitle preferences.
+- **Display**　All platforms include a CJK font. On phones, Anime4K can lower its preset when the device gets hot or drops frames.
 
-## Quick start
+</details>
 
-### Import local media
-Choose **Import** on the home screen's Local card or in the **Local** toolbar. The import button stays visible even when the library is empty. The download button next to it opens the download manager.
+## Screenshots
 
-| Category | Import options |
-|---|---|
-| Comics | A single comic, multiple comics, one archive, multiple archives |
-| Video | Video files, a video folder |
-| Other imports | EhViewer downloads, restore local downloads |
+Resume a comic or video from Home, or open your local library. Select any screenshot to see it at full size.
 
-### Download anime and find episodes
-1. Open an anime's details, choose **Download**, and select an episode that isn't cached yet.
-2. On the **Data sources** screen, choose **BT resources** or **Online**. A match for the current playback source and title appears first with a **Playing** badge. Retry failed sources at the bottom of the list.
-3. To switch episodes, select the episode number below the search field. Lists with 12 or more options have their own search field. Enter an episode number or title, or clear the field to return to your selection.
+<a href="doc/readme/en-home.png"><img src="doc/readme/en-home.png" alt="Home and recent titles" width="100%"></a>
 
-On desktop, press `Ctrl + F` or `Command + F` on macOS to focus the list's search field again. Press Enter to select a single match. In context menus, use ↑ / ↓ to move, Home / End to jump to the first or last item, Enter to confirm, and Esc to close.
+<p align="center">
+  <a href="doc/readme/en-books.png"><img src="doc/readme/en-books.png" alt="Local library" width="31%"></a>
+  <a href="doc/readme/en-page.png"><img src="doc/readme/en-page.png" alt="Comic reader" width="33.2%"></a>
+  <a href="doc/readme/en-time.png"><img src="doc/readme/en-time.png" alt="Reading statistics" width="31%"></a>
+</p>
 
-### Sync devices with WebDAV
-Open **Settings → APP → Data Sync** on each device and configure the same WebDAV directory. Open **Two-way Sync** and choose **Sync now**. This screen shows the sync status and the last sync time. Enable **Automatic sync** to sync periodically while the app is in the foreground.
+Captured in the Windows app at different window widths. Covers, video and reading history are sample content.
 
-Open **Advanced management** to resolve conflicts, review possible deletions, view logs, or manage devices, sync archives, and restore points.
+<details>
+<summary>See appearance and theme settings</summary>
 
-**Restoring a full backup replaces local data.** Use **Two-way Sync** to merge records across devices.
+<a href="doc/readme/en-theme.png"><img src="doc/readme/en-theme.png" alt="Appearance settings" width="100%"></a>
 
-## Download
+</details>
+
+## Download and install
+
 [Download the latest release](https://github.com/gallhall/venera-v/releases/latest) or browse [previous releases](https://github.com/gallhall/venera-v/releases).
 
 | Platform | File |
@@ -81,29 +101,79 @@ Open **Advanced management** to resolve conflicts, review possible deletions, vi
 | macOS | `.dmg` |
 | Linux | `.deb` (x64 or arm64) or `.pkg.tar.zst` for Arch Linux |
 
-venera-v installs as its own app (`com.github.gallhall.venerav` on Android), so it can be installed next to venera.
+Venera-V can be installed alongside Venera. Its Android package name is `com.github.gallhall.venerav`.
 
-## Links
-- [Releases](https://github.com/gallhall/venera-v/releases): installers of every version
-- [venerav-configs](https://github.com/gallhall/venerav-configs): the source list venera-v uses by default
-- [Telegram channel](https://t.me/VeneraV_Updates): release announcements
-- [venera](https://github.com/venera-app/venera): the project venera-v is based on
+## Quick start
 
-## Build from source
+Venera-V comes without a content library. Start with your own files or add a source under **Comic Source**.
+
+### Import local media
+Choose **Import** on the home screen's Local card or in the **Local** toolbar. The import button stays visible even when the library is empty. The download button next to it opens the download manager.
+
+| Category | Import options |
+|---|---|
+| Comics | A single comic, multiple comics, one archive, multiple archives |
+| Video | Video files, a video folder |
+| Other imports | EhViewer downloads, restore local downloads |
+
+### Add an online source
+
+Open **Comic Source** to install a JavaScript source, [Kazumi rules](doc/kazumi_rules.md) or [Animeko subscriptions](https://github.com/creamycake-anime/animeko-subs). Sign-in, comments and ratings depend on the source.
+
+### Download anime and find episodes
+1. Open an anime's details, choose **Download**, and select an episode that isn't cached yet.
+2. On the **Data sources** screen, choose **BT resources** or **Online**. A match for the current playback source and title appears first with a **Playing** badge. Retry failed sources at the bottom of the list.
+3. To switch episodes, select the episode number below the search field. Lists with 12 or more options have their own search field. Enter an episode number or title, or clear the field to return to your selection.
+
+<details>
+<summary>Desktop shortcuts</summary>
+
+On desktop, press `Ctrl + F` or `Command + F` on macOS to focus the list's search field again. Press Enter to select a single match. In context menus, use ↑ / ↓ to move, Home / End to jump to the first or last item, Enter to confirm, and Esc to close.
+
+</details>
+
+### Sync devices with WebDAV
+Open **Settings → APP → Data Sync** on each device and configure the same WebDAV directory. Open **Two-way Sync** and choose **Sync now**. This screen shows the sync status and the last sync time. Enable **Automatic sync** to sync periodically while the app is in the foreground.
+
+Open **Advanced management** to resolve conflicts, review possible deletions, view logs, or manage devices, sync archives, and restore points.
+
+> **Restoring a full backup replaces local data.** Use **Two-way Sync** to merge records across devices.
+
+## How Venera-V compares with Venera
+
+Venera-V is a fork of [Venera](https://github.com/venera-app/venera), which is no longer maintained.
+
+| Use case | [Original Venera](https://github.com/venera-app/venera#features) | Venera-V |
+|---|---|---|
+| Comics | Local and online reading, favorites and downloads | All of these plus reading time statistics |
+| Video | Not listed | Player, danmaku, subtitles and Anime4K |
+| Following series | Not listed | Bangumi progress sync, RSS subscriptions and torrent playback |
+
+## Development and documentation
+
+[Default source list](https://github.com/gallhall/venerav-configs) · [Local imports](doc/import_comic.md) · [JavaScript API](doc/js_api.md) · [Headless](doc/headless_doc.md)
+
+<details>
+<summary>Build from source and write custom sources</summary>
+
+### Build from source
 1. Clone the repository
-2. Install flutter, see [flutter.dev](https://flutter.dev/docs/get-started/install)
-3. Install rust, see [rustup.rs](https://rustup.rs/)
+2. Install Flutter, see [flutter.dev](https://flutter.dev/docs/get-started/install)
+3. Install Rust, see [rustup.rs](https://rustup.rs/)
 4. Build for your platform: e.g. `flutter build apk`
 
 Publishing a GitHub Release runs the `Build ALL` workflow, which builds every platform and uploads the installers to that release.
 
-## Create a new comic source
+### Create a new comic source
 See [Comic Source](doc/comic_source.md)
 
-## Create a new video source
-See [Video Source](doc/video_source.md). [demo_video.js](doc/demo_video.js) is a complete example that plays public test streams.
+### Create a new video source
+Use `mediaType = "video"` and supply playback URLs through `video.loadPlayInfo`. See [Video Source](doc/video_source.md). [demo_video.js](doc/demo_video.js) is a complete example that plays public test streams.
 
-## Thanks
+</details>
+
+<details>
+<summary>Credits and open source projects</summary>
 
 ### venera
 [venera](https://github.com/venera-app/venera) by [wgh136](https://github.com/wgh136) and its contributors, which this project is built on.
@@ -129,9 +199,9 @@ venera-v reads Animeko subscription sources, and its BT and RSS playback follows
 - [Anime4K](https://github.com/bloc97/Anime4K) for the upscaling shaders
 - [media_kit](https://github.com/media-kit/media-kit) for playback
 - [dtorrent_task_v2](https://github.com/atlet99/dtorrent_task_v2), [rhttp](https://codeberg.org/Tienisto/rhttp), [tray_manager](https://github.com/leanflutter/tray_manager) and [connectivity_plus](https://github.com/fluttercommunity/plus_plugins), included in `packages/` with changes
+- [Phosphor Icons](https://github.com/phosphor-icons/core) · [MIT](doc/readme/Phosphor-LICENSE.txt)
 
-## Headless Mode
-See [Headless Doc](doc/headless_doc.md)
+</details>
 
 ## Disclaimer
 - venera-v is a free, open-source client for learning and personal use. The project does not host or provide any comics, videos, torrents, subtitles or other content.
