@@ -363,15 +363,47 @@ class _UpdateNotes extends StatelessWidget {
   final Future<String?> notes;
   final VoidCallback retry;
 
-  // The project's releases use headings, bullets and a platform table.
-  // Render those locally, without opening links or fetching Markdown images.
+  static final _divider = RegExp(r'^\|(?:\s*:?-{3,}:?\s*\|)+$');
+
+  String _withoutInstallTable(String body) {
+    final lines = const LineSplitter().convert(body);
+    final header = RegExp(
+      r'^\|\s*(?:平台\s*\|\s*文件|Platform\s*\|\s*File)\s*\|$',
+      caseSensitive: false,
+    );
+    final install = RegExp(
+      r'^#{1,6} +(?:安装|Installation|Install)$',
+      caseSensitive: false,
+    );
+    for (var i = 0; i + 1 < lines.length; i++) {
+      if (!header.hasMatch(lines[i].trim()) ||
+          !_divider.hasMatch(lines[i + 1].trim())) {
+        continue;
+      }
+      var end = i + 2;
+      while (end < lines.length && lines[end].trimLeft().startsWith('|')) {
+        end++;
+      }
+      final after = lines.skip(end).join('\n').trimLeft();
+      var before = lines.take(i).join('\n').trimRight();
+      if (after.isEmpty || after.startsWith('#')) {
+        final last = before.lastIndexOf('\n') + 1;
+        if (install.hasMatch(before.substring(last).trim())) {
+          before = before.substring(0, last).trimRight();
+        }
+      }
+      return [before, after].where((part) => part.isNotEmpty).join('\n\n');
+    }
+    return body;
+  }
+
+  // Render locally, without opening links or fetching Markdown images.
   TextSpan _format(String body) {
     final spans = <TextSpan>[];
     final heading = RegExp(r'^#{1,6} +');
-    final divider = RegExp(r'^\|(?:\s*:?-{3,}:?\s*\|)+$');
     final code = RegExp(r'`([^`]+)`');
     for (var line in const LineSplitter().convert(body)) {
-      if (divider.hasMatch(line.trim())) continue;
+      if (_divider.hasMatch(line.trim())) continue;
       final title = heading.hasMatch(line);
       line = line
           .replaceFirst(heading, '')
@@ -411,8 +443,8 @@ class _UpdateNotes extends StatelessWidget {
             ],
           );
         }
-        final body = snapshot.data;
-        if (body == null) return Text('No release notes for this version.'.tl);
+        final body = _withoutInstallTable(snapshot.data ?? '');
+        if (body.isEmpty) return Text('No release notes for this version.'.tl);
         return SelectableText.rich(
           _format(body),
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.55),
