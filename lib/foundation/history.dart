@@ -518,6 +518,23 @@ void clearUnfavoritedHistory() {
     notifyListeners();
   }
 
+  /// A thumbnail may finish after another read, a manual refresh or deletion.
+  /// Never replace the row with the snapshot held by the image provider.
+  void replaceExpiredCover(History history, String expired, String replacement) {
+    if (!isInitialized || replacement.isEmpty || expired == replacement) return;
+    _db.execute(
+      'UPDATE history SET cover = ? WHERE id = ? AND type = ? AND cover = ?',
+      [replacement, history.id, history.type.value, expired],
+    );
+    if (_db.updatedRows == 0) return;
+    final cached = cachedHistories[history.id];
+    if (cached != null && cached.type == history.type && cached.cover == expired) {
+      cached.cover = replacement;
+    }
+    if (history.cover == expired) history.cover = replacement;
+    notifyListeners();
+  }
+
   /// Refresh history info from comic source.
   /// Fetches the latest cover, title and subtitle from the source.
   /// Keeps the reading progress (ep, page, etc.).

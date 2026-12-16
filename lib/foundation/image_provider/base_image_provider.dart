@@ -71,14 +71,15 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
       };
 
       Uint8List? data;
+      VoidCallback? onDecoded;
 
       while (data == null && !stop) {
         try {
-          final bytes = await load(chunkEvents, () {
+          final bytes = await loadForDecode(chunkEvents, () {
             if (stop) {
               throw const _ImageLoadingStopException();
             }
-          });
+          }, (callback) => onDecoded = callback);
           if (bytes.isEmpty) {
             throw Exception("Empty image data");
           }
@@ -114,17 +115,21 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
       }
 
       try {
+        final ui.Codec codec;
         if (isUgoiraData(data)) {
-          return await UgoiraCodec.create(
+          codec = await UgoiraCodec.create(
             data,
             getTargetSize: enableResize ? _getTargetSize : null,
           );
+        } else {
+          final buffer = await ImmutableBuffer.fromUint8List(data);
+          codec = await decode(
+            buffer,
+            getTargetSize: enableResize ? _getTargetSize : null,
+          );
         }
-        final buffer = await ImmutableBuffer.fromUint8List(data);
-        return await decode(
-          buffer,
-          getTargetSize: enableResize ? _getTargetSize : null,
-        );
+        if (!stop) onDecoded?.call();
+        return codec;
       } catch (e) {
         await CacheManager().delete(this.key);
         if (data.length < 2 * 1024) {
@@ -151,6 +156,14 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
       chunkEvents.close();
     }
   }
+
+  /// Keep any deferred write local to this load, even for shared providers.
+  @protected
+  Future<Uint8List> loadForDecode(
+    StreamController<ImageChunkEvent> chunkEvents,
+    void Function() checkStop,
+    void Function(VoidCallback) afterDecode,
+  ) => load(chunkEvents, checkStop);
 
   Future<Uint8List> load(
     StreamController<ImageChunkEvent> chunkEvents,
