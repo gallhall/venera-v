@@ -106,11 +106,13 @@ void main() {
     final context = tester.element(find.byWidget(home));
     expect(AppMotion.sheetStyle(context), AnimationStyle.noAnimation);
     expect(AppMotion.dialogStyle(context), AnimationStyle.noAnimation);
-    for (final panel in [true, false]) {
+    for (final panel in ['subpage', 'side', 'sheet']) {
       const content = SizedBox(width: 250, height: 150);
-      final result = panel
-          ? showSubPage<bool>(context, content)
-          : showFormSheet<bool>(context, builder: (_) => content);
+      final result = switch (panel) {
+        'subpage' => showSubPage<bool>(context, content),
+        'side' => showSidePanel<bool>(context, title: 'Episodes', builder: (_) => content),
+        _ => showFormSheet<bool>(context, builder: (_) => content),
+      };
       await tester.pump();
       final route = ModalRoute.of(tester.element(find.byWidget(content)))!;
       expect(route.animation!.isCompleted, isTrue);

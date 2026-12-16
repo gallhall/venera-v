@@ -25,6 +25,82 @@ void main() {
 
   const bodyKey = ValueKey('body');
 
+  for (final picker in [true, false]) {
+    testWidgets('right panel slides its own width both ways, picker=$picker',
+        (tester) async {
+      viewport(tester, const Size(1600, 800));
+      await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+      final home = tester.element(find.byType(Scaffold));
+      const content = SizedBox.expand(key: bodyKey);
+      final result = picker
+          ? showSidePicker<int>(home, title: 'Episodes', options: const {},
+              content: content)
+          : showSubPage<int>(home, content, width: 480);
+      await tester.pump();
+      final body = find.byKey(bodyKey);
+      double left() => tester.getTopLeft(body).dx;
+      final route = ModalRoute.of(tester.element(body))!;
+      expect(route.transitionDuration, const Duration(milliseconds: 300));
+      expect(route.reverseTransitionDuration, const Duration(milliseconds: 250));
+      expect(left(), closeTo(1600, 0.1));
+      await tester.pump(const Duration(milliseconds: 150));
+      final halfway = left();
+      expect(halfway, inExclusiveRange(1120, 1600));
+      await tester.pumpAndSettle();
+      expect(left(), closeTo(1120, 0.1));
+      await tester.tapAt(const Offset(60, 300));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 125));
+      expect(left(), closeTo(halfway, 0.1));
+      await tester.pumpAndSettle();
+      expect(body, findsNothing);
+      expect(await result, isNull);
+    });
+  }
+
+  testWidgets('landscape phone slides in with a fading barrier', (tester) async {
+    viewport(tester, const Size(568, 320));
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    final home = tester.element(find.byType(Scaffold));
+    showSidePanel<void>(
+      home,
+      title: 'Episodes',
+      builder: (_) => const SizedBox.expand(key: bodyKey),
+    );
+    await tester.pump();
+    final barrier = tester.widget<AnimatedModalBarrier>(
+      find.byType(AnimatedModalBarrier).last,
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+    final alpha = barrier.color.value!.a;
+    expect(alpha, greaterThan(0));
+    expect(tester.getTopLeft(find.byKey(bodyKey)).dx, inExclusiveRange(208, 568));
+    await tester.pumpAndSettle();
+    expect(barrier.color.value!.a, greaterThan(alpha));
+    Navigator.pop(home);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 125));
+    expect(barrier.color.value!.a, closeTo(alpha, 0.01));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('portrait phone picker still opens from the bottom', (tester) async {
+    viewport(tester, const Size(360, 800));
+    await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+    showSidePicker<int>(
+      tester.element(find.byType(Scaffold)),
+      title: 'Episodes',
+      options: const {1: 'Episode 1'},
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final sheet = find.byType(BottomSheet);
+    final opening = tester.getTopLeft(sheet);
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(sheet).dx, opening.dx);
+    expect(tester.getTopLeft(sheet).dy, lessThan(opening.dy));
+  });
+
   Future<Future<String?>> open(WidgetTester tester, {double width = 500}) async {
     late BuildContext home;
     await tester.pumpWidget(MaterialApp(
