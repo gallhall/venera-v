@@ -1,6 +1,16 @@
 name: Build ALL
 run-name: Build ALL
 on:
+  # Release tags can restore master caches, but not those of previous tags.
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/main.yml'
+      - 'macos/Podfile'
+      - 'packages/rhttp/rust/**'
+      - 'packages/rhttp/macos/**'
+      - 'packages/rhttp/cargokit/**'
+      - 'rust-toolchain.toml'
   workflow_dispatch:
     inputs:
       targets:
@@ -47,10 +57,12 @@ permissions:
 
 jobs:
   Build_MacOS:
-    if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'macos'))
+    if: github.event_name == 'push' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'macos'))
     runs-on: macos-15
     steps:
-      - uses: actions/checkout@v3
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Set version from the release tag
         if: github.event_name == 'release'
         shell: bash
@@ -65,9 +77,20 @@ jobs:
         with:
           channel: "stable"
           flutter-version-file: pubspec.yaml
-          architecture: x64
+          architecture: arm64
+          cache: true
       - run: sudo xcode-select --switch /Applications/Xcode_16.4.app
       - run: flutter pub get
+      - name: Identify Apple toolchain
+        id: apple
+        run: |
+          echo "sdk=$(xcrun --sdk macosx --show-sdk-build-version)" >> "$GITHUB_OUTPUT"
+          echo "xcode=$(xcodebuild -version | awk '/Build version/{print $3}')" >> "$GITHUB_OUTPUT"
+      - name: Restore universal rhttp library
+        uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/rhttp/librhttp.a
+          key: rhttp-macos-universal-v1-${{ steps.apple.outputs.xcode }}-${{ steps.apple.outputs.sdk }}-${{ hashFiles('packages/rhttp/rust/src/**', 'packages/rhttp/rust/Cargo.*', 'packages/rhttp/cargokit/**', 'packages/rhttp/macos/**', 'rust-toolchain.toml', 'macos/Podfile', 'macos/Runner.xcodeproj/project.pbxproj') }}
         # Step 1: Decode and install the certificate, if there is one;
         # without it the app is signed ad hoc.
       - name: Decode and install certificate
@@ -79,12 +102,41 @@ jobs:
           echo "$CERTIFICATE" | base64 --decode > signing_certificate.p12
           security import signing_certificate.p12 -k ~/Library/Keychains/login.keychain -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
 
-      - name: Check rust-toolchain.toml
-        run: rustup show
-
       # Step 2: Build the Flutter macOS app
       - name: Build Flutter macOS App
-        run: flutter build macos --release --dart-define-from-file=dart_defines.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/rhttp/librhttp.a"
+          if [[ -s "$archive" ]] && lipo "$archive" -verify_arch arm64 x86_64; then
+            export VENERA_MACOS_RHTTP="$archive"
+            echo "Reusing universal rhttp"
+          else
+            rustup show
+          fi
+          log="$RUNNER_TEMP/macos-build.log"
+          if ! flutter build macos --release --no-pub --dart-define-from-file=dart_defines.json >"$log" 2>&1; then
+            cat "$log"
+            exit 1
+          fi
+          python3 .github/scripts/macos_warnings.py "$log" "$RUNNER_TEMP/macos-warnings.txt"
+          products=build/macos/Build/Products/Release
+          app="$products/venera-v.app/Contents"
+          binary=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Info.plist")
+          for file in "$app/MacOS/$binary" "$app/Frameworks/rhttp.framework/rhttp" "$products/rhttp/librhttp.a"; do
+            lipo -info "$file"
+            lipo "$file" -verify_arch arm64 x86_64
+          done
+          if [[ -z "${VENERA_MACOS_RHTTP:-}" ]]; then
+            mkdir -p "$(dirname "$archive")"
+            cp "$products/rhttp/librhttp.a" "$archive"
+          fi
+      - name: Keep original compiler warnings
+        uses: actions/upload-artifact@v7
+        with:
+          name: macos_warnings
+          path: ${{ runner.temp }}/macos-warnings.txt
+          if-no-files-found: ignore
 
       # Step 3: Create the DMG file
       - name: Create DMG
@@ -103,9 +155,10 @@ jobs:
 
       # Step 4: Attach and upload artifacts (optional)
       - name: Upload DMG
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: macos_build
+          compression-level: 0
           path: result/
   Build_IOS:
     if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'ios'))
@@ -258,7 +311,7 @@ jobs:
           name: windows_build
           path: build/windows/Venera-*
   Build_Linux:
-    if: github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'linux'
+    if: github.event_name == 'pull_request' || github.event_name == 'release' || inputs.targets == 'all' || inputs.targets == 'linux'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
@@ -328,7 +381,7 @@ jobs:
           if-no-files-found: error
           path: build/linux/arch/
   Build_Linux_ARM64:
-    if: github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'linux'
+    if: github.event_name == 'pull_request' || github.event_name == 'release' || inputs.targets == 'all' || inputs.targets == 'linux'
     runs-on: ubuntu-22.04-arm
     steps:
       - uses: actions/checkout@v4
