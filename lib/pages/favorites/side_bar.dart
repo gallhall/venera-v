@@ -121,7 +121,7 @@ class _LeftBarState extends State<_LeftBar> implements FolderList {
       child: Row(
         children: [
           Icon(
-            Icons.folder_outlined,
+            PhosphorIconsRegular.folder,
             size: 20,
             color: context.colorScheme.primary,
           ),
@@ -137,7 +137,7 @@ class _LeftBarState extends State<_LeftBar> implements FolderList {
           _FavoriteMenuButton(
             entries: [
               MenuEntry(
-                icon: Icons.add,
+                icon: PhosphorIconsRegular.plus,
                 text: 'Create Folder'.tl,
                 onClick: () {
                   newFolder().then((value) {
@@ -148,7 +148,7 @@ class _LeftBarState extends State<_LeftBar> implements FolderList {
                 },
               ),
               MenuEntry(
-                icon: Icons.reorder_outlined,
+                icon: PhosphorIconsRegular.dotsSixVertical,
                 text: 'Sort'.tl,
                 onClick: () {
                   sortFolders().then((value) {
@@ -172,7 +172,7 @@ class _LeftBarState extends State<_LeftBar> implements FolderList {
       child: Row(
         children: [
           Icon(
-            Icons.cloud_outlined,
+            PhosphorIconsRegular.cloud,
             size: 20,
             color: context.colorScheme.primary,
           ),
@@ -187,7 +187,7 @@ class _LeftBarState extends State<_LeftBar> implements FolderList {
           const Spacer(),
           IconButton(
             tooltip: "Manage".tl,
-            icon: const Icon(Icons.settings_outlined),
+            icon: const Icon(PhosphorIconsRegular.gearSix),
             onPressed: () {
               showSubPage(
                 App.rootContext,
@@ -214,7 +214,7 @@ class _LeftBarState extends State<_LeftBar> implements FolderList {
     return buildFolderRow(
       title: folderName,
       selected: isSelected,
-      icon: isSelected ? Icons.folder_outlined : Icons.folder_outlined,
+      icon: isSelected ? PhosphorIconsRegular.folder : PhosphorIconsRegular.folder,
       count: count,
       onTap: () {
         if (isSelected) {
@@ -235,7 +235,7 @@ class _LeftBarState extends State<_LeftBar> implements FolderList {
     return buildFolderRow(
       title: data.title,
       selected: selected,
-      icon: Icons.cloud_outlined,
+      icon: PhosphorIconsRegular.cloud,
       onTap: () {
         if (selected) {
           return;

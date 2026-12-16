@@ -1,4 +1,5 @@
 import "package:flutter/material.dart";
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import "package:venera/components/components.dart";
 import "package:venera/foundation/app.dart";
 import "package:venera/foundation/appdata.dart";
@@ -243,7 +244,7 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
     }
 
     return SectionCard(
-      icon: Icons.manage_search_outlined,
+      icon: PhosphorIconsRegular.magnifyingGlassPlus,
       title: widget.source.name,
       onTap: showMore,
       actions: [
@@ -257,7 +258,7 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
           AppBadge(comics!.length.toString()),
         IconButton(
           tooltip: "More".tl,
-          icon: const Icon(Icons.chevron_right),
+          icon: const Icon(PhosphorIconsRegular.caretRight),
           onPressed: showMore,
         ),
       ],
@@ -278,7 +279,7 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
               child: Row(
                 children: [
                   Icon(
-                    Icons.error_outline,
+                    PhosphorIconsRegular.warningCircle,
                     color: context.colorScheme.error,
                     size: 20,
                   ),

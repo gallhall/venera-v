@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:shimmer_animation/shimmer_animation.dart';
 import 'package:url_launcher/url_launcher_string.dart';
@@ -312,7 +313,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
               onPressed: () {
                 AppMotion.scrollTo(context, scrollController, 0);
               },
-              child: const Icon(Icons.arrow_upward),
+              child: const Icon(PhosphorIconsRegular.arrowUp),
             )
           : null,
       body: Stack(
@@ -351,7 +352,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
                 IconButton(
                   tooltip: 'More'.tl,
                   onPressed: showMoreActions,
-                  icon: const Icon(Icons.more_horiz),
+                  icon: const Icon(PhosphorIconsRegular.dotsThree),
                 ),
               ],
             ),
@@ -537,27 +538,27 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
               if (hasHistory && !isMobile)
                 ActionPill(
                   primary: true,
-                  icon: const Icon(Icons.menu_book_outlined),
+                  icon: const Icon(PhosphorIconsRegular.bookOpen),
                   text: 'Continue'.tl,
                   onPressed: continueRead,
                 ),
               if (!isMobile || hasHistory)
                 ActionPill(
                   primary: !hasHistory,
-                  icon: const Icon(Icons.play_circle_outline),
+                  icon: const Icon(PhosphorIconsRegular.playCircle),
                   text: isVideo ? 'Play'.tl : 'Start'.tl,
                   onPressed: read,
                 ),
               if (!isMobile && !isDownloaded)
                 ActionPill(
-                  icon: const Icon(Icons.download_outlined),
+                  icon: const Icon(PhosphorIconsRegular.downloadSimple),
                   text: 'Download'.tl,
                   onPressed: download,
                 ),
               if (data!.isLiked != null)
                 ActionPill(
-                  icon: const Icon(Icons.favorite_border),
-                  activeIcon: const Icon(Icons.favorite),
+                  icon: const Icon(PhosphorIconsRegular.heart),
+                  activeIcon: const Icon(PhosphorIconsFill.heart),
                   isActive: isLiked,
                   text:
                       ((data!.likesCount != null)
@@ -568,23 +569,23 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
                   onPressed: likeOrUnlike,
                 ),
               ActionPill(
-                icon: const Icon(Icons.bookmark_outline_outlined),
-                activeIcon: const Icon(Icons.bookmark),
+                icon: const Icon(PhosphorIconsRegular.bookmarkSimple),
+                activeIcon: const Icon(PhosphorIconsFill.bookmarkSimple),
                 isActive: isFavorite || isAddToLocalFav,
                 text: 'Favorite'.tl,
                 onPressed: openFavPanel,
                 onLongPressed: quickFavorite,
               ),
               ActionPill(
-                icon: const Icon(Icons.watch_later_outlined),
-                activeIcon: const Icon(Icons.watch_later),
+                icon: const Icon(PhosphorIconsRegular.clock),
+                activeIcon: const Icon(PhosphorIconsFill.clock),
                 isActive: isWatchLater,
                 text: 'Watch Later'.tl,
                 onPressed: toggleWatchLater,
               ),
               ActionPill(
-                icon: const Icon(Icons.live_tv_outlined),
-                activeIcon: const Icon(Icons.connected_tv),
+                icon: const Icon(PhosphorIconsRegular.televisionSimple),
+                activeIcon: const Icon(PhosphorIconsRegular.screencast),
                 isActive:
                     BangumiManager().bindingOf(comic.sourceKey, comic.id) !=
                     null,
@@ -593,12 +594,12 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
               ),
               if (comicSource.commentsLoader != null)
                 ActionPill(
-                  icon: const Icon(Icons.comment_outlined),
+                  icon: const Icon(PhosphorIconsRegular.chatCircleText),
                   text: (comic.commentCount ?? 'Comments'.tl).toString(),
                   onPressed: showComments,
                 ),
               ActionPill(
-                icon: const Icon(Icons.share_outlined),
+                icon: const Icon(PhosphorIconsRegular.shareNetwork),
                 text: 'Share'.tl,
                 onPressed: share,
               ),
@@ -668,7 +669,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
     }
     return SliverLazyToBoxAdapter(
       child: SectionCard(
-        icon: Icons.notes_outlined,
+        icon: PhosphorIconsRegular.note,
         title: "Description".tl,
         body: DescriptionBody(text: comic.description!),
       ),
@@ -699,12 +700,12 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
         onSecondaryTapDown: (details) {
           showMenuX(context, details.globalPosition, [
             MenuEntry(
-              icon: Icons.remove_red_eye_outlined,
+              icon: PhosphorIconsRegular.eye,
               text: "View".tl,
               onClick: onTap,
             ),
             MenuEntry(
-              icon: Icons.copy_outlined,
+              icon: PhosphorIconsRegular.copy,
               text: "Copy".tl,
               onClick: copyTag,
             ),
@@ -741,7 +742,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
 
     return SliverLazyToBoxAdapter(
       child: SectionCard(
-        icon: Icons.info_outline,
+        icon: PhosphorIconsRegular.info,
         title: "Information".tl,
         body: DetailInformation(
           rows: [
@@ -815,7 +816,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
       return const SliverPadding(padding: EdgeInsets.zero);
     }
     return SliverSectionCard(
-      icon: Icons.auto_awesome_outlined,
+      icon: PhosphorIconsRegular.sparkle,
       title: "Related".tl,
       collapseKey: 'related',
       slivers: [SliverGridComics(comics: comic.recommend!)],

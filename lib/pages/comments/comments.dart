@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/components/rich_comment_content.dart';
 import 'package:venera/foundation/app.dart';
@@ -405,12 +406,12 @@ class _CommentsViewState extends State<CommentsView> {
                   child: Row(
                     children: [
                       IconButton(
-                        icon: const Icon(Icons.arrow_back_outlined),
+                        icon: const Icon(PhosphorIconsRegular.arrowLeft),
                         tooltip: 'Exit'.tl,
                         onPressed: () => Navigator.of(context).pop(),
                       ),
                       const SizedBox(width: AppSpacing.xs),
-                      const Icon(Icons.comment_outlined, size: 24),
+                      const Icon(PhosphorIconsRegular.chatCircleText, size: 24),
                       const SizedBox(width: AppSpacing.md),
                       Expanded(child: _chapterHeading(widget.target)),
                     ],
@@ -500,7 +501,7 @@ class _CommentsViewState extends State<CommentsView> {
                     context.showMessage(message: b.errorMessage ?? "Error".tl);
                   }
                 },
-                icon: const Icon(Icons.send_outlined),
+                icon: const Icon(PhosphorIconsRegular.paperPlaneTilt),
               ),
           ],
         ).paddingRight(AppSpacing.xs),
@@ -728,7 +729,7 @@ class _CommentTileState extends State<CommentTile> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Icon(Icons.insert_comment_outlined, size: 16),
+          const Icon(PhosphorIconsRegular.chatText, size: 16),
           const SizedBox(width: AppSpacing.sm),
           Text(widget.comment.replyCount.toString()),
         ],
@@ -785,12 +786,12 @@ class _CommentTileState extends State<CommentTile> {
             )
           else if (isLiked)
             Icon(
-              Icons.favorite_outlined,
+              PhosphorIconsFill.heart,
               size: 16,
               color: context.colorScheme.primary,
             )
           else
-            const Icon(Icons.favorite_border_outlined, size: 16),
+            const Icon(PhosphorIconsRegular.heart, size: 16),
           const SizedBox(width: AppSpacing.sm),
           Text(likes.toString()),
         ],
@@ -864,7 +865,7 @@ class _CommentTileState extends State<CommentTile> {
             icon: LoadingButtonChild(
               isLoading: isVotingUp,
               color: upColor,
-              child: const Icon(Icons.arrow_upward_outlined),
+              child: const Icon(PhosphorIconsRegular.arrowUp),
             ),
             color: upColor,
             onPressed: isVotingUp ? null : () => vote(true),
@@ -878,7 +879,7 @@ class _CommentTileState extends State<CommentTile> {
             icon: LoadingButtonChild(
               isLoading: isVotingDown,
               color: downColor,
-              child: const Icon(Icons.arrow_downward_outlined),
+              child: const Icon(PhosphorIconsRegular.arrowDown),
             ),
             color: downColor,
             onPressed: isVotingDown ? null : () => vote(false),

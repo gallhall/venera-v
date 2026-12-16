@@ -82,17 +82,17 @@ class _AboutSettingsState extends State<AboutSettings> {
                 settingKey: "checkUpdateOnStart",
               ),
               ListTile(
-                leading: const AppIconBox(Icons.code_outlined, size: 36),
+                leading: const AppIconBox(PhosphorIconsRegular.code, size: 36),
                 title: const Text("Github"),
-                trailing: const Icon(Icons.open_in_new),
+                trailing: const Icon(PhosphorIconsRegular.arrowSquareOut),
                 onTap: () {
                   launchUrlString("https://github.com/gallhall/venera-v");
                 },
               ),
               ListTile(
-                leading: const AppIconBox(Icons.send_outlined, size: 36),
+                leading: const AppIconBox(PhosphorIconsRegular.paperPlaneTilt, size: 36),
                 title: const Text("Telegram"),
-                trailing: const Icon(Icons.open_in_new),
+                trailing: const Icon(PhosphorIconsRegular.arrowSquareOut),
                 onTap: () {
                   launchUrlString("https://t.me/VeneraV_Updates");
                 },

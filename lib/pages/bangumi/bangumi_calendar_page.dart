@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -193,7 +194,7 @@ class _BangumiCalendarPageState extends State<BangumiCalendarPage>
                     children: [
                       if (i == DateTime.now().weekday - 1) ...[
                         Icon(
-                          Icons.today_outlined,
+                          PhosphorIconsRegular.calendar,
                           size: 16,
                           color: context.colorScheme.primary,
                         ),
@@ -221,12 +222,12 @@ class _BangumiCalendarPageState extends State<BangumiCalendarPage>
         title: Text("Airing Schedule".tl),
         actions: [
           IconButton(
-            icon: const Icon(Icons.search),
+            icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
             tooltip: 'Search anime on Bangumi'.tl,
             onPressed: () => context.to(() => const BangumiSearchPage()),
           ),
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(PhosphorIconsRegular.arrowClockwise),
             tooltip: "Refresh".tl,
             onPressed: () => load(refresh: true),
           ),
@@ -376,7 +377,7 @@ class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget> {
     var today = this.today;
     return SliverToBoxAdapter(
       child: SectionCard(
-        icon: Icons.calendar_month_outlined,
+        icon: PhosphorIconsRegular.calendarBlank,
         title: 'Airing Schedule'.tl,
         collapseKey: 'home_bangumi_calendar',
         onTap: () => context.to(() => const BangumiCalendarPage()),
@@ -386,7 +387,7 @@ class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget> {
         ],
         actions: [
           IconButton(
-            icon: const Icon(Icons.search),
+            icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
             tooltip: 'Search anime on Bangumi'.tl,
             onPressed: () => context.to(() => const BangumiSearchPage()),
           ),

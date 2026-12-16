@@ -46,7 +46,7 @@ class _AppSettingsState extends State<AppSettings> {
         if (App.isDesktop)
           _SettingsGroup(
             title: 'Download settings'.tl,
-            icon: Icons.download_outlined,
+            icon: PhosphorIconsRegular.downloadSimple,
             children: [
               SelectSetting(
                 title: 'Closing window during downloads'.tl,
@@ -61,14 +61,14 @@ class _AppSettingsState extends State<AppSettings> {
           ),
         _SettingsGroup(
           title: "Data".tl,
-          icon: Icons.storage_outlined,
+          icon: PhosphorIconsRegular.hardDrives,
           children: [
             ListTile(
               title: Text("Storage Path for local comics".tl),
               subtitle: Text(LocalManager().path, softWrap: false),
               trailing: IconButton(
                 tooltip: 'Copy'.tl,
-                icon: const Icon(Icons.copy_outlined),
+                icon: const Icon(PhosphorIconsRegular.copy),
                 onPressed: () {
                   Clipboard.setData(ClipboardData(text: LocalManager().path));
                   context.showMessage(message: "Path copied to clipboard".tl);
@@ -175,7 +175,7 @@ class _AppSettingsState extends State<AppSettings> {
         ),
         _SettingsGroup(
           title: "Bangumi",
-          icon: Icons.live_tv_outlined,
+          icon: PhosphorIconsRegular.televisionSimple,
           children: [
             SelectSetting(
               title: "Bangumi ECH mode".tl,
@@ -320,12 +320,12 @@ class _AppSettingsState extends State<AppSettings> {
         ),
         _SettingsGroup(
           title: 'Bilibili'.tl,
-          icon: Icons.live_tv_outlined,
+          icon: PhosphorIconsRegular.televisionSimple,
           children: const [BilibiliAccountButton.settings()],
         ),
         _SettingsGroup(
           title: 'BT playback'.tl,
-          icon: Icons.video_settings_outlined,
+          icon: PhosphorIconsRegular.videoCamera,
           children: [
             for (var entry in {
               'btDownloadLimitKB': 'BT download limit',
@@ -381,7 +381,7 @@ class _AppSettingsState extends State<AppSettings> {
         ),
         _SettingsGroup(
           title: "User".tl,
-          icon: Icons.person_outline,
+          icon: PhosphorIconsRegular.user,
           children: [
             SelectSetting(
               title: "Language".tl,
@@ -458,7 +458,7 @@ class _LogsPageState extends State<LogsPage> {
                             onClick: () => setState(() => logLevelToShow = level)),
                       ]);
               }),
-              icon: const Icon(Icons.filter_list_outlined)
+              icon: const Icon(PhosphorIconsRegular.funnelSimple)
           ),
           IconButton(
             tooltip: 'More'.tl,
@@ -478,7 +478,7 @@ class _LogsPageState extends State<LogsPage> {
                           onClick: () => context.to(() => const _PreviousRunLogPage())),
                       ]);
                   }),
-              icon: const Icon(Icons.more_horiz))
+              icon: const Icon(PhosphorIconsRegular.dotsThree))
         ],
       ),
       body: ListView.builder(
@@ -587,7 +587,7 @@ class _PreviousRunLogPage extends StatelessWidget {
         actions: [
           if (text != null)
             IconButton(
-              icon: const Icon(Icons.file_download_outlined),
+              icon: const Icon(PhosphorIconsRegular.fileArrowDown),
               tooltip: "Export".tl,
               onPressed: () => saveFile(
                 data: file.readAsBytesSync(),
@@ -796,7 +796,7 @@ class _WebdavSettingsState extends State<WebdavSettings> {
           TextFormField(
             decoration: InputDecoration(
               labelText: "URL",
-              prefixIcon: const Icon(Icons.link),
+              prefixIcon: const Icon(PhosphorIconsRegular.link),
               hintText: "A valid WebDav directory URL".tl,
               border: border,
             ),
@@ -810,7 +810,7 @@ class _WebdavSettingsState extends State<WebdavSettings> {
           TextFormField(
             decoration: InputDecoration(
               labelText: "Username".tl,
-              prefixIcon: const Icon(Icons.person_outline),
+              prefixIcon: const Icon(PhosphorIconsRegular.user),
               border: border,
             ),
             textInputAction: TextInputAction.next,
@@ -821,10 +821,10 @@ class _WebdavSettingsState extends State<WebdavSettings> {
           TextFormField(
             decoration: InputDecoration(
               labelText: "Password".tl,
-              prefixIcon: const Icon(Icons.lock_outline),
+              prefixIcon: const Icon(PhosphorIconsRegular.lock),
               suffixIcon: IconButton(
                 tooltip: (showPassword ? 'Hide password' : 'Show password').tl,
-                icon: Icon(showPassword ? Icons.visibility_off : Icons.visibility),
+                icon: Icon(showPassword ? PhosphorIconsRegular.eyeSlash : PhosphorIconsRegular.eye),
                 onPressed: () => setState(() => showPassword = !showPassword),
               ),
               border: border,
@@ -840,13 +840,13 @@ class _WebdavSettingsState extends State<WebdavSettings> {
           TextFormField(
             decoration: InputDecoration(
               labelText: "Skip Setting Fields (Optional)".tl,
-              prefixIcon: const Icon(Icons.rule_outlined),
+              prefixIcon: const Icon(PhosphorIconsRegular.checks),
               hintText: "field0, field1, field2, ...",
               hintStyle: TextStyle(color: Theme.of(context).hintColor),
               border: border,
               suffixIcon: IconButton(
                 tooltip: 'Help'.tl,
-                icon: Icon(Icons.help_outline),
+                icon: Icon(PhosphorIconsRegular.question),
                 onPressed: () {
                   showDialog(
                     context: context,
@@ -872,7 +872,7 @@ class _WebdavSettingsState extends State<WebdavSettings> {
                                 alignment: Alignment.centerRight,
                                 child: IconButton(
                                   tooltip: 'Open in browser'.tl,
-                                  icon: const Icon(Icons.open_in_new),
+                                  icon: const Icon(PhosphorIconsRegular.arrowSquareOut),
                                   onPressed: () {
                                     launchUrlString(
                                       "https://github.com/gallhall/venera-v/blob/15450cc57130c09879ecd08fbbc7fc77de83ff6a/lib/foundation/appdata.dart#L174",
@@ -905,7 +905,7 @@ class _WebdavSettingsState extends State<WebdavSettings> {
         children: [
           // Two-way sync is separate from the full backup (spec §2).
           ListTile(
-            leading: const Icon(Icons.sync_alt_outlined),
+            leading: const Icon(PhosphorIconsRegular.arrowsHorizontal),
             title: Text("Two-way Sync".tl),
             subtitle: Text(
               "Merge History, Watch Later, and local favorites with your other devices"
@@ -919,10 +919,10 @@ class _WebdavSettingsState extends State<WebdavSettings> {
           ),
           if (SyncController().enabled)
             ListTile(
-              leading: const Icon(Icons.manage_history_outlined),
+              leading: const Icon(PhosphorIconsRegular.clockCountdown),
               title: Text("Sync settings".tl),
               contentPadding: EdgeInsets.zero,
-              trailing: const Icon(Icons.chevron_right),
+              trailing: const Icon(PhosphorIconsRegular.caretRight),
               onTap: working ? null : () => showSubPage(context, const SyncPage()),
             ),
         ],
@@ -937,7 +937,7 @@ class _WebdavSettingsState extends State<WebdavSettings> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ListTile(
-            leading: const Icon(Icons.cloud_upload_outlined),
+            leading: const Icon(PhosphorIconsRegular.cloudArrowUp),
             title: Text("Upload Full Backup Automatically".tl),
             contentPadding: EdgeInsets.zero,
             trailing: Switch(
@@ -956,7 +956,7 @@ class _WebdavSettingsState extends State<WebdavSettings> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.info_outline, size: 20),
+                        const Icon(PhosphorIconsRegular.info, size: 20),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(

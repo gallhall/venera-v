@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/image_provider/cached_image.dart';
@@ -117,7 +118,7 @@ class _DownloadingPageState extends State<DownloadingPage> {
         if (DownloadQueue().unrestored.isNotEmpty) buildUnrestored(),
         Expanded(child: anime ? buildCache() : ListView(children: [
           if (comics.isEmpty)
-            AppEmptyView(text: 'No downloads'.tl, icon: Icons.download_done_outlined)
+            AppEmptyView(text: 'No downloads'.tl, icon: PhosphorIconsRegular.checkCircle)
           else ...[
             buildTop(),
             for (var task in comics) _DownloadTaskTile(key: ValueKey(task), task: task),
@@ -134,7 +135,7 @@ class _DownloadingPageState extends State<DownloadingPage> {
     return AppCard(padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(Icons.warning_amber_outlined, size: 20, color: context.colorScheme.error),
+          Icon(PhosphorIconsRegular.warning, size: 20, color: context.colorScheme.error),
           const SizedBox(width: AppSpacing.sm),
           Expanded(child: Text(
             '@count unfinished downloads could not be restored. Their source is missing or failed to load.'
@@ -164,7 +165,7 @@ class _DownloadingPageState extends State<DownloadingPage> {
       return AppErrorView(message: cache.error.toString(), retry: cache.refresh);
     }
     if (cache.snapshot.groups.isEmpty) {
-      return AppEmptyView(text: 'No downloads'.tl, icon: Icons.download_done_outlined);
+      return AppEmptyView(text: 'No downloads'.tl, icon: PhosphorIconsRegular.checkCircle);
     }
     return SingleChildScrollView(child: Column(children: [
       AppCard(padding: const EdgeInsets.all(AppSpacing.lg), child: Wrap(
@@ -186,7 +187,7 @@ class _DownloadingPageState extends State<DownloadingPage> {
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           ClipRRect(borderRadius: BorderRadius.circular(AppRadius.sm),
             child: SizedBox(width: 48, height: 68, child: group.cover == null
-              ? const AppIconBox(Icons.movie_outlined)
+              ? const AppIconBox(PhosphorIconsRegular.filmStrip)
               : Image(image: CachedImageProvider(group.cover!), fit: BoxFit.cover))),
           const SizedBox(width: AppSpacing.sm),
           Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -195,32 +196,32 @@ class _DownloadingPageState extends State<DownloadingPage> {
             Text('${bytesToReadableString(group.diskUsage)} \u00b7 ${bytesToReadableString(group.speed)}/s',
               style: ts.s12.copyWith(color: context.colorScheme.onSurfaceVariant)),
           ])),
-          IconButton(tooltip: 'Anime information'.tl, icon: const Icon(Icons.info_outline),
+          IconButton(tooltip: 'Anime information'.tl, icon: const Icon(PhosphorIconsRegular.info),
             onPressed: () => openCachedAnimeInformation(context, group)),
-          IconButton(tooltip: 'Open'.tl, icon: const Icon(Icons.open_in_new),
+          IconButton(tooltip: 'Open'.tl, icon: const Icon(PhosphorIconsRegular.arrowSquareOut),
             onPressed: () => showSubPage(context, AnimeCachePage(subjectId: group.subjectId,
               groupKey: group.key, title: title))),
         ]),
         Wrap(spacing: AppSpacing.xs, children: [
           IconButton(tooltip: (closed ? 'Expand' : 'Collapse').tl,
-            icon: Icon(closed ? Icons.expand_more : Icons.expand_less), onPressed: () => setState(() {
+            icon: Icon(closed ? PhosphorIconsRegular.caretDown : PhosphorIconsRegular.caretUp), onPressed: () => setState(() {
               if (!collapsed.add(group.key)) {
                 collapsed.remove(group.key);
               }
             })),
-          TextButton.icon(icon: const Icon(Icons.pause_outlined, size: 18), label: Text('Pause all'.tl),
+          TextButton.icon(icon: const Icon(PhosphorIconsRegular.pause, size: 18), label: Text('Pause all'.tl),
             onPressed: () {
               for (var entry in group.entries.where((e) => !e.completed)) {
                 entry.task?.pauseEpisode(entry.chapterId);
               }
             }),
-          TextButton.icon(icon: const Icon(Icons.play_arrow_outlined, size: 18), label: Text('Resume all'.tl),
+          TextButton.icon(icon: const Icon(PhosphorIconsRegular.play, size: 18), label: Text('Resume all'.tl),
             onPressed: () {
               for (var entry in group.entries.where((e) => !e.completed)) {
                 entry.task?.resumeEpisode(entry.chapterId);
               }
             }),
-          TextButton.icon(icon: const Icon(Icons.delete_outline, size: 18), label: Text('Delete all'.tl),
+          TextButton.icon(icon: const Icon(PhosphorIconsRegular.trash, size: 18), label: Text('Delete all'.tl),
             onPressed: () async {
               var confirmed = false;
               await showConfirmDialog(context: context, title: 'Delete all'.tl,
@@ -253,7 +254,7 @@ class _DownloadingPageState extends State<DownloadingPage> {
     final error = first?.isError == true;
     return AppCard(padding: const EdgeInsets.all(16), child: Row(children: [
       AppIconBox(
-        error ? Icons.error_outline : paused ? Icons.pause_outlined : Icons.download_outlined,
+        error ? PhosphorIconsRegular.warningCircle : paused ? PhosphorIconsRegular.pause : PhosphorIconsRegular.downloadSimple,
         color: error ? context.colorScheme.errorContainer : null,
         iconColor: error ? context.colorScheme.onErrorContainer : null,
       ),
@@ -262,7 +263,7 @@ class _DownloadingPageState extends State<DownloadingPage> {
         '${bytesToReadableString(first?.speed ?? 0)}/s',
         style: ts.s16.copyWith(fontWeight: FontWeight.w600))),
       if (first != null) FilledButton.tonalIcon(
-        icon: Icon(paused || error ? Icons.play_arrow_outlined : Icons.pause_outlined, size: 18),
+        icon: Icon(paused || error ? PhosphorIconsRegular.play : PhosphorIconsRegular.pause, size: 18),
         label: Text((paused || error ? 'Start' : 'Pause').tl), onPressed: () {
           if (paused || error) {
             first.resume();
@@ -380,12 +381,12 @@ class _DownloadTaskTileState extends State<_DownloadTaskTile> {
                       ),
                     IconButton(
                       tooltip: "Move To First".tl,
-                      icon: const Icon(Icons.vertical_align_top_outlined, size: 20),
+                      icon: const Icon(PhosphorIconsRegular.arrowLineUp, size: 20),
                       onPressed: () => DownloadQueue().moveToFirst(task),
                     ),
                     IconButton(
                       tooltip: "Cancel".tl,
-                      icon: const Icon(Icons.close, size: 20),
+                      icon: const Icon(PhosphorIconsRegular.x, size: 20),
                       onPressed: () => task.cancel(),
                     ),
                   ],

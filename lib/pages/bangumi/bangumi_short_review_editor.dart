@@ -200,8 +200,8 @@ class _BangumiShortReviewEditorState extends State<_BangumiShortReviewEditor> {
                           color: context.colorScheme.primary,
                           icon: Icon(
                             score <= _rating
-                                ? Icons.star
-                                : Icons.star_border,
+                                ? PhosphorIconsFill.star
+                                : PhosphorIconsRegular.star,
                           ),
                           onPressed: _saving ? null : () => _setRating(score),
                         ),

@@ -1,5 +1,6 @@
 import 'package:file_selector/file_selector.dart' as file_selector;
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
@@ -425,7 +426,7 @@ class _VideoImportDialogState extends State<_VideoImportDialog> {
                       ),
                       trailing: ep.subtitles.isEmpty
                           ? null
-                          : const Icon(Icons.subtitles_outlined, size: 18),
+                          : const Icon(PhosphorIconsRegular.subtitles, size: 18),
                     ),
                 ],
               ),
@@ -441,7 +442,7 @@ class _VideoImportDialogState extends State<_VideoImportDialog> {
       ),
       actions: [
         TextButton.icon(
-          icon: const Icon(Icons.subtitles_outlined),
+          icon: const Icon(PhosphorIconsRegular.subtitles),
           label: Text("Add subtitles".tl),
           onPressed: addSubtitles,
         ),

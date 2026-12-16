@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/pages/image_favorites_page/image_favorites_page.dart';
 import 'package:venera/pages/reading_stats_page.dart';
@@ -36,7 +37,7 @@ void main() {
         ),
       );
       expect(
-        find.byIcon(Icons.check),
+        find.byIcon(PhosphorIconsRegular.check),
         selected == true ? findsOneWidget : findsNothing,
       );
       expect(find.text('42'), findsOneWidget);

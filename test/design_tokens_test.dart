@@ -10,8 +10,8 @@ void main() {
     final violations = <String>[];
     final radius = RegExp(r'Radius\.circular\(\s*[0-9]');
     final fontSize = RegExp(r'fontSize:\s*([0-9]+(?:\.[0-9]+)?)');
-    final sharp = RegExp(r'Icons\.[a-z0-9_]+_sharp\b');
-    final rounded = RegExp(r'Icons\.[a-z0-9_]+_rounded\b');
+    final materialIcon = RegExp(r'\bIcons\.\w+');
+    final bold = RegExp(r'\bPhosphorIconsBold\.');
     const sizes = {12, 14, 16, 18, 20, 24};
 
     for (final file in Directory('lib').listSync(recursive: true)) {
@@ -45,11 +45,11 @@ void main() {
             violations.add('$location: use a StyledText size getter');
           }
         }
-        if (sharp.hasMatch(line)) {
-          violations.add('$location: Sharp icon');
+        if (materialIcon.hasMatch(line)) {
+          violations.add('$location: use Phosphor icons');
         }
-        if (!overlay && rounded.hasMatch(line)) {
-          violations.add('$location: Rounded icon outside player/reader');
+        if (!overlay && bold.hasMatch(line)) {
+          violations.add('$location: Bold icon outside player/reader');
         }
       }
     }

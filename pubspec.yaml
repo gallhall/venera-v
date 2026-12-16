@@ -12,6 +12,7 @@ dependencies:
   flutter:
     sdk: flutter
   path_provider: any
+  phosphor_flutter: ^2.1.0
   intl: any
   window_manager: ^0.5.1
   # Vendored 0.5.3 (the last line for Dart 3.11) with its macOS Swift

@@ -1,3 +1,4 @@
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'package:flutter/material.dart';
 import 'package:sliver_tools/sliver_tools.dart';
@@ -146,7 +147,7 @@ class HomeSearchBar extends StatelessWidget {
             child: Row(
               children: [
                 const SizedBox(width: 16),
-                Icon(Icons.search, color: context.colorScheme.onSurfaceVariant),
+                Icon(PhosphorIconsRegular.magnifyingGlass, color: context.colorScheme.onSurfaceVariant),
                 const SizedBox(width: 8),
                 Text(
                   'Search'.tl,
@@ -256,7 +257,7 @@ class _SyncDataWidgetState extends State<_SyncDataWidget> {
       child = SliverToBoxAdapter(
         child: AppCard(
           child: ListTile(
-            leading: const AppIconBox(Icons.sync_outlined, size: 36),
+            leading: const AppIconBox(PhosphorIconsRegular.arrowsClockwise, size: 36),
             title: Text('Syncing Data'.tl),
             trailing: const CircularProgressIndicator(
               strokeWidth: 2,
@@ -268,7 +269,7 @@ class _SyncDataWidgetState extends State<_SyncDataWidget> {
       child = SliverToBoxAdapter(
         child: AppCard(
           child: ListTile(
-            leading: const AppIconBox(Icons.sync_outlined, size: 36),
+            leading: const AppIconBox(PhosphorIconsRegular.arrowsClockwise, size: 36),
             title: Text('Sync Data'.tl),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
@@ -295,7 +296,7 @@ class _SyncDataWidgetState extends State<_SyncDataWidget> {
                       child: Row(
                         children: [
                           Icon(
-                            Icons.error_outline,
+                            PhosphorIconsRegular.warningCircle,
                             color: context.colorScheme.onErrorContainer,
                             size: 18,
                           ),
@@ -312,14 +313,14 @@ class _SyncDataWidgetState extends State<_SyncDataWidget> {
                   ).paddingRight(4),
                 IconButton(
                   tooltip: 'Upload data'.tl,
-                  icon: const Icon(Icons.cloud_upload_outlined),
+                  icon: const Icon(PhosphorIconsRegular.cloudArrowUp),
                   onPressed: () async {
                     DataSync().uploadData();
                   },
                 ),
                 IconButton(
                   tooltip: 'Download data'.tl,
-                  icon: const Icon(Icons.cloud_download_outlined),
+                  icon: const Icon(PhosphorIconsRegular.cloudArrowDown),
                   onPressed: restore,
                 ),
               ],
@@ -416,7 +417,7 @@ class HomeResumeCard extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
       ),
       onPressed: onResume,
-      icon: Icon(isVideo ? Icons.play_arrow : Icons.menu_book_outlined),
+      icon: Icon(isVideo ? PhosphorIconsFill.play : PhosphorIconsRegular.bookOpen),
       label: Text('Continue'.tl),
     );
     final record = Text(
@@ -442,12 +443,12 @@ class HomeResumeCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(AppRadius.md),
               ),
               child: cover == null
-                  ? const Icon(Icons.image_outlined)
+                  ? const Icon(PhosphorIconsRegular.image)
                   : Image(
                       image: cover!,
                       fit: BoxFit.cover,
                       errorBuilder: (context, error, stack) =>
-                          const Icon(Icons.broken_image_outlined),
+                          const Icon(PhosphorIconsRegular.imageBroken),
                     ),
             ),
           ),
@@ -547,21 +548,21 @@ class _HomeBentoGrid extends StatelessWidget {
           })
         >[
           (
-            icon: Icons.folder_outlined,
+            icon: PhosphorIconsRegular.folder,
             label: 'Local'.tl,
             count: LocalManager().count,
             updates: 0,
             onTap: () => context.to(() => const LocalComicsPage()),
           ),
           (
-            icon: Icons.extension_outlined,
+            icon: PhosphorIconsRegular.puzzlePiece,
             label: 'Comic Source'.tl,
             count: ComicSource.all().length,
             updates: updates,
             onTap: () => context.to(() => const ComicSourcePage()),
           ),
           (
-            icon: Icons.image_outlined,
+            icon: PhosphorIconsRegular.image,
             label: 'Image Favorites'.tl,
             count: imageCount,
             updates: 0,
@@ -569,7 +570,7 @@ class _HomeBentoGrid extends StatelessWidget {
           ),
           if (isHomeBangumiCalendarShown)
             (
-              icon: Icons.calendar_month_outlined,
+              icon: PhosphorIconsRegular.calendarBlank,
               label: "Today's anime".tl,
               count: animeCount,
               updates: 0,
@@ -577,7 +578,7 @@ class _HomeBentoGrid extends StatelessWidget {
             )
           else
             (
-              icon: Icons.update_outlined,
+              icon: PhosphorIconsRegular.arrowsClockwise,
               label: 'Follow Updates'.tl,
               count: followCount,
               updates: followCount,
@@ -689,7 +690,7 @@ class HomeShortcut extends StatelessWidget {
                     tooltip: '@a Tasks'.tlParams({'a': taskCount}),
                     onPressed: onDownloads,
                     icon: paused || MediaQuery.disableAnimationsOf(context)
-                        ? Icon(paused ? Icons.pause_circle_outline : Icons.downloading)
+                        ? Icon(paused ? PhosphorIconsRegular.pauseCircle : PhosphorIconsRegular.arrowCircleDown)
                         : const _AnimatedDownloadingIcon(),
                   ),
               ],
@@ -747,7 +748,7 @@ class _HistoryState extends State<_History> {
   Widget build(BuildContext context) {
     return SliverToBoxAdapter(
       child: SectionCard(
-        icon: Icons.history_outlined,
+        icon: PhosphorIconsRegular.clockCounterClockwise,
         title: 'History'.tl,
         collapseKey: 'home_history',
         onTap: () => context.to(() => const HistoryPage()),
@@ -834,7 +835,7 @@ class _WatchLaterState extends State<_WatchLater> {
     }
     return SliverToBoxAdapter(
       child: SectionCard(
-        icon: Icons.watch_later_outlined,
+        icon: PhosphorIconsRegular.clock,
         title: 'Watch Later'.tl,
         collapseKey: 'home_watch_later',
         onTap: () => context.to(() => const WatchLaterPage()),
@@ -899,7 +900,7 @@ class _LocalState extends State<_Local> {
   Widget build(BuildContext context) {
     return SliverToBoxAdapter(
       child: SectionCard(
-        icon: Icons.folder_outlined,
+        icon: PhosphorIconsRegular.folder,
         title: 'Local'.tl,
         collapseKey: 'home_local',
         onTap: () => context.to(() => const LocalComicsPage()),
@@ -1016,7 +1017,7 @@ class __AnimatedDownloadingIconState extends State<_AnimatedDownloadingIcon>
           child: Transform.translate(
             offset: Offset(0, 18 * _controller.value),
             child: Icon(
-              Icons.arrow_downward,
+              PhosphorIconsRegular.arrowDown,
               size: 16,
               color: context.colorScheme.primary,
             ),
@@ -1047,7 +1048,7 @@ class _ImageFavoritesState extends State<ImageFavorites> {
         imageFavoritesCompute != null && !imageFavoritesCompute!.isEmpty;
     return SliverToBoxAdapter(
       child: SectionCard(
-        icon: Icons.image_outlined,
+        icon: PhosphorIconsRegular.image,
         title: 'Image Favorites'.tl,
         collapseKey: 'home_image_favorites',
         onTap: () => context.to(() => const ImageFavoritesPage()),

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:venera/components/components.dart';
@@ -337,7 +338,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
       selected:
           current?.sourceKey == comic.sourceKey && current?.id == comic.id,
       leading: comic.cover.isEmpty
-          ? const Icon(Icons.movie_outlined)
+          ? const Icon(PhosphorIconsRegular.filmStrip)
           : SizedBox(
               width: 40,
               height: 56,
@@ -512,17 +513,17 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
       Offset(context.width - 16, context.padding.top),
       [
         MenuEntry(
-          icon: Icons.copy_outlined,
+          icon: PhosphorIconsRegular.copy,
           text: 'Copy Title'.tl,
           onClick: () => copy(subject!.displayName),
         ),
         MenuEntry(
-          icon: Icons.copy_outlined,
+          icon: PhosphorIconsRegular.copy,
           text: 'Copy ID'.tl,
           onClick: () => copy('${widget.subjectId}'),
         ),
         MenuEntry(
-          icon: Icons.link_outlined,
+          icon: PhosphorIconsRegular.link,
           text: 'Copy URL'.tl,
           onClick: () => copy(subject!.url),
         ),
@@ -638,14 +639,14 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
     );
     final appbarActions = [
       IconButton(
-        icon: const Icon(Icons.open_in_new),
+        icon: const Icon(PhosphorIconsRegular.arrowSquareOut),
         tooltip: 'Open in Bangumi'.tl,
         onPressed: () =>
             launchUrlString('https://bgm.tv/subject/${widget.subjectId}'),
       ),
       if (subject != null)
         IconButton(
-          icon: const Icon(Icons.more_horiz),
+          icon: const Icon(PhosphorIconsRegular.dotsThree),
           tooltip: 'More'.tl,
           onPressed: showMoreActions,
         ),
@@ -654,7 +655,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
       floatingActionButton: showFAB
           ? FloatingActionButton(
               onPressed: () => AppMotion.scrollTo(context, scrollController, 0),
-              child: const Icon(Icons.arrow_upward),
+              child: const Icon(PhosphorIconsRegular.arrowUp),
             )
           : null,
       body: Stack(
@@ -807,7 +808,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
               if (hasHistory && !mobile)
                 ActionPill(
                   primary: true,
-                  icon: const Icon(Icons.play_arrow_outlined),
+                  icon: const Icon(PhosphorIconsRegular.play),
                   text: playLabel,
                   onPressed: canPlayEpisode(continueEpisode)
                       ? continueWatching : pickSource,
@@ -816,7 +817,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
               if (!mobile || hasHistory)
                 ActionPill(
                   primary: !hasHistory,
-                  icon: const Icon(Icons.play_circle_outline),
+                  icon: const Icon(PhosphorIconsRegular.playCircle),
                   text: 'Play'.tl,
                   onPressed: canPlayEpisode(episodes.firstOrNull)
                       ? playFirst : pickSource,
@@ -825,13 +826,13 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
               // Narrow layouts have a Download button below these instead.
               if (!mobile)
                 ActionPill(
-                  icon: const Icon(Icons.download_outlined),
+                  icon: const Icon(PhosphorIconsRegular.downloadSimple),
                   text: 'Download'.tl,
                   onPressed: download,
                 ),
               ActionPill(
-                icon: const Icon(Icons.favorite_border),
-                activeIcon: const Icon(Icons.favorite),
+                icon: const Icon(PhosphorIconsRegular.heart),
+                activeIcon: const Icon(PhosphorIconsFill.heart),
                 isActive: LocalFavoritesManager().isExist(
                   bangumiHistoryId(subject.id),
                   ComicType.bangumi,
@@ -841,8 +842,8 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
                 onLongPressed: quickFavorite,
               ),
               ActionPill(
-                icon: const Icon(Icons.watch_later_outlined),
-                activeIcon: const Icon(Icons.watch_later),
+                icon: const Icon(PhosphorIconsRegular.clock),
+                activeIcon: const Icon(PhosphorIconsFill.clock),
                 isActive: WatchLater().contains(
                   bangumiHistoryId(subject.id),
                   ComicType.bangumi,
@@ -857,20 +858,20 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
                 )),
               ),
               ActionPill(
-                icon: const Icon(Icons.bookmark_outline_outlined),
-                activeIcon: const Icon(Icons.bookmark),
+                icon: const Icon(PhosphorIconsRegular.bookmarkSimple),
+                activeIcon: const Icon(PhosphorIconsFill.bookmarkSimple),
                 isActive: collection != null,
                 text: 'Bangumi collection and progress'.tl,
                 onPressed: openCollection,
               ),
               ActionPill(
-                icon: const Icon(Icons.comment_outlined),
+                icon: const Icon(PhosphorIconsRegular.chatCircleText),
                 text: 'Subject short reviews'.tl,
                 onPressed: showComments,
               ),
               ActionPill(
-                icon: const Icon(Icons.live_tv_outlined),
-                activeIcon: const Icon(Icons.connected_tv),
+                icon: const Icon(PhosphorIconsRegular.televisionSimple),
+                activeIcon: const Icon(PhosphorIconsRegular.screencast),
                 isActive: current != null,
                 text:
                     ComicSource.find(current?.sourceKey ?? '')?.name ??
@@ -878,7 +879,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
                 onPressed: pickSource,
               ),
               ActionPill(
-                icon: const Icon(Icons.share_outlined),
+                icon: const Icon(PhosphorIconsRegular.shareNetwork),
                 text: 'Share'.tl,
                 onPressed: () =>
                     Share.shareText('${subject.displayName}\n${subject.url}'),
@@ -906,7 +907,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
           if (playError != null)
             TextButton.icon(
               onPressed: pickSource,
-              icon: const Icon(Icons.swap_horiz_outlined),
+              icon: const Icon(PhosphorIconsRegular.arrowsLeftRight),
               label: Text('Switch source'.tl),
             ),
         ],
@@ -920,7 +921,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
     }
     return SliverLazyToBoxAdapter(
       child: SectionCard(
-        icon: Icons.notes_outlined,
+        icon: PhosphorIconsRegular.note,
         title: 'Description'.tl,
         body: DescriptionBody(text: subject.summary),
       ),
@@ -941,12 +942,12 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
         onLongPress: () => copy(text),
         onSecondaryTapDown: (details) => showMenuX(context, details.globalPosition, [
           MenuEntry(
-            icon: Icons.remove_red_eye_outlined,
+            icon: PhosphorIconsRegular.eye,
             text: 'View'.tl,
             onClick: onTap,
           ),
           MenuEntry(
-            icon: Icons.copy_outlined,
+            icon: PhosphorIconsRegular.copy,
             text: 'Copy'.tl,
             onClick: () => copy(text),
           ),
@@ -960,7 +961,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
         infoRow(label, [tag(value)]);
     return SliverLazyToBoxAdapter(
       child: SectionCard(
-        icon: Icons.info_outline,
+        icon: PhosphorIconsRegular.info,
         title: 'Information'.tl,
         body: DetailInformation(
           rows: [
@@ -1005,7 +1006,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
         ? null
         : (reverseEpisodes ? episodes.length - selected - 1 : selected);
     return SliverSectionCard(
-      icon: Icons.format_list_numbered_outlined,
+      icon: PhosphorIconsRegular.listNumbers,
       title: 'Episodes'.tl,
       collapseKey: 'chapters',
       leadingActions: [
@@ -1016,7 +1017,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
           visualDensity: VisualDensity.compact,
           icon: Transform.flip(
             flipY: reverseEpisodes,
-            child: const Icon(Icons.sort),
+            child: const Icon(PhosphorIconsRegular.sortAscending),
           ),
           onPressed: () =>
               setState(() => reverseEpisodes = !reverseEpisodes),
@@ -1057,7 +1058,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         child: ListTile(
           enabled: false,
-          leading: const Icon(Icons.live_tv_outlined),
+          leading: const Icon(PhosphorIconsRegular.televisionSimple),
           title: Text(row.source.name),
           subtitle: Text(
             'Web page sniffing is not supported on Linux; this source is unavailable'.tl,
@@ -1094,17 +1095,17 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
             children: [
               TextButton.icon(
                 onPressed: () => matcher.searchRow(row),
-                icon: const Icon(Icons.refresh, size: 18),
+                icon: const Icon(PhosphorIconsRegular.arrowClockwise, size: 18),
                 label: Text('Retry'.tl),
               ),
               TextButton.icon(
                 onPressed: () => searchAlias(row),
-                icon: const Icon(Icons.translate_outlined, size: 18),
+                icon: const Icon(PhosphorIconsRegular.translate, size: 18),
                 label: Text('Search with alias'.tl),
               ),
               TextButton.icon(
                 onPressed: () => searchCustom(row),
-                icon: const Icon(Icons.edit_outlined, size: 18),
+                icon: const Icon(PhosphorIconsRegular.pencilSimple, size: 18),
                 label: Text('Custom search keyword'.tl),
               ),
             ],
@@ -1128,7 +1129,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
         row.source.isPlaybackSupported && row.chosen == null && !row.loading);
     return [
       SectionCard(
-        icon: Icons.live_tv_outlined,
+        icon: PhosphorIconsRegular.televisionSimple,
         title: 'Playback sources'.tl,
         bodyPadding: const EdgeInsets.symmetric(vertical: 8),
         actions: [
@@ -1138,7 +1139,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
                 matcher.searchRow(row);
               }
             },
-            icon: const Icon(Icons.refresh, size: 18),
+            icon: const Icon(PhosphorIconsRegular.arrowClockwise, size: 18),
             label: Text('Rematch sources'.tl),
           ),
           Text(
@@ -1256,7 +1257,7 @@ class _PlaySourceCardState extends State<_PlaySourceCard> {
                       ),
                     )
                   else
-                    const AppIconBox(Icons.live_tv_outlined),
+                    const AppIconBox(PhosphorIconsRegular.televisionSimple),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(

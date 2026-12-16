@@ -1,3 +1,4 @@
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'package:flutter/material.dart';
 import 'package:venera/foundation/app.dart';
@@ -79,7 +80,7 @@ class _AnimekoSubsPageState extends State<AnimekoSubsPage> {
   Widget build(BuildContext context) {
     return SourceRepoPage(
       title: 'Animeko Sources'.tl,
-      icon: Icons.subscriptions_outlined,
+      icon: PhosphorIconsRegular.videoCamera,
       urlLabel: 'Subscription URL'.tl,
       controller: controller,
       defaultUrl: AnimekoSource.defaultSubscriptionUrl,
@@ -90,7 +91,7 @@ class _AnimekoSubsPageState extends State<AnimekoSubsPage> {
       entries: items?.map((entry) => SourceRepoEntry(
         key: entry.key,
         name: entry.name,
-        icon: Icons.movie_filter_outlined,
+        icon: PhosphorIconsRegular.filmSlate,
         badges: [
           (entry.factoryId == 'web-selector'
               ? 'Web'

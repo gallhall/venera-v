@@ -47,7 +47,7 @@ class _ChaptersViewState extends State<_ChaptersView> {
                 message: "Click to change the order".tl,
                 child: TextButton.icon(
                   icon: Icon(
-                    !desc ? Icons.arrow_upward : Icons.arrow_downward,
+                    !desc ? PhosphorIconsRegular.arrowUp : PhosphorIconsRegular.arrowDown,
                     size: 18,
                   ),
                   label: Text(!desc ? "Ascending".tl : "Descending".tl),

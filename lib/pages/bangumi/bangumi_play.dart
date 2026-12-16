@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/foundation/bangumi/bangumi_source_load.dart';
 import 'package:venera/foundation/bangumi/episode_correspondence.dart';
 import 'package:venera/foundation/bangumi/playback_context.dart';
@@ -216,7 +217,7 @@ class BangumiCandidateCard extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         child: ListTile(
           enabled: false,
-          leading: const Icon(Icons.live_tv_outlined),
+          leading: const Icon(PhosphorIconsRegular.televisionSimple),
           title: Text(source!.name),
           subtitle: Text(
             'Web page sniffing is not supported on Linux; this source is unavailable'.tl,
@@ -248,7 +249,7 @@ class BangumiCandidateCard extends StatelessWidget {
                 ),
               )
             else
-              const AppIconBox(Icons.live_tv_outlined),
+              const AppIconBox(PhosphorIconsRegular.televisionSimple),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

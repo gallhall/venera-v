@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/components/rich_comment_content.dart';
 import 'package:venera/foundation/bangumi/bangumi.dart';
@@ -368,7 +369,7 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
             child: FloatingActionButton.extended(
               heroTag: null,
               onPressed: _openComposer,
-              icon: const Icon(Icons.edit_outlined),
+              icon: const Icon(PhosphorIconsRegular.pencilSimple),
               label: Text('Write a comment'.tl),
             ),
           ),
@@ -418,7 +419,7 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
                       IconButton(
                         onPressed: _sending ? null : _closeComposer,
                         tooltip: 'Close'.tl,
-                        icon: const Icon(Icons.close),
+                        icon: const Icon(PhosphorIconsRegular.x),
                       ),
                       Expanded(
                         child: TextField(
@@ -454,7 +455,7 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
                                     strokeWidth: 2,
                                   ),
                                 )
-                              : const Icon(Icons.send_outlined),
+                              : const Icon(PhosphorIconsRegular.paperPlaneTilt),
                         ),
                       ),
                     ],
@@ -543,7 +544,7 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
                   IconButton(
                     tooltip: 'Delete comment'.tl,
                     onPressed: _deleting ? null : () => _confirmDelete(comment),
-                    icon: const Icon(Icons.delete_outline),
+                    icon: const Icon(PhosphorIconsRegular.trash),
                   ),
               ],
             )

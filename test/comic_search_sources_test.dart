@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
@@ -115,7 +116,7 @@ void main() {
       await appdata.saveData(false);
     });
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.tune_outlined));
+    await tester.tap(find.byIcon(PhosphorIconsRegular.slidersHorizontal));
     await tester.pumpAndSettle();
 
     final chips = tester.widgetList<ChoiceChip>(find.byType(ChoiceChip));

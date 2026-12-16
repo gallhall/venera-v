@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/bangumi/bangumi.dart';
@@ -134,10 +135,10 @@ class _AnimeCachePageState extends State<AnimeCachePage> {
           style: ts.s12.copyWith(color: context.colorScheme.error)) :
           entry?.paused == true ? Text('Paused'.tl, style: ts.s12) : null,
         trailing: entry?.completed == true
-          ? Tooltip(message: 'Play'.tl, child: Icon(Icons.check_circle_outline,
+          ? Tooltip(message: 'Play'.tl, child: Icon(PhosphorIconsRegular.checkCircle,
               color: context.colorScheme.primary))
           : entry == null
-            ? IconButton(tooltip: 'Download'.tl, icon: const Icon(Icons.download_outlined),
+            ? IconButton(tooltip: 'Download'.tl, icon: const Icon(PhosphorIconsRegular.downloadSimple),
                 onPressed: () => select(episode, null))
             : SizedBox(width: 72, child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Text('${(entry.progress * 100).toStringAsFixed(0)}%', style: ts.s12),
@@ -152,10 +153,10 @@ class _AnimeCachePageState extends State<AnimeCachePage> {
     position();
     return SubPage(title: title, body: Column(children: [
       AppCard(child: Column(children: [
-        ListTile(leading: const Icon(Icons.settings_outlined),
+        ListTile(leading: const Icon(PhosphorIconsRegular.gearSix),
           title: Text('Download settings'.tl, style: ts.s14),
           onTap: () => showSubPage(context, const VideoCacheSettingsPage())),
-        ListTile(leading: const Icon(Icons.storage_outlined),
+        ListTile(leading: const Icon(PhosphorIconsRegular.hardDrives),
           title: Text('Manage all caches'.tl, style: ts.s14), onTap: manage),
       ])),
       Expanded(child: loading || cache.loading ? const AppLoadingView() :

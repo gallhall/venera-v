@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/components/rich_comment_content.dart';
@@ -232,7 +233,7 @@ class _BilibiliRepliesListState extends State<_BilibiliRepliesList> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.thumb_up_outlined, size: 13, color: metaColor),
+                      Icon(PhosphorIconsRegular.thumbsUp, size: 13, color: metaColor),
                       const SizedBox(width: AppSpacing.xs),
                       Text(localizations.formatDecimal(reply.likes)),
                     ],

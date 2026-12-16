@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/bangumi/release_lines.dart';
 import 'package:venera/foundation/bangumi/bangumi_models.dart';
@@ -115,7 +116,7 @@ class _BtEpisodeListState extends State<BtEpisodeList> {
                   Text(choice.value.release.title, style: ts.s12.copyWith(
                     color: panelContext.colorScheme.onSurfaceVariant)),
                   if (widget.isDownloaded(choice.value))
-                    Icon(Icons.check_rounded, size: 18,
+                    Icon(PhosphorIconsRegular.check, size: 18,
                       color: panelContext.colorScheme.primary),
                 ],
               ),
@@ -159,7 +160,7 @@ class _BtEpisodeListState extends State<BtEpisodeList> {
         )),
         if (downloaded || match != null && widget.isDownloaded(match)) ...[
           const SizedBox(width: 8),
-          Icon(Icons.check_rounded, size: 18, color: colors.primary),
+          Icon(PhosphorIconsRegular.check, size: 18, color: colors.primary),
         ],
       ]),
     );
@@ -178,7 +179,7 @@ class _BtEpisodeListState extends State<BtEpisodeList> {
             Expanded(child: Text('Line: @group'.tlParams({
               'group': line == null ? 'Unknown group'.tl : groupName(line!),
             }), style: ts.s14)),
-            const Icon(Icons.arrow_drop_down_rounded),
+            const Icon(PhosphorIconsRegular.caretDown),
           ]),
         ),
         for (var episode in widget.releases.episodes)

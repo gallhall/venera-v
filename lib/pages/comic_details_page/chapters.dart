@@ -63,7 +63,7 @@ class _NormalComicChaptersState extends State<_NormalComicChapters> {
         ? (reverse ? chapters.length - selected : selected - 1)
         : null;
     return SliverSectionCard(
-      icon: Icons.format_list_numbered_outlined,
+      icon: PhosphorIconsRegular.listNumbers,
       title: state.comicSource.isVideoSource ? "Episodes".tl : "Chapters".tl,
       collapseKey: 'chapters',
       leadingActions: [
@@ -72,7 +72,7 @@ class _NormalComicChaptersState extends State<_NormalComicChapters> {
           iconSize: 20,
           color: context.colorScheme.onSurfaceVariant,
           visualDensity: VisualDensity.compact,
-          icon: Transform.flip(flipY: reverse, child: const Icon(Icons.sort)),
+          icon: Transform.flip(flipY: reverse, child: const Icon(PhosphorIconsRegular.sortAscending)),
           onPressed: () {
             setState(() {
               reverse = !reverse;
@@ -193,7 +193,7 @@ class _GroupedComicChaptersState extends State<_GroupedComicChapters>
       groupOffset += chapters.getGroupByIndex(i).length;
     }
     return SliverSectionCard(
-      icon: Icons.format_list_numbered_outlined,
+      icon: PhosphorIconsRegular.listNumbers,
       title: state.comicSource.isVideoSource ? "Episodes".tl : "Chapters".tl,
       collapseKey: 'chapters',
       leadingActions: [
@@ -202,7 +202,7 @@ class _GroupedComicChaptersState extends State<_GroupedComicChapters>
           iconSize: 20,
           color: context.colorScheme.onSurfaceVariant,
           visualDensity: VisualDensity.compact,
-          icon: Transform.flip(flipY: reverse, child: const Icon(Icons.sort)),
+          icon: Transform.flip(flipY: reverse, child: const Icon(PhosphorIconsRegular.sortAscending)),
           onPressed: () {
             setState(() {
               reverse = !reverse;

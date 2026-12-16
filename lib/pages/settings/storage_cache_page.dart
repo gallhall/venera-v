@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/app_caches.dart';
@@ -152,7 +153,7 @@ class _StorageCachePageState extends State<StorageCachePage> {
                 ),
                 FilledButton.tonalIcon(
                   onPressed: busy ? null : clearAll,
-                  icon: const Icon(Icons.cleaning_services_outlined, size: 18),
+                  icon: const Icon(PhosphorIconsRegular.broom, size: 18),
                   label: Text('Clear all'.tl),
                 ),
               ],

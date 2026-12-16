@@ -278,28 +278,28 @@ class _ReaderGestureDetectorState extends AutomaticGlobalState<_ReaderGestureDet
       location,
       [
         MenuEntry(
-          icon: Icons.settings_rounded,
+          icon: PhosphorIconsRegular.gearSix,
           text: "Settings".tl,
           onClick: () {
             context.readerScaffold.openSetting();
           },
         ),
         MenuEntry(
-          icon: Icons.menu_rounded,
+          icon: PhosphorIconsRegular.list,
           text: "Chapters".tl,
           onClick: () {
             context.readerScaffold.openChapterDrawer();
           },
         ),
         MenuEntry(
-          icon: Icons.fullscreen_rounded,
+          icon: PhosphorIconsRegular.cornersOut,
           text: "Fullscreen".tl,
           onClick: () {
             context.reader.fullscreen();
           },
         ),
         MenuEntry(
-          icon: Icons.exit_to_app_rounded,
+          icon: PhosphorIconsRegular.signOut,
           text: "Exit".tl,
           onClick: () {
             context.pop();
@@ -307,13 +307,13 @@ class _ReaderGestureDetectorState extends AutomaticGlobalState<_ReaderGestureDet
         ),
         if (App.isDesktop && !reader.isLoading)
           MenuEntry(
-            icon: Icons.copy_rounded,
+            icon: PhosphorIconsRegular.copy,
             text: "Copy Image".tl,
             onClick: () => copyImage(location),
           ),
         if (!reader.isLoading)
           MenuEntry(
-            icon: Icons.download_rounded,
+            icon: PhosphorIconsRegular.downloadSimple,
             text: "Save Image".tl,
             onClick: () => saveImage(location),
           ),

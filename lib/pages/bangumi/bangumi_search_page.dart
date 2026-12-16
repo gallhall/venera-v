@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -156,14 +157,14 @@ class _BangumiSearchPageState extends State<BangumiSearchPage> {
                 constraints: const BoxConstraints(minHeight: 56),
                 leading: IconButton(
                   tooltip: 'Search'.tl,
-                  icon: const Icon(Icons.search),
+                  icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
                   onPressed: search,
                 ),
                 trailing: [
                   if (!empty)
                     IconButton(
                       tooltip: 'Clear'.tl,
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(PhosphorIconsRegular.x),
                       onPressed: clearQuery,
                     ),
                 ],
@@ -178,7 +179,7 @@ class _BangumiSearchPageState extends State<BangumiSearchPage> {
                   if (empty) ...[
                     SliverToBoxAdapter(
                       child: ListTile(
-                        leading: const Icon(Icons.history_outlined),
+                        leading: const Icon(PhosphorIconsRegular.clockCounterClockwise),
                         title: Text('Search History'.tl),
                         trailing: TextButton(
                           onPressed: history.isEmpty
@@ -287,7 +288,7 @@ class _BangumiSearchPageState extends State<BangumiSearchPage> {
                       SliverToBoxAdapter(
                         child: Center(
                           child: TextButton.icon(
-                            icon: const Icon(Icons.expand_more),
+                            icon: const Icon(PhosphorIconsRegular.caretDown),
                             label: Text('Load more'.tl),
                             onPressed: () => search(next: true),
                           ),
@@ -352,7 +353,7 @@ class __AnimeSearchCardState extends State<_AnimeSearchCard> {
                 color: context.colorScheme.surfaceContainerHigh,
                 child: subject.image.isEmpty
                     ? Icon(
-                        Icons.movie_outlined,
+                        PhosphorIconsRegular.filmStrip,
                         color: context.colorScheme.onSurfaceVariant,
                       )
                     : AnimatedImage(

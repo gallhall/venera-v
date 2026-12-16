@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/comic_type.dart';
@@ -105,19 +106,19 @@ class _WatchLaterPageState extends State<WatchLaterPage> {
       MenuButton(
         entries: [
           MenuEntry(
-            icon: Icons.select_all_outlined,
+            icon: PhosphorIconsRegular.selectionAll,
             text: 'Select All'.tl,
             onClick: () => setState(() {
               selected = {for (var e in items) e: true};
             }),
           ),
           MenuEntry(
-            icon: Icons.deselect_outlined,
+            icon: PhosphorIconsRegular.selectionSlash,
             text: 'Deselect'.tl,
             onClick: () => setState(selected.clear),
           ),
           MenuEntry(
-            icon: Icons.flip_outlined,
+            icon: PhosphorIconsRegular.flipHorizontal,
             text: 'Invert Selection'.tl,
             onClick: () => setState(() {
               selected = {
@@ -129,7 +130,7 @@ class _WatchLaterPageState extends State<WatchLaterPage> {
         ],
       ),
       IconButton(
-        icon: const Icon(Icons.delete_outlined),
+        icon: const Icon(PhosphorIconsRegular.trash),
         tooltip: 'Remove'.tl,
         onPressed: selected.isEmpty
             ? null
@@ -143,7 +144,7 @@ class _WatchLaterPageState extends State<WatchLaterPage> {
     var normalActions = <Widget>[
       if (items.isNotEmpty)
         IconButton(
-          icon: const Icon(Icons.checklist_outlined),
+          icon: const Icon(PhosphorIconsRegular.listChecks),
           tooltip: 'Multi-Select'.tl,
           onPressed: () => setState(() => multiSelectMode = true),
         ),
@@ -171,7 +172,7 @@ class _WatchLaterPageState extends State<WatchLaterPage> {
                     child: IconButton(
                       onPressed: multiSelectMode ? exitSelectMode : context.pop,
                       icon: Icon(
-                        multiSelectMode ? Icons.close : Icons.arrow_back,
+                        multiSelectMode ? PhosphorIconsRegular.x : PhosphorIconsRegular.arrowLeft,
                       ),
                     ),
                   ),
@@ -188,7 +189,7 @@ class _WatchLaterPageState extends State<WatchLaterPage> {
                   hasScrollBody: false,
                   child: AppEmptyView(
                     text: 'Nothing to watch later'.tl,
-                    icon: Icons.watch_later_outlined,
+                    icon: PhosphorIconsRegular.clock,
                   ),
                 )
               else

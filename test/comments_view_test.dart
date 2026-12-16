@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
@@ -252,7 +253,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.insert_comment_outlined), findsOneWidget);
+    expect(find.byIcon(PhosphorIconsRegular.chatText), findsOneWidget);
     expect(find.widgetWithText(TextButton, '2'), findsNothing);
     expect(find.widgetWithText(TextButton, '3'), findsOneWidget);
   });

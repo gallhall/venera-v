@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/foundation/sync/sync_controller.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
@@ -207,11 +208,11 @@ class _HistoryPageState extends State<HistoryPage> {
             decoration: appSearchDecoration(
               context,
               hint: "Search title or ID".tl,
-              prefixIcon: const Icon(Icons.search),
+              prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass),
               suffixIcon: query.isEmpty
                   ? null
                   : IconButton(
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(PhosphorIconsRegular.x),
                       tooltip: "Clear".tl,
                       onPressed: () {
                         searchController.clear();
@@ -243,24 +244,24 @@ class _HistoryPageState extends State<HistoryPage> {
       MenuButton(
         entries: [
           MenuEntry(
-            icon: Icons.select_all_outlined,
+            icon: PhosphorIconsRegular.selectionAll,
             text: "Select All".tl,
             onClick: selectAll,
           ),
           MenuEntry(
-            icon: Icons.deselect_outlined,
+            icon: PhosphorIconsRegular.selectionSlash,
             text: "Deselect".tl,
             onClick: deSelect,
           ),
           MenuEntry(
-            icon: Icons.flip_outlined,
+            icon: PhosphorIconsRegular.flipHorizontal,
             text: "Invert Selection".tl,
             onClick: invertSelection,
           ),
         ],
       ),
       IconButton(
-        icon: const Icon(Icons.delete_outlined),
+        icon: const Icon(PhosphorIconsRegular.trash),
         tooltip: "Delete".tl,
         onPressed: selectedComics.isEmpty
             ? null
@@ -278,17 +279,17 @@ class _HistoryPageState extends State<HistoryPage> {
 
     List<Widget> normalActions = [
       IconButton(
-        icon: const Icon(Icons.insights_outlined),
+        icon: const Icon(PhosphorIconsRegular.chartLineUp),
         tooltip: 'Statistics'.tl,
         onPressed: () => context.to(() => const ReadingStatsPage()),
       ),
       IconButton(
-        icon: const Icon(Icons.refresh),
+        icon: const Icon(PhosphorIconsRegular.arrowClockwise),
         tooltip: 'Refresh All Histories'.tl,
         onPressed: _refreshAllHistories,
       ),
       IconButton(
-        icon: const Icon(Icons.checklist_outlined),
+        icon: const Icon(PhosphorIconsRegular.listChecks),
         tooltip: multiSelectMode ? "Exit Multi-Select".tl : "Multi-Select".tl,
         onPressed: () {
           setState(() {
@@ -298,7 +299,7 @@ class _HistoryPageState extends State<HistoryPage> {
       ),
       IconButton(
         tooltip: 'Clear History'.tl,
-        icon: const Icon(Icons.clear_all_outlined),
+        icon: const Icon(PhosphorIconsRegular.eraser),
         onPressed: () => showConfirmDialog(
           context: context,
           title: 'Clear History'.tl,
@@ -354,8 +355,8 @@ class _HistoryPageState extends State<HistoryPage> {
                       }
                     },
                     icon: multiSelectMode
-                        ? const Icon(Icons.close)
-                        : const Icon(Icons.arrow_back),
+                        ? const Icon(PhosphorIconsRegular.x)
+                        : const Icon(PhosphorIconsRegular.arrowLeft),
                   ),
                 ),
                 title: multiSelectMode
@@ -379,7 +380,7 @@ class _HistoryPageState extends State<HistoryPage> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const AppIconBox(Icons.history_outlined, size: 56),
+                        const AppIconBox(PhosphorIconsRegular.clockCounterClockwise, size: 56),
                         const SizedBox(height: 16),
                         Text(
                           "No history yet".tl,
@@ -396,7 +397,7 @@ class _HistoryPageState extends State<HistoryPage> {
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: AppEmptyView(
-                  icon: Icons.search_off_outlined,
+                  icon: PhosphorIconsRegular.magnifyingGlassMinus,
                   text: "No matching history".tl,
                 ),
               )
@@ -426,14 +427,14 @@ class _HistoryPageState extends State<HistoryPage> {
                   return [
                     if (!ComicType.fromKey(c.sourceKey).isBangumi)
                       MenuEntry(
-                        icon: Icons.refresh,
+                        icon: PhosphorIconsRegular.arrowClockwise,
                         text: 'Refresh Info'.tl,
                         onClick: () {
                           _refreshHistory(c as History);
                         },
                       ),
                     MenuEntry(
-                      icon: Icons.remove,
+                      icon: PhosphorIconsRegular.minus,
                       text: 'Remove'.tl,
                       color: context.colorScheme.error,
                       onClick: () {

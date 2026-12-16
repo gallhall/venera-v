@@ -109,7 +109,7 @@ void addFavorite(List<Comic> comics) {
             // Without leaving for the favorites page, and selected once
             // created.
             TextButton.icon(
-              icon: const Icon(Icons.add, size: 20),
+              icon: const Icon(PhosphorIconsRegular.plus, size: 20),
               label: Text("New Folder".tl),
               onPressed: () async {
                 var name = await newFolder();
@@ -289,7 +289,7 @@ Future<void> sortFolders() async {
       Builder(
         builder: (context) => IconButton(
           tooltip: "Help".tl,
-          icon: const Icon(Icons.help_outline),
+          icon: const Icon(PhosphorIconsRegular.question),
           onPressed: () {
             showInfoDialog(
               context: context,

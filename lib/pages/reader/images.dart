@@ -1084,7 +1084,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
                             });
                             _loadNext();
                           },
-                          icon: const Icon(Icons.refresh_rounded),
+                          icon: const Icon(PhosphorIconsRegular.arrowClockwise),
                           label: Text('Retry'.tl),
                         ),
                       ],
@@ -1616,7 +1616,7 @@ class _SwipeChangeChapterProgressState
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            widget.isPrev ? Icons.arrow_downward_rounded : Icons.arrow_upward_rounded,
+            widget.isPrev ? PhosphorIconsRegular.arrowDown : PhosphorIconsRegular.arrowUp,
             color: context.colorScheme.onSurface,
             size: 16,
           ),

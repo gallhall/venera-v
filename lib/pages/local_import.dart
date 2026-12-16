@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
@@ -11,45 +12,45 @@ enum LocalImportMethod {
   comic(
     'Single Comic',
     'Select a directory which contains the comic files.',
-    Icons.folder_outlined,
+    PhosphorIconsRegular.folder,
     section: 'Comics',
   ),
   comics(
     'Multiple Comics',
     'Select a directory which contains the comic directories.',
-    Icons.folder_copy_outlined,
+    PhosphorIconsRegular.folders,
   ),
   archive(
     'An archive file',
     'Select an archive file (cbz, zip, 7z, cb7)',
-    Icons.folder_zip_outlined,
+    PhosphorIconsRegular.fileZip,
   ),
   archives(
     'Multiple archive files',
     'Select a directory which contains multiple archive files.',
-    Icons.inventory_2_outlined,
+    PhosphorIconsRegular.package,
   ),
   videoFiles(
     'Video files',
     'Select video files. Subtitles and a cover picked with them are matched by name.',
-    Icons.video_file_outlined,
+    PhosphorIconsRegular.fileVideo,
     section: 'Video',
   ),
   videoFolder(
     'Video folder',
     'Select a folder of videos. Each video is an episode, in the order of the file names.',
-    Icons.video_library_outlined,
+    PhosphorIconsRegular.filmStrip,
   ),
   ehViewer(
     'EhViewer downloads',
     'Select an EhViewer database and a download folder.',
-    Icons.storage_outlined,
+    PhosphorIconsRegular.hardDrives,
     section: 'Other imports',
   ),
   restore(
     'Restore local downloads',
     'Scan the current local path and restore the local database.',
-    Icons.restore_outlined,
+    PhosphorIconsRegular.arrowCounterClockwise,
   );
 
   const LocalImportMethod(
@@ -127,7 +128,7 @@ class LocalImportButton extends StatelessWidget {
     ];
     if (_icon) {
       return MenuButton(
-        icon: Icons.file_upload_outlined,
+        icon: PhosphorIconsRegular.fileArrowUp,
         tooltip: 'Import'.tl,
         entries: entries,
       );
@@ -218,7 +219,7 @@ class _ImportDialogState extends State<_ImportDialog> {
       ),
       actions: [
         TextButton.icon(
-          icon: const Icon(Icons.help_outline, size: 18),
+          icon: const Icon(PhosphorIconsRegular.question, size: 18),
           label: Text('help'.tl),
           onPressed: () => launchUrlString(
             'https://github.com/gallhall/venera-v/blob/master/doc/import_comic.md',

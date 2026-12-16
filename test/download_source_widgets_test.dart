@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/pages/bangumi/download_source_widgets.dart';
@@ -111,11 +112,11 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await tester.pumpAndSettle();
       expect(turns(), 0);
-      expect(find.byIcon(Icons.check), findsNothing);
+      expect(find.byIcon(PhosphorIconsRegular.check), findsNothing);
       for (final label in ['Online', 'BT resources']) {
         await tester.tap(find.byType(DownloadModeMenu));
         await tester.pumpAndSettle();
-        expect(find.byIcon(Icons.check), findsOneWidget);
+        expect(find.byIcon(PhosphorIconsRegular.check), findsOneWidget);
         await tester.tap(find.text(label).last);
         await tester.pumpAndSettle();
       }

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_reorderable_grid_view/widgets/reorderable_builder.dart';
 import 'package:local_auth/local_auth.dart';
@@ -25,6 +26,7 @@ import 'package:venera/pages/bilibili/bilibili_account_widgets.dart';
 import 'package:venera/pages/settings/storage_cache_page.dart';
 import 'package:venera/foundation/sync/sync_controller.dart';
 import 'package:venera/pages/sync_page.dart';
+import 'package:venera/pages/video/danmaku_icon.dart';
 import 'package:venera/pages/video/video_test_page.dart';
 import 'package:venera/utils/app_update.dart';
 import 'package:venera/utils/data.dart';
@@ -44,20 +46,20 @@ part 'debug.dart';
 part 'danmaku.dart';
 
 enum _SettingsCategory {
-  explore('Explore', Icons.explore_outlined, ExploreSettings.new),
-  reading('Reader', Icons.book_outlined, ReaderSettingsPage.new),
-  appearance('Appearance', Icons.color_lens_outlined, AppearanceSettings.new),
-  favorites('Local Favorites', Icons.collections_bookmark_outlined, LocalFavoritesSettings.new),
-  app('APP', Icons.apps_outlined, AppSettings.new),
-  network('Network', Icons.public_outlined, NetworkSettings.new),
-  danmaku('Danmaku', Icons.subtitles_outlined, DanmakuSettings.new),
-  about('About', Icons.info_outlined, AboutSettings.new),
-  debug('Debug', Icons.bug_report_outlined, DebugPage.new);
+  explore('Explore', PhosphorIconsRegular.compass, ExploreSettings.new),
+  reading('Reader', PhosphorIconsRegular.bookOpen, ReaderSettingsPage.new),
+  appearance('Appearance', PhosphorIconsRegular.palette, AppearanceSettings.new),
+  favorites('Local Favorites', PhosphorIconsRegular.books, LocalFavoritesSettings.new),
+  app('APP', PhosphorIconsRegular.squaresFour, AppSettings.new),
+  network('Network', PhosphorIconsRegular.globe, NetworkSettings.new),
+  danmaku('Danmaku', null, DanmakuSettings.new),
+  about('About', PhosphorIconsRegular.info, AboutSettings.new),
+  debug('Debug', PhosphorIconsRegular.bug, DebugPage.new);
 
   const _SettingsCategory(this.title, this.icon, this.buildPage);
 
   final String title;
-  final IconData icon;
+  final IconData? icon;
   final Widget Function() buildPage;
 }
 
@@ -137,7 +139,7 @@ class _SettingsPageState extends State<SettingsPage> {
               Tooltip(
                 message: "Back".tl,
                 child: IconButton(
-                  icon: const Icon(Icons.arrow_back),
+                  icon: const Icon(PhosphorIconsRegular.arrowLeft),
                   onPressed: context.pop,
                 ),
               ),
@@ -196,11 +198,18 @@ class _SettingsPageState extends State<SettingsPage> {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               child: Row(
                 children: [
-                  Icon(
-                    category.icon,
-                    size: 22,
-                    color: selected ? colors.onSecondaryContainer : colors.primary,
-                  ),
+                  if (category == _SettingsCategory.danmaku)
+                    DanmakuIcon(
+                      enabled: null,
+                      size: 22,
+                      color: selected ? colors.onSecondaryContainer : colors.primary,
+                    )
+                  else
+                    Icon(
+                      category.icon,
+                      size: 22,
+                      color: selected ? colors.onSecondaryContainer : colors.primary,
+                    ),
                   const SizedBox(width: AppSpacing.lg),
                   Expanded(
                     child: Text(
@@ -212,7 +221,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                   if (!enableTwoViews)
-                    Icon(Icons.chevron_right, size: 20, color: colors.onSurfaceVariant),
+                    Icon(PhosphorIconsRegular.caretRight, size: 20, color: colors.onSurfaceVariant),
                 ],
               ),
             ),
@@ -249,7 +258,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final category = _current;
     if (category == null) {
       return AppEmptyView(
-        icon: Icons.tune_outlined,
+        icon: PhosphorIconsRegular.slidersHorizontal,
         text: 'Select a settings category'.tl,
       );
     }

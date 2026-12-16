@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/danmaku/dandanplay_api.dart';
@@ -167,7 +168,7 @@ class _DanmakuSheetState extends State<_DanmakuSheet> {
     final offset = session.airborneOffset;
     final points = index.points(widget.videoDuration(), offset);
     return ExpansionTile(
-      leading: const Icon(Icons.rocket_launch_outlined),
+      leading: const Icon(PhosphorIconsRegular.rocketLaunch),
       title: Text('Airborne points'.tl),
       children: [
         if (points.isEmpty) ListTile(title: Text('No airborne points'.tl)),
@@ -207,7 +208,7 @@ class _DanmakuSheetState extends State<_DanmakuSheet> {
                 ListTile(
                   title: Text('DanDanPlay fallback needs credentials'.tl),
                   subtitle: Text('DanDanPlay credentials'.tl),
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const Icon(PhosphorIconsRegular.caretRight),
                   onTap: () async {
                     await Navigator.of(context).push(MaterialPageRoute<void>(
                       builder: (_) => const Material(child: DanmakuSettings()),
@@ -238,7 +239,7 @@ class _DanmakuSheetState extends State<_DanmakuSheet> {
                     : null,
               ),
               ListTile(
-                leading: const Icon(Icons.search),
+                leading: const Icon(PhosphorIconsRegular.magnifyingGlass),
                 title: Text('Match danmaku'.tl),
                 enabled: !matching,
                 onTap: match,
@@ -264,7 +265,7 @@ class _DanmakuSheetState extends State<_DanmakuSheet> {
                 title: Text('Danmaku display area'.tl),
                 subtitle: Text('${(session.number(
                     'danmakuArea', 0.5, 0.25, 1) * 100).round()}%'),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const Icon(PhosphorIconsRegular.caretRight),
                 onTap: () async {
                   var area = await showSidePicker<double>(context,
                     title: 'Danmaku display area'.tl,

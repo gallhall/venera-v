@@ -192,7 +192,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
               const SizedBox(width: 8),
               IconButton(
                 tooltip: "Back".tl,
-                icon: const Icon(Icons.arrow_back_rounded),
+                icon: const Icon(PhosphorIconsRegular.arrowLeft),
                 onPressed: () => Navigator.maybePop(context),
               ),
               const SizedBox(width: 8),
@@ -228,14 +228,14 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
                 Tooltip(
                   message: "Chapter Comments".tl,
                   child: IconButton(
-                    icon: const Icon(Icons.comment_rounded),
+                    icon: const Icon(PhosphorIconsRegular.chatCircleText),
                     onPressed: openChapterComments,
                   ),
                 ),
               Tooltip(
                 message: "Settings".tl,
                 child: IconButton(
-                  icon: const Icon(Icons.settings_rounded),
+                  icon: const Icon(PhosphorIconsRegular.gearSix),
                   onPressed: openSetting,
                 ),
               ),
@@ -412,7 +412,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
               ? context.colorScheme.primary
               : context.colorScheme.onSurfaceVariant,
           icon: Icon(
-            isLiked() ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+            isLiked() ? PhosphorIconsFill.heart : PhosphorIconsRegular.heart,
           ),
           onPressed: addImageFavorite,
         ),
@@ -421,7 +421,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
         Tooltip(
           message: "${"Full Screen".tl}(F12)",
           child: IconButton(
-            icon: const Icon(Icons.fullscreen_rounded),
+            icon: const Icon(PhosphorIconsRegular.cornersOut),
             onPressed: () {
               context.reader.fullscreen();
             },
@@ -437,11 +437,11 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
                 : context.colorScheme.onSurfaceVariant,
             icon: () {
               if (rotation == null) {
-                return const Icon(Icons.screen_rotation_rounded);
+                return const Icon(PhosphorIconsRegular.deviceRotate);
               } else if (rotation == false) {
-                return const Icon(Icons.screen_lock_portrait_rounded);
+                return const Icon(PhosphorIconsRegular.deviceMobile);
               } else {
-                return const Icon(Icons.screen_lock_landscape_rounded);
+                return const RotatedBox(quarterTurns: 1, child: Icon(PhosphorIconsRegular.deviceMobile));
               }
             }.call(),
             onPressed: () {
@@ -477,8 +477,8 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
               ? context.colorScheme.primary
               : context.colorScheme.onSurfaceVariant,
           icon: context.reader.autoPageTurningTimer != null
-              ? const Icon(Icons.timer_rounded)
-              : const Icon(Icons.timer_rounded),
+              ? const Icon(PhosphorIconsFill.timer)
+              : const Icon(PhosphorIconsRegular.timer),
           onPressed: () {
             context.reader.autoPageTurning(
               context.reader.cid,
@@ -492,21 +492,21 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
         Tooltip(
           message: "Chapters".tl,
           child: IconButton(
-            icon: const Icon(Icons.library_books_rounded),
+            icon: const Icon(PhosphorIconsRegular.listNumbers),
             onPressed: openChapterDrawer,
           ),
         ),
       Tooltip(
         message: "Save Image".tl,
         child: IconButton(
-          icon: const Icon(Icons.download_rounded),
+          icon: const Icon(PhosphorIconsRegular.downloadSimple),
           onPressed: saveCurrentImage,
         ),
       ),
       Tooltip(
         message: "Share".tl,
         child: IconButton(
-          icon: const Icon(Icons.share_rounded),
+          icon: const Icon(PhosphorIconsRegular.shareNetwork),
           onPressed: share,
         ),
       ),
@@ -529,7 +529,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
                     : context.reader.chapter < context.reader.maxChapter
                     ? context.reader.toNextChapter()
                     : context.reader.toPage(context.reader.maxPage),
-                icon: const Icon(Icons.first_page_rounded),
+                icon: const Icon(PhosphorIconsRegular.skipBack),
               ),
               Expanded(child: buildSlider()),
               IconButton.filledTonal(
@@ -541,7 +541,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
                     : context.reader.chapter > 1
                     ? context.reader.toPrevChapter()
                     : context.reader.toPage(1),
-                icon: const Icon(Icons.last_page_rounded),
+                icon: const Icon(PhosphorIconsRegular.skipForward),
               ),
               const SizedBox(width: 8),
             ],
@@ -778,8 +778,8 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
     final value = showFloatingButtonValue;
     final icon = value == 0
         ? (lastValue == 1
-              ? Icons.arrow_forward_ios_rounded
-              : Icons.arrow_back_ios_rounded)
+              ? PhosphorIconsRegular.caretRight
+              : PhosphorIconsRegular.caretLeft)
         : _getArrowIcon(isReversed, value);
     final tooltip = (value == 0 ? lastValue : value) == 1
         ? 'Next chapter'.tl
@@ -802,9 +802,9 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
 
   IconData _getArrowIcon(bool reversed, int value) {
     if (reversed) {
-      return value == 1 ? Icons.arrow_back_ios_rounded : Icons.arrow_forward_ios_rounded;
+      return value == 1 ? PhosphorIconsRegular.caretLeft : PhosphorIconsRegular.caretRight;
     } else {
-      return value == 1 ? Icons.arrow_forward_ios_rounded : Icons.arrow_back_ios_rounded;
+      return value == 1 ? PhosphorIconsRegular.caretRight : PhosphorIconsRegular.caretLeft;
     }
   }
 
@@ -965,25 +965,19 @@ class _BatteryWidgetState extends State<_BatteryWidget> {
     Color batteryColor = MediaOverlayColors.content;
 
     if (state == BatteryState.charging) {
-      batteryIcon = Icons.battery_charging_full_rounded;
+      batteryIcon = PhosphorIconsRegular.batteryCharging;
     } else if (batteryLevel >= 96) {
-      batteryIcon = Icons.battery_full_rounded;
-    } else if (batteryLevel >= 84) {
-      batteryIcon = Icons.battery_6_bar_rounded;
+      batteryIcon = PhosphorIconsRegular.batteryFull;
     } else if (batteryLevel >= 72) {
-      batteryIcon = Icons.battery_5_bar_rounded;
-    } else if (batteryLevel >= 60) {
-      batteryIcon = Icons.battery_4_bar_rounded;
+      batteryIcon = PhosphorIconsRegular.batteryHigh;
     } else if (batteryLevel >= 48) {
-      batteryIcon = Icons.battery_3_bar_rounded;
-    } else if (batteryLevel >= 36) {
-      batteryIcon = Icons.battery_2_bar_rounded;
+      batteryIcon = PhosphorIconsRegular.batteryMedium;
     } else if (batteryLevel >= 24) {
-      batteryIcon = Icons.battery_1_bar_rounded;
+      batteryIcon = PhosphorIconsRegular.batteryLow;
     } else if (batteryLevel >= 12) {
-      batteryIcon = Icons.battery_0_bar_rounded;
+      batteryIcon = PhosphorIconsRegular.batteryEmpty;
     } else {
-      batteryIcon = Icons.battery_alert_rounded;
+      batteryIcon = PhosphorIconsRegular.batteryWarning;
       batteryColor = MediaOverlayColors.warning;
     }
 
@@ -1072,7 +1066,7 @@ class _SelectImageOverlayContentState
         child: Align(
           alignment: const Alignment(0, -0.8),
           child: MediaPill(
-            icon: Icons.info_outline_rounded,
+            icon: PhosphorIconsRegular.info,
             label: "Click to select an image".tl,
           ),
         ),

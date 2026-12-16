@@ -41,7 +41,7 @@ class MenuButton extends StatefulWidget {
   const MenuButton({
     super.key,
     required this.entries,
-    this.icon = Icons.more_horiz_outlined,
+    this.icon = PhosphorIconsRegular.dotsThree,
     this.tooltip,
     this.title,
     this.color,

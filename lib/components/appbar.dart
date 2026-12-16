@@ -769,7 +769,7 @@ class _RoundedSearchBar extends StatelessWidget {
                       decoration: appSearchDecoration(
                         context,
                         prefixIcon: Icon(
-                          Icons.search_outlined,
+                          PhosphorIconsRegular.magnifyingGlass,
                           size: 22,
                           color: colors.onSurfaceVariant,
                         ),
@@ -780,7 +780,7 @@ class _RoundedSearchBar extends StatelessWidget {
                               ? const SizedBox.shrink()
                               : IconButton(
                                   tooltip: "Clear".tl,
-                                  icon: const Icon(Icons.clear, size: 20),
+                                  icon: const Icon(PhosphorIconsRegular.x, size: 20),
                                   onPressed: () {
                                     editingController.clear();
                                     onChanged?.call("");
@@ -820,7 +820,7 @@ class _RoundedSearchBar extends StatelessWidget {
                       Tooltip(
                         message: "Back".tl,
                         child: IconButton(
-                          icon: const Icon(Icons.arrow_back),
+                          icon: const Icon(PhosphorIconsRegular.arrowLeft),
                           onPressed: () => Navigator.maybePop(context),
                         ),
                       ),

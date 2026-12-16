@@ -38,7 +38,7 @@ class _CommentsPartState extends State<_CommentsPart> {
   Widget build(BuildContext context) {
     return SliverToBoxAdapter(
       child: SectionCard(
-        icon: Icons.chat_bubble_outline,
+        icon: PhosphorIconsRegular.chatCircle,
         title: "Comments".tl,
         collapseKey: 'comments',
         bodyPadding: EdgeInsets.zero,
@@ -47,7 +47,7 @@ class _CommentsPartState extends State<_CommentsPart> {
             tooltip: 'Previous comments'.tl,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 40),
             padding: const EdgeInsets.all(4),
-            icon: const Icon(Icons.chevron_left),
+            icon: const Icon(PhosphorIconsRegular.caretLeft),
             onPressed: () {
               if (scrollController.hasClients) {
                 AppMotion.scrollTo(
@@ -62,7 +62,7 @@ class _CommentsPartState extends State<_CommentsPart> {
             tooltip: 'Next comments'.tl,
             constraints: const BoxConstraints(minWidth: 32, minHeight: 40),
             padding: const EdgeInsets.all(4),
-            icon: const Icon(Icons.chevron_right),
+            icon: const Icon(PhosphorIconsRegular.caretRight),
             onPressed: () {
               if (scrollController.hasClients) {
                 AppMotion.scrollTo(
@@ -76,7 +76,7 @@ class _CommentsPartState extends State<_CommentsPart> {
           IconButton(
             tooltip: "View more".tl,
             onPressed: widget.showMore,
-            icon: const Icon(Icons.more_horiz),
+            icon: const Icon(PhosphorIconsRegular.dotsThree),
           ),
         ],
         body: Column(

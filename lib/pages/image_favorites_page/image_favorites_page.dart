@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
 import 'package:venera/components/components.dart';
@@ -135,7 +136,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
   Widget buildMultiSelectMenu() {
     return IconButton.filledTonal(
       tooltip: 'Delete'.tl,
-      icon: const Icon(Icons.delete_outline),
+      icon: const Icon(PhosphorIconsRegular.trash),
       onPressed: selectedImageFavorites.isEmpty
           ? null
           : () {
@@ -199,12 +200,12 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
         numFilterSelect != numFilterList.first;
     List<Widget> selectActions = [
       IconButton(
-        icon: const Icon(Icons.select_all_outlined),
+        icon: const Icon(PhosphorIconsRegular.selectionAll),
         tooltip: "Select All".tl,
         onPressed: selectAll,
       ),
       IconButton(
-        icon: const Icon(Icons.deselect_outlined),
+        icon: const Icon(PhosphorIconsRegular.selectionSlash),
         tooltip: "Deselect".tl,
         onPressed: deSelect,
       ),
@@ -221,7 +222,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
               Tooltip(
                 message: "Search".tl,
                 child: IconButton(
-                  icon: const Icon(Icons.search),
+                  icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
                   onPressed: () {
                     setState(() {
                       searchMode = true;
@@ -233,7 +234,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
                 message: "Sort".tl,
                 child: IconButton(
                   isSelected: filtered,
-                  icon: const Icon(Icons.sort_outlined),
+                  icon: const Icon(PhosphorIconsRegular.sortAscending),
                   onPressed: sort,
                 ),
               ),
@@ -242,7 +243,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
                     ? "Exit Multi-Select".tl
                     : "Multi-Select".tl,
                 child: IconButton(
-                  icon: const Icon(Icons.checklist_outlined),
+                  icon: const Icon(PhosphorIconsRegular.listChecks),
                   onPressed: () {
                     setState(() {
                       multiSelectMode = !multiSelectMode;
@@ -257,7 +258,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
             leading: Tooltip(
               message: "Cancel".tl,
               child: IconButton(
-                icon: const Icon(Icons.close),
+                icon: const Icon(PhosphorIconsRegular.x),
                 onPressed: () {
                   setState(() {
                     multiSelectMode = false;
@@ -280,7 +281,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
             leading: Tooltip(
               message: "Cancel".tl,
               child: IconButton(
-                icon: const Icon(Icons.close),
+                icon: const Icon(PhosphorIconsRegular.x),
                 onPressed: () {
                   controller.clear();
                   setState(() {
@@ -300,7 +301,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
                     ? null
                     : IconButton(
                         tooltip: 'Clear'.tl,
-                        icon: const Icon(Icons.clear),
+                        icon: const Icon(PhosphorIconsRegular.x),
                         onPressed: () {
                           controller.clear();
                           updateImageFavorites();
@@ -339,14 +340,14 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
                 runSpacing: 4,
                 children: [
                   ActionChip(
-                    avatar: const Icon(Icons.sort, size: 18),
+                    avatar: const Icon(PhosphorIconsRegular.sortAscending, size: 18),
                     label: Text(sortType.value.tl),
                     side: BorderSide.none,
                     backgroundColor: context.colorScheme.surfaceContainer,
                     onPressed: sort,
                   ),
                   ActionChip(
-                    avatar: const Icon(Icons.filter_list, size: 18),
+                    avatar: const Icon(PhosphorIconsRegular.funnelSimple, size: 18),
                     label: Text('Filter'.tl),
                     side: BorderSide.none,
                     backgroundColor: filtered

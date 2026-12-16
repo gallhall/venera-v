@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/utils/translations.dart';
@@ -77,7 +78,7 @@ void main() {
     )));
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    final close = find.widgetWithIcon(IconButton, Icons.close);
+    final close = find.widgetWithIcon(IconButton, PhosphorIconsRegular.x);
     expect(tester.widget<IconButton>(close).onPressed, isNull);
     await tester.tap(close);
     await tester.pumpAndSettle();

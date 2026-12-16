@@ -108,7 +108,7 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
           message: "Folders".tl,
           child: context.width <= _kTwoPanelChangeWidth
               ? IconButton(
-                  icon: const Icon(Icons.menu),
+                  icon: const Icon(PhosphorIconsRegular.list),
                   color: context.colorScheme.primary,
                   onPressed: showFolders,
                 )
@@ -119,7 +119,7 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
           Tooltip(
             message: "Refresh".tl,
             child: IconButton(
-              icon: const Icon(Icons.refresh),
+              icon: const Icon(PhosphorIconsRegular.arrowClockwise),
               onPressed: () {
                 // Force refresh bypassing cache
                 NetworkCacheManager().clear();
@@ -129,7 +129,7 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
           ),
           _FavoriteMenuButton(entries: [
             MenuEntry(
-              icon: Icons.sync_outlined,
+              icon: PhosphorIconsRegular.arrowsClockwise,
               text: "Convert to local".tl,
               onClick: () {
                 importNetworkFolder(widget.data.key, 9999999, null, null);
@@ -143,7 +143,7 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
           message: "Folders".tl,
           child: context.width <= _kTwoPanelChangeWidth
               ? IconButton(
-                  icon: const Icon(Icons.menu),
+                  icon: const Icon(PhosphorIconsRegular.list),
                   color: context.colorScheme.primary,
                   onPressed: context
                       .findAncestorStateOfType<_FavoritesPageState>()!
@@ -162,7 +162,7 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
       menuBuilder: (comic) {
         return [
           MenuEntry(
-            icon: Icons.delete_outline,
+            icon: PhosphorIconsRegular.trash,
             text: "Remove".tl,
             onClick: () async {
               var res = await _deleteComic(
@@ -236,7 +236,7 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
         message: "Folders".tl,
         child: context.width <= _kTwoPanelChangeWidth
             ? IconButton(
-                icon: const Icon(Icons.menu),
+                icon: const Icon(PhosphorIconsRegular.list),
                 color: context.colorScheme.primary,
                 onPressed: showFolders,
               )
@@ -250,7 +250,7 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
         message: "Folders".tl,
         child: context.width <= _kTwoPanelChangeWidth
             ? IconButton(
-                icon: const Icon(Icons.menu),
+                icon: const Icon(PhosphorIconsRegular.list),
                 color: context.colorScheme.primary,
                 onPressed: showFolders,
               )
@@ -346,7 +346,7 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
                       children: [
                         Text("Create a folder".tl),
                         const Icon(
-                          Icons.add,
+                          PhosphorIconsRegular.plus,
                           size: 18,
                         ),
                       ],
@@ -399,7 +399,7 @@ class _FolderTile extends StatelessWidget {
           child: Row(
             children: [
               Icon(
-                Icons.folder_outlined,
+                PhosphorIconsRegular.folder,
                 size: 28,
                 color: Theme.of(context).colorScheme.secondary,
               ),
@@ -421,11 +421,11 @@ class _FolderTile extends StatelessWidget {
               if (deleteFolder != null)
                 IconButton(
                   tooltip: 'Delete'.tl,
-                  icon: const Icon(Icons.delete_outline),
+                  icon: const Icon(PhosphorIconsRegular.trash),
                   onPressed: () => onDeleteFolder(context),
                 )
               else
-                const Icon(Icons.chevron_right),
+                const Icon(PhosphorIconsRegular.caretRight),
             ],
           ),
         ),
@@ -566,7 +566,7 @@ class _FavoriteFolder extends StatelessWidget {
         actions: [
           _FavoriteMenuButton(title: title, entries: [
             MenuEntry(
-              icon: Icons.sync_outlined,
+              icon: PhosphorIconsRegular.arrowsClockwise,
               text: "Convert to local".tl,
               onClick: () {
                 importNetworkFolder(data.key, 9999999, title, folderID);
@@ -586,7 +586,7 @@ class _FavoriteFolder extends StatelessWidget {
       menuBuilder: (comic) {
         return [
           MenuEntry(
-            icon: Icons.delete_outline,
+            icon: PhosphorIconsRegular.trash,
             text: "Remove".tl,
             onClick: () async {
               var res = await _deleteComic(

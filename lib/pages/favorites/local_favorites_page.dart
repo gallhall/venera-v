@@ -299,7 +299,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
               message: "Folders".tl,
               child: context.width <= _kTwoPanelChangeWidth
                   ? IconButton(
-                      icon: const Icon(Icons.menu),
+                      icon: const Icon(PhosphorIconsRegular.list),
                       color: context.colorScheme.primary,
                       onPressed: favPage.showFolderSelector,
                     )
@@ -314,7 +314,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                   ComicSource.find(networkSource!) != null)
                 IconButton(
                   tooltip: "Sync".tl,
-                  icon: const Icon(Icons.sync_outlined),
+                  icon: const Icon(PhosphorIconsRegular.arrowsClockwise),
                   onPressed: () {
                     final key = GlobalKey<_SelectUpdatePageNumState>();
                     showConfirmDialog(
@@ -343,7 +343,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
               Tooltip(
                 message: "Filter".tl,
                 child: IconButton(
-                  icon: const Icon(Icons.sort_outlined),
+                  icon: const Icon(PhosphorIconsRegular.sortAscending),
                   color: readFilterSelect != readFilterList[0]
                       ? context.colorScheme.primaryContainer
                       : null,
@@ -368,7 +368,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
               Tooltip(
                 message: "Search".tl,
                 child: IconButton(
-                  icon: const Icon(Icons.search),
+                  icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
                   onPressed: () {
                     setState(() {
                       keyword = "";
@@ -383,7 +383,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                   title: title,
                   entries: [
                     MenuEntry(
-                      icon: Icons.edit_outlined,
+                      icon: PhosphorIconsRegular.pencilSimple,
                       text: "Rename".tl,
                       onClick: () {
                         showInputDialog(
@@ -407,7 +407,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                       },
                     ),
                     MenuEntry(
-                      icon: Icons.reorder_outlined,
+                      icon: PhosphorIconsRegular.dotsSixVertical,
                       text: "Reorder".tl,
                       onClick: () {
                         context.to(
@@ -429,7 +429,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                       },
                     ),
                     MenuEntry(
-                      icon: Icons.upload_file_outlined,
+                      icon: PhosphorIconsRegular.fileArrowUp,
                       text: "Export".tl,
                       onClick: () {
                         var json = LocalFavoritesManager().folderToJson(
@@ -442,7 +442,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                       },
                     ),
                     MenuEntry(
-                      icon: Icons.update_outlined,
+                      icon: PhosphorIconsRegular.arrowsClockwise,
                       text: "Update Comics Info".tl,
                       onClick: () {
                         updateComicsInfo(widget.folder).then((newComics) {
@@ -455,7 +455,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                       },
                     ),
                     MenuEntry(
-                      icon: Icons.delete_outline,
+                      icon: PhosphorIconsRegular.trash,
                       text: "Delete Folder".tl,
                       color: context.colorScheme.error,
                       onClick: () {
@@ -490,7 +490,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
               leading: Tooltip(
                 message: "Cancel".tl,
                 child: IconButton(
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(PhosphorIconsRegular.x),
                   onPressed: () {
                     setState(() {
                       multiSelectMode = false;
@@ -506,35 +506,35 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                 if (!isAllFolder)
                   IconButton(
                     tooltip: "Move to folder".tl,
-                    icon: const Icon(Icons.drive_file_move_outlined),
+                    icon: const Icon(PhosphorIconsRegular.folderSimplePlus),
                     onPressed: () => favoriteOption('move'),
                   ),
                 if (!isAllFolder)
                   IconButton(
                     tooltip: "Copy to folder".tl,
-                    icon: const Icon(Icons.copy_outlined),
+                    icon: const Icon(PhosphorIconsRegular.copy),
                     onPressed: () => favoriteOption('add'),
                   ),
                 _FavoriteMenuButton(
                   entries: [
                     MenuEntry(
-                      icon: Icons.select_all_outlined,
+                      icon: PhosphorIconsRegular.selectionAll,
                       text: "Select All".tl,
                       onClick: selectAll,
                     ),
                     MenuEntry(
-                      icon: Icons.deselect_outlined,
+                      icon: PhosphorIconsRegular.selectionSlash,
                       text: "Deselect".tl,
                       onClick: _cancel,
                     ),
                     MenuEntry(
-                      icon: Icons.flip_outlined,
+                      icon: PhosphorIconsRegular.flipHorizontal,
                       text: "Invert Selection".tl,
                       onClick: invertSelection,
                     ),
                     if (!isAllFolder)
                       MenuEntry(
-                        icon: Icons.delete_outline,
+                        icon: PhosphorIconsRegular.trash,
                         text: "Delete Comic".tl,
                         color: context.colorScheme.error,
                         onClick: () {
@@ -545,13 +545,13 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                       (c) => !ComicType.fromKey(c.sourceKey).isBangumi,
                     ))
                       MenuEntry(
-                        icon: Icons.download_outlined,
+                        icon: PhosphorIconsRegular.downloadSimple,
                         text: "Download".tl,
                         onClick: downloadSelected,
                       ),
                     if (selectedComics.length == 1)
                       MenuEntry(
-                        icon: Icons.copy_outlined,
+                        icon: PhosphorIconsRegular.copy,
                         text: "Copy Title".tl,
                         onClick: () {
                           Clipboard.setData(
@@ -567,7 +567,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                           selectedComics.keys.first.sourceKey,
                         ).isBangumi)
                       MenuEntry(
-                        icon: Icons.chrome_reader_mode_outlined,
+                        icon: PhosphorIconsRegular.bookOpenText,
                         text: "Read".tl,
                         onClick: () {
                           final c = selectedComics.keys.first as FavoriteItem;
@@ -581,7 +581,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                       ),
                     if (selectedComics.length == 1)
                       MenuEntry(
-                        icon: Icons.arrow_forward_ios,
+                        icon: PhosphorIconsRegular.caretRight,
                         text: "Jump to Detail".tl,
                         onClick: () {
                           final c = selectedComics.keys.first as FavoriteItem;
@@ -603,7 +603,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
             leading: Tooltip(
               message: "Cancel".tl,
               child: IconButton(
-                icon: const Icon(Icons.close),
+                icon: const Icon(PhosphorIconsRegular.x),
                 onPressed: () {
                   setState(() {
                     setState(() {
@@ -638,7 +638,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
               return [
                 if (!isAllFolder)
                   MenuEntry(
-                    icon: Icons.delete_outlined,
+                    icon: PhosphorIconsRegular.trash,
                     text: "Delete".tl,
                     onClick: () {
                       removeLocalFavoritesWithUndo(
@@ -649,7 +649,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                     },
                   ),
                 MenuEntry(
-                  icon: Icons.check,
+                  icon: PhosphorIconsRegular.check,
                   text: "Select".tl,
                   onClick: () {
                     setState(() {
@@ -668,7 +668,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                 ),
                 if (!ComicType.fromKey(c.sourceKey).isBangumi)
                   MenuEntry(
-                    icon: Icons.download_outlined,
+                    icon: PhosphorIconsRegular.downloadSimple,
                     text: "Download".tl,
                     onClick: () {
                       downloadComic(c as FavoriteItem);
@@ -680,7 +680,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                 if (!ComicType.fromKey(c.sourceKey).isBangumi &&
                     appdata.settings["onClickFavorite"] == "viewDetail")
                   MenuEntry(
-                    icon: Icons.menu_book_outlined,
+                    icon: PhosphorIconsRegular.bookOpen,
                     text: "Read".tl,
                     onClick: () {
                       App.mainNavigatorKey?.currentContext?.to(
@@ -828,7 +828,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(Icons.add, size: 20),
+                                    const Icon(PhosphorIconsRegular.plus, size: 20),
                                     const SizedBox(width: 4),
                                     Text("New Folder".tl),
                                   ],
@@ -1019,7 +1019,7 @@ class _ReorderComicsPageState extends State<_ReorderComicsPage> {
           Tooltip(
             message: "Information".tl,
             child: IconButton(
-              icon: const Icon(Icons.info_outline),
+              icon: const Icon(PhosphorIconsRegular.info),
               onPressed: () {
                 showInfoDialog(
                   context: context,
@@ -1032,7 +1032,7 @@ class _ReorderComicsPageState extends State<_ReorderComicsPage> {
           Tooltip(
             message: "Reverse".tl,
             child: IconButton(
-              icon: const Icon(Icons.swap_vert),
+              icon: const Icon(PhosphorIconsRegular.arrowsDownUp),
               onPressed: () {
                 setState(() {
                   comics = comics.reversed.toList();
