@@ -295,16 +295,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
             style: context.width < changePoint
                 ? AppbarStyle.shadow
                 : AppbarStyle.blur,
-            leading: Tooltip(
-              message: "Folders".tl,
-              child: context.width <= _kTwoPanelChangeWidth
-                  ? IconButton(
-                      icon: const Icon(PhosphorIconsRegular.list),
-                      color: context.colorScheme.primary,
-                      onPressed: favPage.showFolderSelector,
-                    )
-                  : const SizedBox(),
-            ),
+            leading: favPage.folderMenu(context),
             title: _FavoriteFolderTitle(
               title,
               onTap: favPage.showFolderSelector,
