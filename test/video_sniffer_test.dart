@@ -6,6 +6,21 @@ import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/video/video_sniffer.dart';
 
 void main() {
+  test('native headers keep recent URLs, omitted referer and direct precedence', () {
+    final headers = SniffRequestHeaders();
+    for (var i = 0; i < 1000; i++) {
+      headers.record('url$i', {'referer': 'page$i'});
+    }
+    headers.record('url0', {'origin': 'new', 'ignored': 'value'});
+    headers.record('url1000', {});
+    expect(headers.resolve('url0', null), {'Origin': 'new'});
+    expect(headers.resolve('url1', null), isNull);
+    expect(headers.resolve('url1000', null), isEmpty);
+    expect(headers.resolve('url0', {'Referer': 'direct'}), {'Referer': 'direct'});
+    headers.record('url0', null);
+    expect(headers.resolve('url0', null), isNull);
+  });
+
   test('the sniff deadline includes a page that never finishes opening', () async {
     final opening = Completer<void>();
     final released = <String>[];

@@ -16,6 +16,27 @@ environment:
 ''';
 
 void main() {
+  test('notes only come from the matching published version', () {
+    final update = AppUpdate.fromPubspec(pubspec('3.4.5+345'), '3.4.4')!;
+    final release = <String, dynamic>{
+      'tag_name': 'v3.4.5',
+      'draft': false,
+      'prerelease': false,
+      'body': '  ## Changes\n- Refresh  ',
+    };
+    expect(update.releaseNotes(release), '## Changes\n- Refresh');
+    for (final invalid in [
+      {'body': null},
+      {'body': '  '},
+      {'body': 10},
+      {'draft': true},
+      {'prerelease': true},
+      {'tag_name': 'v3.4.6'},
+    ]) {
+      expect(update.releaseNotes({...release, ...invalid}), isNull);
+    }
+  });
+
   test('newer version', () {
     expect(
       AppUpdate.fromPubspec(pubspec("2.0.1+201"), "2.0.0")?.version,

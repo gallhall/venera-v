@@ -61,6 +61,8 @@ class ComicGridPlaceholder extends StatelessWidget {
         child: Stack(
           children: [
             CustomScrollView(
+              // The enclosing list stores a page map, not a scroll offset.
+              key: const PageStorageKey('loading-grid'),
               primary: false,
               physics: const NeverScrollableScrollPhysics(),
               slivers: [
@@ -237,6 +239,7 @@ class AppErrorView extends StatelessWidget {
     }
     Widget body = Center(
       child: SingleChildScrollView(
+        key: const PageStorageKey('error-view'),
         primary: false,
         padding: const EdgeInsets.all(24),
         child: ConstrainedBox(
@@ -385,6 +388,7 @@ class AppEmptyView extends StatelessWidget {
     }
     return Center(
       child: SingleChildScrollView(
+        key: const PageStorageKey('empty-view'),
         primary: false,
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -440,6 +444,9 @@ class ListFooter extends StatelessWidget {
 }
 
 class SliverListFooter extends StatelessWidget {
+  const SliverListFooter.linear({super.key})
+    : footer = const _LinearLoadingFooter();
+
   const SliverListFooter.loading({super.key})
     : footer = const ListFooter.loading();
 
@@ -450,11 +457,27 @@ class SliverListFooter extends StatelessWidget {
     required VoidCallback retry,
   }) : footer = ListFooter.error(message: message, cause: cause, retry: retry);
 
-  final ListFooter footer;
+  final Widget footer;
 
   @override
   Widget build(BuildContext context) {
     // Keep the footer lazy so offscreen loading indicators do not animate.
     return SliverList.list(children: [const SizedBox(), footer]);
+  }
+}
+
+class _LinearLoadingFooter extends StatelessWidget {
+  const _LinearLoadingFooter();
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 56,
+      child: Center(
+        child: MediaQuery.disableAnimationsOf(context)
+            ? Text('Loading'.tl)
+            : LinearProgressIndicator(minHeight: 2, semanticsLabel: 'Loading'.tl),
+      ),
+    );
   }
 }

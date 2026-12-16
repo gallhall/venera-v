@@ -191,7 +191,15 @@ class SyncController with ChangeNotifier {
     super.dispose();
   }
 
-  void accountChanged() {
+  /// The server and username identify an account. Password rotation does
+  /// not invalidate its report, automatic sync consent or cooldown.
+  void setConnection(List<String> config) {
+    final previous = _profile;
+    appdata.settings['webdav'] = config;
+    if (previous == _profile) return;
+    _sourceKey = null;
+    _unlockedProfile = null;
+    _sourceChoices = const [];
     appdata.implicitData.remove('automaticTwoWaySync');
     appdata.implicitData.remove('lastTwoWaySync');
     _updateTimer();

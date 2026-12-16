@@ -1004,6 +1004,7 @@ class ComicList extends StatefulWidget {
     this.controller,
     this.refreshHandlerCallback,
     this.enablePageStorage = false,
+    this.loadingFooter = const SliverListFooter.loading(),
     this.emptyText,
     this.emptyAction,
   });
@@ -1029,6 +1030,7 @@ class ComicList extends StatefulWidget {
   final void Function(VoidCallback c)? refreshHandlerCallback;
 
   final bool enablePageStorage;
+  final Widget loadingFooter;
 
   @override
   State<ComicList> createState() => ComicListState();
@@ -1302,7 +1304,7 @@ class ComicListState extends State<ComicList> {
             },
           )
         else if (pager.hasMore)
-          const SliverListFooter.loading(),
+          widget.loadingFooter,
         if (widget.trailingSliver != null) widget.trailingSliver!,
       ],
     );

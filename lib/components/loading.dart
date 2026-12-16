@@ -114,6 +114,7 @@ abstract class LoadingState<T extends StatefulWidget, S extends Object>
 
 abstract class MultiPageLoadingState<T extends StatefulWidget, S extends Object>
     extends State<T> {
+  int _generation = 0;
   bool _isFirstLoading = true;
 
   bool _isLoading = false;
@@ -145,15 +146,14 @@ abstract class MultiPageLoadingState<T extends StatefulWidget, S extends Object>
   bool get haveNextPage => _maxPage == null || _page <= _maxPage!;
 
   void nextPage() {
-    if (!haveNextPage || _isLoading || _nextPageError != null) {
+    if (!haveNextPage || isLoading || _nextPageError != null) {
       return;
     }
     _isLoading = true;
-    loadData(_page).then((value) {
+    final generation = _generation;
+    _loadPage(_page).then((value) {
+      if (!mounted || generation != _generation) return;
       _isLoading = false;
-      if (!mounted) {
-        return;
-      }
       setState(() {
         if (value.success) {
           _page++;
@@ -180,13 +180,15 @@ abstract class MultiPageLoadingState<T extends StatefulWidget, S extends Object>
     nextPage();
   }
 
-  Widget buildListFooter(BuildContext context) {
+  Widget buildListFooter(BuildContext context, {
+    Widget loading = const SliverListFooter.loading(),
+  }) {
     if (_nextPageError != null) {
       return SliverListFooter.error(message: _nextPageError!,
           cause: _nextPageCause, retry: retryNextPage);
     }
     if (haveNextPage) {
-      return const SliverListFooter.loading();
+      return loading;
     }
     return const SliverToBoxAdapter(child: SizedBox());
   }
@@ -206,10 +208,20 @@ abstract class MultiPageLoadingState<T extends StatefulWidget, S extends Object>
     firstLoad();
   }
 
+  Future<Res<List<S>>> _loadPage(int page) async {
+    try {
+      return await loadData(page);
+    } catch (error) {
+      return Res.error(error.toString(), errorCause: error);
+    }
+  }
+
   void firstLoad() {
+    final generation = ++_generation;
     Future.microtask(() {
-      loadData(_page).then((value) {
-        if (!mounted) return;
+      if (!mounted || generation != _generation) return;
+      _loadPage(1).then((value) {
+        if (!mounted || generation != _generation) return;
         if (value.success) {
           _page++;
           if (value.subData is int) {
@@ -220,7 +232,7 @@ abstract class MultiPageLoadingState<T extends StatefulWidget, S extends Object>
           }
           setState(() {
             _isFirstLoading = false;
-            data = value.data;
+            data = List.of(value.data);
           });
         } else {
           setState(() {

@@ -332,7 +332,7 @@ class _SingleExplorePageState extends AutomaticGlobalState<_SingleExplorePage>
   Widget build(BuildContext context) {
     super.build(context);
     if (data.loadMultiPart != null) {
-      return _MultiPartExplorePage(
+      return MultiPartExplorePage(
         key: const PageStorageKey("comic_list"),
         data: data,
         controller: scrollController,
@@ -344,6 +344,7 @@ class _SingleExplorePageState extends AutomaticGlobalState<_SingleExplorePage>
     } else if (data.loadPage != null || data.loadNext != null) {
       return ComicList(
         enablePageStorage: true,
+        loadingFooter: const SliverListFooter.linear(),
         loadPage: data.loadPage,
         loadNext: data.loadNext,
         key: const PageStorageKey("comic_list"),
@@ -417,6 +418,9 @@ class _MixedExplorePageState
     reset();
   }
 
+  @override
+  Widget buildLoading(BuildContext context) => const ComicGridPlaceholder();
+
   Iterable<Widget> buildSlivers(BuildContext context, List<Object> data) sync* {
     List<Comic> cache = [];
     for (var part in data) {
@@ -425,7 +429,7 @@ class _MixedExplorePageState
           yield SliverGridComics(
             comics: (cache),
           );
-          cache.clear();
+          cache = [];
         }
         yield* _buildExplorePagePart(part, widget.sourceKey);
       } else {
@@ -445,7 +449,7 @@ class _MixedExplorePageState
       controller: widget.controller,
       slivers: [
         ...buildSlivers(context, data),
-        buildListFooter(context),
+        buildListFooter(context, loading: const SliverListFooter.linear()),
       ],
     );
   }
@@ -504,8 +508,8 @@ Iterable<Widget> _buildExplorePagePart(
   yield buildComics(part);
 }
 
-class _MultiPartExplorePage extends StatefulWidget {
-  const _MultiPartExplorePage({
+class MultiPartExplorePage extends StatefulWidget {
+  const MultiPartExplorePage({
     super.key,
     required this.data,
     required this.controller,
@@ -522,109 +526,69 @@ class _MultiPartExplorePage extends StatefulWidget {
   final void Function(VoidCallback c) refreshHandlerCallback;
 
   @override
-  State<_MultiPartExplorePage> createState() => _MultiPartExplorePageState();
+  State<MultiPartExplorePage> createState() => _MultiPartExplorePageState();
 }
 
-class _MultiPartExplorePageState extends State<_MultiPartExplorePage> {
-  late final ExplorePageData data;
-
-  List<ExplorePagePart>? parts;
-
-  bool loading = true;
-
-  String? message;
-
-  Object? errorCause;
-
-  Map<String, dynamic> get state => {
-        "loading": loading,
-        "message": message,
-        "errorCause": errorCause,
-        "parts": parts,
-      };
-
-  void restoreState(dynamic state) {
-    if (state == null) return;
-    loading = state["loading"];
-    message = state["message"];
-    errorCause = state["errorCause"];
-    parts = state["parts"];
-  }
-
-  void storeState() {
-    PageStorage.of(context).writeState(context, state);
-  }
-
-  void refresh() {
-    setState(() {
-      loading = true;
-      message = null;
-      parts = null;
-    });
-    storeState();
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    data = widget.data;
-  }
+class _MultiPartExplorePageState extends State<MultiPartExplorePage> {
+  Future<Res<List<ExplorePagePart>>>? _pending;
+  Res<List<ExplorePagePart>>? _result;
+  bool _initialized = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    restoreState(PageStorage.of(context).readState(context));
     widget.refreshHandlerCallback(refresh);
+    if (_initialized) return;
+    _initialized = true;
+    final saved = PageStorage.of(context).readState(context);
+    if (saved is Res<List<ExplorePagePart>>) {
+      _result = saved;
+    } else {
+      _load();
+    }
   }
 
-  void load() async {
-    var res = await data.loadMultiPart!();
-    loading = false;
-    if (mounted) {
-      setState(() {
-        if (res.error) {
-          message = res.errorMessage;
-          errorCause = res.errorCause;
-        } else {
-          parts = res.data;
-        }
-      });
-      storeState();
+  void refresh() {
+    setState(() => _result = null);
+    PageStorage.of(context).writeState(context, null);
+    _load();
+  }
+
+  Future<void> _load() async {
+    final request = Future.sync(widget.data.loadMultiPart!);
+    _pending = request;
+    Res<List<ExplorePagePart>> result;
+    try {
+      result = await request;
+    } catch (error) {
+      result = Res.error(error.toString(), errorCause: error);
     }
+    if (!mounted || _pending != request) return;
+    _pending = null;
+    setState(() => _result = result);
+    PageStorage.of(context).writeState(context, result);
   }
 
   @override
   Widget build(BuildContext context) {
-    if (loading) {
-      load();
-      return const AppLoadingView();
-    } else if (message != null) {
+    final result = _result;
+    if (result == null) return const ComicGridPlaceholder();
+    if (result.error) {
       return AppErrorView(
-        message: message!,
-        cause: errorCause,
-        retry: () {
-          setState(() {
-            loading = true;
-            message = null;
-          });
-        },
-        withAppbar: false,
+        message: result.errorMessage!,
+        cause: result.errorCause,
+        retry: refresh,
       );
-    } else {
-      return buildPage();
     }
-  }
-
-  Widget buildPage() {
     return SmoothCustomScrollView(
       key: const PageStorageKey('scroll'),
       controller: widget.controller,
-      slivers: _buildPage().toList(),
+      slivers: _buildPage(result.data).toList(),
     );
   }
 
-  Iterable<Widget> _buildPage() sync* {
-    for (var part in parts!) {
+  Iterable<Widget> _buildPage(List<ExplorePagePart> parts) sync* {
+    for (var part in parts) {
       yield* _buildExplorePagePart(part, widget.comicSourceKey);
     }
   }

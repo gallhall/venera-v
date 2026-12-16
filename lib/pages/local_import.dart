@@ -7,7 +7,7 @@ import 'package:venera/utils/import_comic.dart';
 import 'package:venera/utils/import_video.dart';
 import 'package:venera/utils/translations.dart';
 
-enum _ImportMethod {
+enum LocalImportMethod {
   comic(
     'Single Comic',
     'Select a directory which contains the comic files.',
@@ -52,7 +52,12 @@ enum _ImportMethod {
     Icons.restore_outlined,
   );
 
-  const _ImportMethod(this.label, this.description, this.icon, {this.section});
+  const LocalImportMethod(
+    this.label,
+    this.description,
+    this.icon, {
+    this.section,
+  });
 
   final String label;
   final String description;
@@ -65,6 +70,33 @@ enum _ImportMethod {
       !App.isIOS &&
       !App.isMacOS &&
       (this == comic || this == comics || this == ehViewer);
+
+  Future<bool> run({
+    required String? selectedFolder,
+    required bool copyToLocalFolder,
+    ImportComic Function({String? selectedFolder, required bool copyToLocal})
+        comicImporter =
+        ImportComic.new,
+    ImportVideo Function({String? selectedFolder}) videoImporter =
+        ImportVideo.new,
+  }) {
+    final folder = supportsFavorites ? selectedFolder : null;
+    late final importer = comicImporter(
+      selectedFolder: folder,
+      copyToLocal: !supportsCopy || copyToLocalFolder,
+    );
+    late final video = videoImporter(selectedFolder: folder);
+    return switch (this) {
+      comic => importer.directory(true),
+      comics => importer.directory(false),
+      archive => importer.cbz(),
+      archives => importer.multipleCbz(),
+      ehViewer => importer.ehViewer(),
+      restore => importer.localDownloads(),
+      videoFiles => video.files(),
+      videoFolder => video.folder(),
+    };
+  }
 }
 
 /// One menu for the local toolbar, the empty library and the home card.
@@ -78,7 +110,7 @@ class LocalImportButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final entries = [
-      for (final method in _ImportMethod.values)
+      for (final method in LocalImportMethod.values)
         MenuEntry(
           section: method.section?.tl,
           text: method.label.tl,
@@ -120,7 +152,7 @@ class LocalImportButton extends StatelessWidget {
 class _ImportDialog extends StatefulWidget {
   const _ImportDialog(this.method);
 
-  final _ImportMethod method;
+  final LocalImportMethod method;
 
   @override
   State<_ImportDialog> createState() => _ImportDialogState();
@@ -145,7 +177,9 @@ class _ImportDialogState extends State<_ImportDialog> {
           children: [
             Text(
               method.description.tl,
-              style: ts.s14.copyWith(color: context.colorScheme.onSurfaceVariant),
+              style: ts.s14.copyWith(
+                color: context.colorScheme.onSurfaceVariant,
+              ),
             ).paddingHorizontal(AppSpacing.xl),
             if (method.supportsFavorites)
               Padding(
@@ -196,7 +230,7 @@ class _ImportDialogState extends State<_ImportDialog> {
             isLoading: loading,
             color: context.colorScheme.onPrimary,
             child: Text(
-              method == _ImportMethod.restore ? 'Start'.tl : 'Select'.tl,
+              method == LocalImportMethod.restore ? 'Start'.tl : 'Select'.tl,
             ),
           ),
         ),
@@ -206,25 +240,11 @@ class _ImportDialogState extends State<_ImportDialog> {
 
   Future<void> selectAndImport() async {
     setState(() => loading = true);
-    final importer = ImportComic(
-      selectedFolder: selectedFolder,
-      copyToLocal: copyToLocalFolder,
-    );
     try {
-      final success = await switch (widget.method) {
-        _ImportMethod.comic => importer.directory(true),
-        _ImportMethod.comics => importer.directory(false),
-        _ImportMethod.archive => importer.cbz(),
-        _ImportMethod.archives => importer.multipleCbz(),
-        _ImportMethod.ehViewer => importer.ehViewer(),
-        _ImportMethod.restore => importer.localDownloads(),
-        _ImportMethod.videoFiles => ImportVideo(
-          selectedFolder: selectedFolder,
-        ).files(),
-        _ImportMethod.videoFolder => ImportVideo(
-          selectedFolder: selectedFolder,
-        ).folder(),
-      };
+      final success = await widget.method.run(
+        selectedFolder: selectedFolder,
+        copyToLocalFolder: copyToLocalFolder,
+      );
       if (mounted && success) context.pop();
     } finally {
       if (mounted) setState(() => loading = false);

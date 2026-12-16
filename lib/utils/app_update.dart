@@ -20,7 +20,7 @@ const latestPubspecUrl =
     'https://cdn.jsdelivr.net/gh/$_repository@master/pubspec.yaml';
 
 class AppUpdate {
-  const AppUpdate._(this.version, this.buildNumber);
+  AppUpdate._(this.version, this.buildNumber);
 
   final String version;
   final String buildNumber;
@@ -121,10 +121,7 @@ class AppUpdate {
     Map<String, dynamic> release,
     List<String> names,
   ) {
-    if (release['tag_name'] != 'v$version' ||
-        release['draft'] != false ||
-        release['prerelease'] != false ||
-        release['assets'] is! List) {
+    if (!_matchesRelease(release) || release['assets'] is! List) {
       return null;
     }
     final assets = <String, AppUpdateAsset>{};
@@ -168,25 +165,69 @@ class AppUpdate {
     return null;
   }
 
+  bool _matchesRelease(Map<String, dynamic> release) =>
+      release['tag_name'] == 'v$version' &&
+      release['draft'] == false &&
+      release['prerelease'] == false;
+
+  String? releaseNotes(Map<String, dynamic> release) {
+    final body = release['body'];
+    if (!_matchesRelease(release) || body is! String) return null;
+    final notes = body.trim();
+    return notes.isEmpty ? null : notes;
+  }
+
+  // Keep verified release metadata only for the lifetime of this update.
+  Map<String, dynamic>? _release;
+
+  Dio _client() {
+    // The app's optional insecure TLS setting must never apply to installers.
+    const timeout = Duration(seconds: 30);
+    return Dio(BaseOptions(receiveTimeout: timeout))
+      ..httpClientAdapter = RHttpAdapter(
+        receiveTimeout: timeout,
+        requireValidCertificate: true,
+      );
+  }
+
+  Future<Map<String, dynamic>> _fetchRelease(
+    Dio client,
+    CancelToken cancelToken,
+  ) async {
+    final response = await client.get<Map<String, dynamic>>(
+      'https://api.github.com/repos/$_repository/releases/tags/v$version',
+      options: Options(headers: {'Accept': 'application/vnd.github+json'}),
+      cancelToken: cancelToken,
+    );
+    final release = response.data;
+    if (release == null || !_matchesRelease(release)) {
+      throw const FormatException('Unexpected release');
+    }
+    return release;
+  }
+
+  Future<String?> loadReleaseNotes(CancelToken token) async {
+    final client = _client();
+    try {
+      final release = await _fetchRelease(client, token);
+      if (release['assets'] is List && (release['assets'] as List).isNotEmpty) {
+        _release = release;
+      }
+      return releaseNotes(release);
+    } finally {
+      client.close();
+    }
+  }
+
   Future<File?> download({
     required List<String> packageNames,
     required CancelToken cancelToken,
     required ProgressCallback onProgress,
   }) async {
-    // The app's optional insecure TLS setting must never apply to installers.
-    const timeout = Duration(seconds: 30);
-    final client = Dio(BaseOptions(receiveTimeout: timeout))
-      ..httpClientAdapter = RHttpAdapter(
-        receiveTimeout: timeout,
-        requireValidCertificate: true,
-      );
+    final client = _client();
     try {
-      final response = await client.get<Map<String, dynamic>>(
-        'https://api.github.com/repos/$_repository/releases/tags/v$version',
-        options: Options(headers: {'Accept': 'application/vnd.github+json'}),
-        cancelToken: cancelToken,
-      );
-      final asset = selectAsset(response.data ?? {}, packageNames);
+      final release = _release ?? await _fetchRelease(client, cancelToken);
+      final asset = selectAsset(release, packageNames);
       if (asset == null) return null;
 
       final cache = Directory(p.join(App.cachePath, 'app_updates'));

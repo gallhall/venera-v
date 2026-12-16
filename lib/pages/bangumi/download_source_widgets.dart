@@ -125,7 +125,7 @@ class OnlineDownloadResults extends StatelessWidget {
   final List<Comic> candidates;
   final BangumiSourceChoice? playbackSource;
   final Map<BangumiSourceChoice, String> detailErrors;
-  final List<DownloadSourceError> errors;
+  final List<({String source, String message, VoidCallback onRetry})> errors;
   final ValueChanged<Comic> onPick;
   final bool settled;
 
@@ -178,7 +178,12 @@ class OnlineDownloadResults extends StatelessWidget {
       children: [
         ...available,
         ...failed,
-        ...errors,
+        for (final error in errors)
+          DownloadSourceError(
+            source: error.source,
+            message: error.message,
+            onRetry: error.onRetry,
+          ),
         if (settled && candidates.isEmpty && errors.isEmpty)
           Padding(
             padding: const EdgeInsets.all(AppSpacing.lg),

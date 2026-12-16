@@ -5,7 +5,32 @@ import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/favorites.dart';
 import 'package:venera/pages/local_import.dart';
+import 'package:venera/utils/import_comic.dart';
+import 'package:venera/utils/import_video.dart';
 import 'package:venera/utils/translations.dart';
+
+class _Importer extends Fake implements ImportComic, ImportVideo {
+  final calls = <String>[];
+  Future<bool> record(String name) async {
+    calls.add(name);
+    return false;
+  }
+
+  @override
+  Future<bool> directory(bool single) => record(single ? 'single' : 'multiple');
+  @override
+  Future<bool> cbz() => record('cbz');
+  @override
+  Future<bool> multipleCbz() => record('archives');
+  @override
+  Future<bool> ehViewer() => record('ehViewer');
+  @override
+  Future<bool> localDownloads() => record('restore');
+  @override
+  Future<bool> files() => record('files');
+  @override
+  Future<bool> folder() => record('folder');
+}
 
 class _Folders extends Fake implements LocalFavoritesManager {
   @override
@@ -37,6 +62,36 @@ void main() {
     'EhViewer downloads',
     'Restore local downloads',
   ];
+
+  test('each method dispatches once with only its supported options', () async {
+    final importer = _Importer();
+    for (final method in LocalImportMethod.values) {
+      final result = await method.run(
+        selectedFolder: 'Favorites',
+        copyToLocalFolder: false,
+        comicImporter: ({selectedFolder, required copyToLocal}) {
+          expect(selectedFolder, method.supportsFavorites ? 'Favorites' : null);
+          expect(copyToLocal, !method.supportsCopy);
+          return importer;
+        },
+        videoImporter: ({selectedFolder}) {
+          expect(selectedFolder, 'Favorites');
+          return importer;
+        },
+      );
+      expect(result, isFalse);
+    }
+    expect(importer.calls, [
+      'single',
+      'multiple',
+      'cbz',
+      'archives',
+      'files',
+      'folder',
+      'ehViewer',
+      'restore',
+    ]);
+  });
 
   void resize(WidgetTester tester, Size size) {
     tester.view.devicePixelRatio = 1;
