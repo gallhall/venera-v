@@ -250,6 +250,54 @@ void main() {
     expect(find.text('page 0'), findsOneWidget);
   });
 
+  testWidgets('bottom selection stretches, reverses smoothly and settles', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(390, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(MaterialApp(
+      home: NaviPane(
+        paneItems: [
+          PaneItemEntry(label: 'A', icon: Icons.home, activeIcon: Icons.home),
+          PaneItemEntry(label: 'B', icon: Icons.star, activeIcon: Icons.star),
+          PaneItemEntry(label: 'C', icon: Icons.menu, activeIcon: Icons.menu),
+        ],
+        paneActions: const [],
+        pageBuilder: (page) => Text('page $page'),
+        observer: NaviObserver(),
+        navigatorKey: GlobalKey<NavigatorState>(),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    Rect pill() => tester.getRect(find.byKey(const ValueKey('bottom-selection')));
+    final home = pill();
+    final star = find.byIcon(Icons.star).hitTestable();
+    final resting = tester.getCenter(star);
+    await tester.tap(find.byIcon(Icons.menu).hitTestable());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 160));
+    final mid = pill();
+    expect(mid.width, inExclusiveRange(home.width, home.width * 2));
+    expect(mid.height, lessThan(home.height));
+    expect(mid.center.dx, inExclusiveRange(home.center.dx, resting.dx));
+    await tester.tap(find.byIcon(Icons.home).hitTestable());
+    await tester.pump();
+    expect(pill().center.dx, closeTo(mid.center.dx, 0.01));
+    expect(pill().width, closeTo(mid.width, 0.01));
+    await tester.pumpAndSettle();
+    expect(pill(), home);
+    await tester.tap(star);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 240));
+    expect(tester.getCenter(star).dy, lessThan(resting.dy));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(star), resting);
+    expect(pill().center, resting);
+    expect(pill().size, home.size);
+  });
+
   testWidgets('compact navigation supports keyboard selection', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 800);

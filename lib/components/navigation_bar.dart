@@ -353,19 +353,10 @@ class NaviPaneState extends State<NaviPane>
       elevation: 0,
       child: SizedBox(
         height: _kBottomBarHeight,
-        child: Row(
-          children: List<Widget>.generate(widget.paneItems.length, (index) {
-            return Expanded(
-              child: _SingleBottomNaviWidget(
-                enabled: currentPage == index,
-                entry: widget.paneItems[index],
-                onTap: () {
-                  updatePage(index);
-                },
-                key: ValueKey(index),
-              ),
-            );
-          }),
+        child: _BottomNavigation(
+          items: widget.paneItems,
+          selected: currentPage,
+          onTap: updatePage,
         ),
       ),
     );
@@ -523,14 +514,137 @@ class _PaneActionWidget extends StatelessWidget {
   }
 }
 
+class _BottomNavigation extends StatefulWidget {
+  const _BottomNavigation({
+    required this.items,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final List<PaneItemEntry> items;
+  final int selected;
+  final ValueChanged<int> onTap;
+
+  @override
+  State<_BottomNavigation> createState() => _BottomNavigationState();
+}
+
+class _BottomNavigationState extends State<_BottomNavigation>
+    with SingleTickerProviderStateMixin {
+  late final _motion = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 400),
+    value: 1,
+  );
+  late double _from = widget.selected.toDouble();
+  double _initialStretch = 0;
+  bool _reduced = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduced = MediaQuery.disableAnimationsOf(context);
+    if (_reduced) _motion.value = 1;
+  }
+
+  // Measure travel in tab widths so resizing never changes the destination.
+  double _position(int target) =>
+      ui.lerpDouble(_from, target, Curves.easeInOutCubic.transform(_motion.value))!;
+
+  double _stretch(int target) {
+    final t = _motion.value;
+    final distance = (target - _from).abs().clamp(0.0, 1.3);
+    final wave = math.sin(math.pi * t);
+    // Peak before halfway, then let the trailing edge catch up.
+    final stretch = distance * wave * wave *
+        (0.52 + 0.38 * math.sin(2 * math.pi * t));
+    return math.max(_initialStretch * (1 - t), stretch);
+  }
+
+  double get _bounce {
+    final t = _motion.value;
+    if (t <= 0.4 || t == 1) return 0;
+    final progress = (t - 0.4) / 0.6;
+    return math.sin(progress * math.pi * 1.5) * (1 - progress) * 1.5;
+  }
+
+  @override
+  void didUpdateWidget(_BottomNavigation oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_reduced || oldWidget.selected == widget.selected) return;
+    // Continue from the visible position and shape if another tap interrupts.
+    _initialStretch = _stretch(oldWidget.selected);
+    _from = _position(oldWidget.selected);
+    _motion.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final count = widget.items.length;
+    final selected = widget.selected;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final slot = constraints.maxWidth / count;
+        return AnimatedBuilder(
+          animation: _motion,
+          builder: (context, _) {
+            final x = _position(selected);
+            final stretch = _stretch(selected);
+            final width = 56 * (1 + stretch);
+            final height = 32 * (1 - stretch * 0.18);
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                PositionedDirectional(
+                  start: slot * (x + 0.5) - width / 2,
+                  top: AppSpacing.xs + (32 - height) / 2,
+                  width: width,
+                  height: height,
+                  child: DecoratedBox(
+                    key: const ValueKey('bottom-selection'),
+                    decoration: BoxDecoration(
+                      color: context.colorScheme.secondaryContainer,
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    for (var i = 0; i < count; i++)
+                      Expanded(
+                        child: _SingleBottomNaviWidget(
+                          enabled: i == selected,
+                          entry: widget.items[i],
+                          bounce: i == selected ? _bounce : 0,
+                          onTap: () => widget.onTap(i),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+
 class _SingleBottomNaviWidget extends StatelessWidget {
   const _SingleBottomNaviWidget({
     required this.enabled,
     required this.entry,
     required this.onTap,
-    super.key,
+    required this.bounce,
   });
 
+  final double bounce;
   final bool enabled;
   final PaneItemEntry entry;
   final VoidCallback onTap;
@@ -543,24 +657,28 @@ class _SingleBottomNaviWidget extends StatelessWidget {
       button: true,
       child: InkWell(
         onTap: onTap,
+        splashFactory: NoSplash.splashFactory,
+        highlightColor: Colors.transparent,
+        hoverColor: Colors.transparent,
+        focusColor: colors.primary.withValues(alpha: 0.12),
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisAlignment: MainAxisAlignment.start,
           children: [
-            AnimatedContainer(
-              duration: AppDuration.motion(context, AppDuration.fast),
-              curve: Curves.easeOutCubic,
-              width: enabled ? 56 : 36,
+            const SizedBox(height: AppSpacing.xs),
+            SizedBox(
               height: 32,
-              decoration: BoxDecoration(
-                color: enabled ? colors.secondaryContainer : Colors.transparent,
-                borderRadius: BorderRadius.circular(AppRadius.md),
-              ),
-              child: Icon(
-                enabled ? entry.activeIcon : entry.icon,
-                color: enabled
-                    ? colors.onSecondaryContainer
-                    : colors.onSurfaceVariant,
+              child: Transform.translate(
+                offset: Offset(0, -2 * bounce),
+                child: Transform.scale(
+                  scale: 1 + 0.08 * bounce,
+                  child: Icon(
+                    enabled ? entry.activeIcon : entry.icon,
+                    color: enabled
+                        ? colors.onSecondaryContainer
+                        : colors.onSurfaceVariant,
+                  ),
+                ),
               ),
             ),
             const SizedBox(height: AppSpacing.xs),

@@ -70,11 +70,26 @@ void main() {
         .textSpan!
         .toPlainText();
     expect(text, startsWith('Changes\n• New feature'));
-    expect(text, endsWith('Platform　File\nAndroid　.apk'));
+    expect(text, endsWith('• New feature'));
     await tester.tap(find.text('Download update'));
     await tester.pumpAndSettle();
     expect(update.downloads, 1);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('only the installation table and its empty heading disappear', (
+    tester,
+  ) async {
+    final update = _Update();
+    await tester.pumpWidget(dialog(update));
+    update.notes.complete(
+      '## 新增\r\n- 搜索\r\n\r\n## 安装\r\n\r\n'
+      '| 平台 | 文件 |\r\n|---|---|\r\n| Android | .apk |\r\n'
+      '| iOS | IPA |\r\n\r\n## 注意事项\r\n| 功能 | 状态 |\r\n|---|---|\r\n| 搜索 | 可用 |',
+    );
+    await tester.pumpAndSettle();
+    final text = tester.widget<SelectableText>(find.byType(SelectableText));
+    expect(text.textSpan!.toPlainText(), '新增\n• 搜索\n\n注意事项\n功能　状态\n搜索　可用');
   });
 
   testWidgets(
