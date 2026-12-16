@@ -79,21 +79,21 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
   void showMenu(Offset location, BuildContext context) {
     showMenuX(App.rootContext, location, [
       MenuEntry(
-        icon: Icons.chrome_reader_mode_outlined,
+        icon: PhosphorIconsRegular.bookOpenText,
         text: 'Details'.tl,
         onClick: () {
           goComicInfo(widget.imageFavoritesComic);
         },
       ),
       MenuEntry(
-        icon: Icons.copy_outlined,
+        icon: PhosphorIconsRegular.copy,
         text: 'Copy Title'.tl,
         onClick: () {
           copyTitle();
         },
       ),
       MenuEntry(
-        icon: Icons.select_all_outlined,
+        icon: PhosphorIconsRegular.selectionAll,
         text: 'Select All'.tl,
         onClick: () {
           for (var ele in widget.imageFavoritesComic.images) {
@@ -102,7 +102,7 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
         },
       ),
       MenuEntry(
-        icon: Icons.read_more_outlined,
+        icon: PhosphorIconsRegular.article,
         text: 'Photo View'.tl,
         onClick: () {
           goPhotoView(widget.imageFavoritesComic.images.first);
@@ -314,7 +314,7 @@ class FavoriteImageTile extends StatelessWidget {
                             dimension: 22,
                             child: selected!
                                 ? Icon(
-                                    Icons.check,
+                                    PhosphorIconsRegular.check,
                                     size: 16,
                                     color: colors.onPrimary,
                                   )

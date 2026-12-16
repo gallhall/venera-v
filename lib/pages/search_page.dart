@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:sliver_tools/sliver_tools.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
@@ -243,7 +244,7 @@ class _SearchPageState extends State<SearchPage> {
           SliverFillRemaining(
             hasScrollBody: false,
             child: AppEmptyView(
-              icon: Icons.search_off_outlined,
+              icon: PhosphorIconsRegular.magnifyingGlassMinus,
               text: msg,
               action: FilledButton.tonal(onPressed: onTap, child: Text("Manage".tl)),
             ),
@@ -292,11 +293,11 @@ class _SearchPageState extends State<SearchPage> {
             dense: true,
             minLeadingWidth: 0,
             leading: Icon(
-              Icons.live_tv_outlined,
+              PhosphorIconsRegular.televisionSimple,
               size: 22,
               color: context.colorScheme.primary,
             ),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const Icon(PhosphorIconsRegular.caretRight),
             title: Text('Search anime on Bangumi'.tl),
             onTap: () =>
                 context.to(() => BangumiSearchPage(keyword: controller.text)),
@@ -323,12 +324,12 @@ class _SearchPageState extends State<SearchPage> {
     return SliverToBoxAdapter(
       child: SectionCard(
         dense: true,
-        icon: Icons.manage_search_outlined,
+        icon: PhosphorIconsRegular.magnifyingGlassPlus,
         title: "Search in".tl,
         actions: [
           IconButton(
             tooltip: "Settings".tl,
-            icon: const Icon(Icons.settings_outlined),
+            icon: const Icon(PhosphorIconsRegular.gearSix),
             onPressed: manageSearchSources,
           ),
         ],
@@ -409,7 +410,7 @@ class _SearchPageState extends State<SearchPage> {
     return SliverToBoxAdapter(
       child: SectionCard(
         dense: true,
-        icon: Icons.tune_outlined,
+        icon: PhosphorIconsRegular.slidersHorizontal,
         title: "Search options".tl,
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -474,14 +475,14 @@ class _SearchPageState extends State<SearchPage> {
     Widget buildItem(Pair<String, TranslationType> value) {
       if (value.left == "**URL**") {
         return ListTile(
-          leading: const Icon(Icons.link_outlined),
+          leading: const Icon(PhosphorIconsRegular.link),
           title: Text("Open link".tl),
           subtitle: Text(
             controller.text,
             maxLines: 1,
             overflow: TextOverflow.fade,
           ),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: const Icon(PhosphorIconsRegular.caretRight),
           onTap: () {
             setState(() {
               suggestions.clear();
@@ -498,14 +499,14 @@ class _SearchPageState extends State<SearchPage> {
           return const SizedBox();
         }
         return ListTile(
-          leading: const Icon(Icons.link_outlined),
+          leading: const Icon(PhosphorIconsRegular.link),
           title: Text("${"Open comic".tl}: ${comicSource.name}"),
           subtitle: Text(
             controller.text,
             maxLines: 1,
             overflow: TextOverflow.fade,
           ),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: const Icon(PhosphorIconsRegular.caretRight),
           onTap: () {
             context.to(() => ComicPage(sourceKey: key, id: controller.text));
           },
@@ -526,7 +527,7 @@ class _SearchPageState extends State<SearchPage> {
         ),
         trailing: IconButton(
           tooltip: "Fill".tl,
-          icon: const Icon(Icons.north_west_outlined),
+          icon: const Icon(PhosphorIconsRegular.arrowUpLeft),
           onPressed: () => onSelected(value.left, value.right),
         ),
         onTap: () => onSelected(value.left, value.right),
@@ -539,12 +540,12 @@ class _SearchPageState extends State<SearchPage> {
         slivers: [
           SliverToBoxAdapter(
             child: ListTile(
-              leading: const Icon(Icons.hub_outlined),
+              leading: const Icon(PhosphorIconsRegular.graph),
               title: Text("Suggestions".tl),
               trailing: Tooltip(
                 message: "Clear".tl,
                 child: IconButton(
-                  icon: const Icon(Icons.clear_all_outlined),
+                  icon: const Icon(PhosphorIconsRegular.eraser),
                   onPressed: () {
                     suggestions.clear();
                     update();
@@ -669,12 +670,12 @@ class _SearchHistoryState extends State<_SearchHistory> {
     return SliverToBoxAdapter(
       child: SectionCard(
         dense: true,
-        icon: Icons.history_outlined,
+        icon: PhosphorIconsRegular.clockCounterClockwise,
         title: "Search History".tl,
         actions: [
           IconButton(
             tooltip: "Clear".tl,
-            icon: const Icon(Icons.clear_all_outlined),
+            icon: const Icon(PhosphorIconsRegular.eraser),
             onPressed: () => showConfirmDialog(
               context: context,
               title: "Clear Search History".tl,
@@ -706,7 +707,7 @@ class _SearchHistoryState extends State<_SearchHistory> {
     void showMenu(Offset offset) {
       showMenuX(context, offset, [
         MenuEntry(
-          icon: Icons.copy_outlined,
+          icon: PhosphorIconsRegular.copy,
           text: 'Copy'.tl,
           onClick: () {
             Clipboard.setData(
@@ -715,7 +716,7 @@ class _SearchHistoryState extends State<_SearchHistory> {
           },
         ),
         MenuEntry(
-          icon: Icons.delete_outlined,
+          icon: PhosphorIconsRegular.trash,
           text: 'Delete'.tl,
           onClick: () {
             final keyword = appdata.searchHistory[index];

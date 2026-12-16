@@ -125,7 +125,7 @@ class _SelectSettingState extends State<SelectSetting> {
             const SizedBox(width: 4),
             if (widget.help != null)
               IconButton(
-                icon: const Icon(Icons.help_outline),
+                icon: const Icon(PhosphorIconsRegular.question),
                 onPressed: () {
                   showDialog(
                     context: context,
@@ -244,7 +244,7 @@ class _PopupWindowSetting extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       title: Text(title),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: const Icon(PhosphorIconsRegular.caretRight),
       onTap: () {
         showSubPage(App.rootContext, builder());
       },
@@ -345,7 +345,7 @@ class _MultiPagesFilterState extends State<_MultiPagesFilter> {
         if (keys.length < widget.pages.length)
           TextButton.icon(
             label: Text("Add".tl),
-            icon: const Icon(Icons.add),
+            icon: const Icon(PhosphorIconsRegular.plus),
             onPressed: showAddDialog,
           ),
       ],
@@ -363,7 +363,7 @@ class _MultiPagesFilterState extends State<_MultiPagesFilter> {
             keys.remove(key);
           });
         },
-        icon: const Icon(Icons.delete_outline),
+        icon: const Icon(PhosphorIconsRegular.trash),
       ),
     );
 
@@ -372,7 +372,7 @@ class _MultiPagesFilterState extends State<_MultiPagesFilter> {
       key: Key(key),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
-        children: [removeButton, const Icon(Icons.drag_handle)],
+        children: [removeButton, const Icon(PhosphorIconsRegular.equals)],
       ),
     );
   }

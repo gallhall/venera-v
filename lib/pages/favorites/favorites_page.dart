@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_reorderable_grid_view/widgets/reorderable_builder.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -175,7 +176,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const AppIconBox(Icons.folder_open_outlined, size: 56),
+                    const AppIconBox(PhosphorIconsRegular.folderOpen, size: 56),
                     const SizedBox(height: 16),
                     Text("Unselected".tl, textAlign: TextAlign.center),
                     const SizedBox(height: 16),
@@ -262,7 +263,7 @@ class _FavoriteMenuButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return IconButton(
       tooltip: 'more'.tl,
-      icon: const Icon(Icons.more_horiz),
+      icon: const Icon(PhosphorIconsRegular.dotsThree),
       onPressed: () {
         final box = context.findRenderObject() as RenderBox;
         showMenuX(context, box.localToGlobal(Offset.zero), entries, title: title);

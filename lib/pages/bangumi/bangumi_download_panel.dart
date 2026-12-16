@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/animeko/animeko_source.dart';
 import 'package:venera/foundation/app.dart';
@@ -542,7 +543,7 @@ class _BangumiDownloadPanelState extends State<BangumiDownloadPanel> {
             border: OutlineInputBorder(borderRadius: BorderRadius.circular(AppRadius.md),
               borderSide: BorderSide.none),
             suffixIcon: IconButton(onPressed: refresh, tooltip: 'Search'.tl,
-              icon: const Icon(Icons.search))),
+              icon: const Icon(PhosphorIconsRegular.magnifyingGlass))),
         )),
         Padding(padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
           child: Wrap(spacing: AppSpacing.sm, runSpacing: AppSpacing.xs, children: [

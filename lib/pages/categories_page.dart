@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -93,7 +94,7 @@ class _CategoriesPageState extends State<CategoriesPage>
     return Center(
       child: SingleChildScrollView(
         child: AppEmptyView(
-          icon: Icons.category_outlined,
+          icon: PhosphorIconsRegular.shapes,
           text: msg,
           action: FilledButton.tonal(onPressed: onTap, child: Text("Manage".tl)),
         ),
@@ -124,7 +125,7 @@ class _CategoriesPageState extends State<CategoriesPage>
               return Tab(text: title, key: Key(e));
             }).toList(),
             actionButton: TabActionButton(
-              icon: const Icon(Icons.add),
+              icon: const Icon(PhosphorIconsRegular.plus),
               text: "Add".tl,
               onPressed: addPage,
             ),
@@ -168,7 +169,7 @@ class _CategoryPage extends StatelessWidget {
     if (data.enableRankingPage || data.buttons.isNotEmpty) {
       children.add(
         SectionCard(
-          icon: Icons.leaderboard_outlined,
+          icon: PhosphorIconsRegular.ranking,
           title: data.title.tl,
           body: Wrap(
             spacing: 8,
@@ -188,7 +189,7 @@ class _CategoryPage extends StatelessWidget {
     for (var part in data.categories) {
       Widget buildPart(VoidCallback? refresh) {
         return SectionCard(
-          icon: Icons.label_outline,
+          icon: PhosphorIconsRegular.tag,
           dense: true,
           title: part.title.tl,
           actions: [
@@ -196,7 +197,7 @@ class _CategoryPage extends StatelessWidget {
               IconButton(
                 tooltip: "Refresh".tl,
                 onPressed: refresh,
-                icon: const Icon(Icons.refresh),
+                icon: const Icon(PhosphorIconsRegular.arrowClockwise),
               ),
           ],
           body: buildTags(part.categories),

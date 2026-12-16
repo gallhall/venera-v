@@ -580,7 +580,7 @@ Future<T?> showSidePanel<T>(
       Expanded(child: Text(title, style: ts.s18)),
       ...?actions,
       if (showCloseButton)
-        IconButton(tooltip: 'Close'.tl, icon: const Icon(Icons.close_outlined),
+        IconButton(tooltip: 'Close'.tl, icon: const Icon(PhosphorIconsRegular.x),
           onPressed: () => Navigator.pop(context)),
     ]),
   );
@@ -769,12 +769,12 @@ class _PickerOptionsState<T> extends State<_PickerOptions<T>> {
                 },
                 decoration: InputDecoration(
                   hintText: 'Search'.tl,
-                  prefixIcon: const Icon(Icons.search, size: 20),
+                  prefixIcon: const Icon(PhosphorIconsRegular.magnifyingGlass, size: 20),
                   suffixIcon: _search.text.isEmpty
                       ? null
                       : IconButton(
                           tooltip: 'Clear'.tl,
-                          icon: const Icon(Icons.clear, size: 20),
+                          icon: const Icon(PhosphorIconsRegular.x, size: 20),
                           onPressed: () {
                             _search.clear();
                             _filter('');
@@ -843,8 +843,8 @@ class OptionRow extends StatelessWidget {
                     if (radio) ...[
                       Icon(
                         selected
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked_outlined,
+                            ? PhosphorIconsRegular.radioButton
+                            : PhosphorIconsRegular.circle,
                         color: selected ? colors.onPrimaryContainer : colors.onSurfaceVariant,
                         size: 20,
                       ),
@@ -925,7 +925,7 @@ class _InlineSelectTileState<T> extends State<InlineSelectTile<T>> {
           subtitle: widget.inlineValue ? null : value,
           // Long lists open a sheet instead of expanding.
           trailing: widget.options.length > 8
-              ? const Icon(Icons.chevron_right)
+              ? const Icon(PhosphorIconsRegular.caretRight)
               : AnimatedChevron(expanded: expanded),
           onTap: () async {
             if (widget.options.length > 8) {
@@ -981,7 +981,7 @@ class AnimatedChevron extends StatelessWidget {
       turns: expanded ? 0.5 : 0,
       duration: AppDuration.motion(context, AppDuration.standard),
       curve: AppCurves.expand,
-      child: const Icon(Icons.expand_more),
+      child: const Icon(PhosphorIconsRegular.caretDown),
     );
   }
 }
@@ -1071,7 +1071,7 @@ class FloatingDetailsAppBar extends StatelessWidget {
                             if (Navigator.of(context).canPop())
                               IconButton(
                                 tooltip: "Back".tl,
-                                icon: const Icon(Icons.arrow_back),
+                                icon: const Icon(PhosphorIconsRegular.arrowLeft),
                                 onPressed: () => Navigator.maybePop(context),
                               ),
                             const SizedBox(width: 16),
@@ -1481,7 +1481,7 @@ class DetailProgressCard extends StatelessWidget {
           Row(
             children: [
               AppIconBox(
-                video ? Icons.ondemand_video_outlined : Icons.menu_book_outlined,
+                video ? PhosphorIconsRegular.monitorPlay : PhosphorIconsRegular.bookOpen,
                 size: 36,
               ),
               const SizedBox(width: AppSpacing.md),
@@ -1501,7 +1501,7 @@ class DetailProgressCard extends StatelessWidget {
                 ),
               ),
               if (onTap != null)
-                Icon(Icons.chevron_right, color: colors.onSurfaceVariant),
+                Icon(PhosphorIconsRegular.caretRight, color: colors.onSurfaceVariant),
             ],
           ),
           if (length > 0 && position > 0) ...[
@@ -2042,7 +2042,7 @@ class _DescriptionBodyState extends State<DescriptionBody> {
                       Text((expanded ? 'Show less' : 'Show full text').tl),
                       const SizedBox(width: 4),
                       Icon(
-                        expanded ? Icons.expand_less : Icons.expand_more,
+                        expanded ? PhosphorIconsRegular.caretUp : PhosphorIconsRegular.caretDown,
                         size: 18,
                       ),
                     ],
@@ -2266,7 +2266,7 @@ class _EpisodeShowAll extends StatelessWidget {
             children: [
               Text("${"Show all".tl} ($count)"),
               const SizedBox(width: AppSpacing.xs),
-              const Icon(Icons.expand_more_outlined, size: 18),
+              const Icon(PhosphorIconsRegular.caretDown, size: 18),
             ],
           ),
         ),
@@ -2452,7 +2452,7 @@ class EpisodeTile extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   if (item.watched && !item.selected) ...[
-                    Icon(Icons.check, size: 14, color: labelColor),
+                    Icon(PhosphorIconsRegular.check, size: 14, color: labelColor),
                     const SizedBox(width: AppSpacing.xs),
                   ],
                   Flexible(
@@ -2464,7 +2464,7 @@ class EpisodeTile extends StatelessWidget {
                   if (item.downloaded) ...[
                     const SizedBox(width: AppSpacing.xs),
                     Icon(
-                      Icons.download_outlined,
+                      PhosphorIconsRegular.downloadSimple,
                       size: 16,
                       color: item.selected ? colors.onPrimary : colors.primary,
                     ),

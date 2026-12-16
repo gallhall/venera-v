@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -71,7 +72,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
               actions: [
                 IconButton(
                   tooltip: 'Clear Statistics'.tl,
-                  icon: const Icon(Icons.delete_sweep_outlined),
+                  icon: const Icon(PhosphorIconsRegular.trashSimple),
                   onPressed: kinds.isEmpty ? null : clear,
                 ),
               ],
@@ -93,7 +94,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
               SliverFillRemaining(
                 hasScrollBody: false,
                 child: AppEmptyView(
-                  icon: Icons.insights_outlined,
+                  icon: PhosphorIconsRegular.chartLineUp,
                   text: kinds.isEmpty
                       ? (recording
                             ? 'No records yet. Time spent reading and watching is recorded from now on.'
@@ -106,7 +107,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
               SliverToBoxAdapter(child: buildSummary(context, stats)),
               SliverToBoxAdapter(
                 child: SectionCard(
-                  icon: Icons.bar_chart_outlined,
+                  icon: PhosphorIconsRegular.chartBar,
                   title: switch (range) {
                     StatsRange.today => 'By Hour'.tl,
                     StatsRange.all => 'By Month'.tl,
@@ -117,7 +118,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
               ),
               SliverToBoxAdapter(
                 child: SectionCard(
-                  icon: Icons.emoji_events_outlined,
+                  icon: PhosphorIconsRegular.trophy,
                   title: kind == DurationKind.anime
                       ? 'Most Watched'.tl
                       : 'Most Read'.tl,

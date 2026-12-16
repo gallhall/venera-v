@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
+import 'package:venera/pages/video/danmaku_icon.dart';
 import 'package:venera/pages/video/video_controls.dart';
 import 'package:venera/utils/translations.dart';
 
@@ -11,6 +13,31 @@ void main() {
   Widget frame(Widget child) => MaterialApp(
     home: Scaffold(body: Center(child: child)),
   );
+
+  testWidgets('danmaku states keep the same footprint and repaint on toggle', (
+    tester,
+  ) async {
+    final icon = find.byType(DanmakuIcon);
+    await tester.pumpWidget(frame(const DanmakuIcon()));
+    expect(tester.getSize(icon), const Size.square(24));
+    expect(icon, paints..path());
+
+    await tester.pumpWidget(frame(const DanmakuIcon(enabled: false)));
+    expect(tester.getSize(icon), const Size.square(24));
+    expect(
+      icon,
+      paints
+        ..line()
+        ..line()
+        ..line()
+        ..line()
+        ..line(strokeWidth: 22),
+    );
+
+    await tester.pumpWidget(frame(const DanmakuIcon(settings: true)));
+    expect(tester.getSize(icon), const Size.square(24));
+    expect(find.byIcon(PhosphorIconsBold.gearSix), findsOneWidget);
+  });
 
   testWidgets('chapter truncates before large page numbers and battery', (
     tester,
@@ -57,7 +84,7 @@ void main() {
           ),
         ),
       );
-      final play = find.byIcon(Icons.play_arrow_rounded);
+      final play = find.byIcon(PhosphorIconsFill.play);
       expect(
         tester.getCenter(play).dx,
         tester.getCenter(find.byType(Scaffold)).dx,
@@ -65,7 +92,7 @@ void main() {
       await tester.tap(play);
       await tester.tap(
         find.byIcon(
-          first ? Icons.skip_next_rounded : Icons.skip_previous_rounded,
+          first ? PhosphorIconsFill.skipForward : PhosphorIconsFill.skipBack,
         ),
       );
     }
@@ -89,7 +116,7 @@ void main() {
     );
     await show(null, null);
     expect(find.byType(LinearProgressIndicator), findsNothing);
-    expect(find.byIcon(Icons.chevron_right), findsNothing);
+    expect(find.byIcon(PhosphorIconsRegular.caretRight), findsNothing);
     await show(480, () => taps++);
     expect(
       tester
@@ -119,8 +146,8 @@ void main() {
         ),
       ),
     );
-    expect(find.byIcon(Icons.check), findsOneWidget);
-    expect(find.byIcon(Icons.download_outlined), findsOneWidget);
+    expect(find.byIcon(PhosphorIconsRegular.check), findsOneWidget);
+    expect(find.byIcon(PhosphorIconsRegular.downloadSimple), findsOneWidget);
     expect(find.text('1024'), findsOneWidget);
   });
 }

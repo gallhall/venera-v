@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:local_auth/local_auth.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/foundation/context.dart';
 import 'package:venera/utils/translations.dart';
 
@@ -40,7 +41,7 @@ class _AuthPageState extends State<AuthPage> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.security_outlined, size: 36),
+              const Icon(PhosphorIconsRegular.shield, size: 36),
               const SizedBox(height: 16),
               Text("Authentication Required".tl),
               const SizedBox(height: 16),

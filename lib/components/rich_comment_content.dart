@@ -3,6 +3,7 @@ import 'dart:collection';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:venera/components/components.dart';
 import 'package:url_launcher/url_launcher_string.dart';
@@ -529,7 +530,7 @@ class CommentPicture extends StatelessWidget {
             frameBuilder: (context, child, frame, sync) =>
                 frame == null && !sync ? placeholder() : child,
             errorBuilder: (context, error, stackTrace) => placeholder(
-              const Icon(Icons.broken_image_outlined),
+              const Icon(PhosphorIconsRegular.imageBroken),
             ),
           ),
         ),
@@ -558,7 +559,7 @@ class CommentPicture extends StatelessWidget {
               loadingBuilder: (context, event) =>
                   const Center(child: CircularProgressIndicator()),
               errorBuilder: (context, error, stackTrace, retry) => const Center(
-                child: Icon(Icons.broken_image_outlined, color: Colors.white),
+                child: Icon(PhosphorIconsRegular.imageBroken, color: Colors.white),
               ),
             ),
             PositionedDirectional(
@@ -567,7 +568,7 @@ class CommentPicture extends StatelessWidget {
               child: IconButton.filledTonal(
                 tooltip: 'Close'.tl,
                 onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close),
+                icon: const Icon(PhosphorIconsRegular.x),
               ),
             ),
           ],

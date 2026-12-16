@@ -1,3 +1,4 @@
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'dart:async';
 import 'dart:io' show FileSystemException;
@@ -155,7 +156,7 @@ class _KazumiRulesPageState extends State<KazumiRulesPage> {
     final repoUrl = loadedRepoUrl;
     return SourceRepoPage(
       title: 'Kazumi Rules'.tl,
-      icon: Icons.source_outlined,
+      icon: PhosphorIconsRegular.folderSimple,
       urlLabel: 'Repo URL'.tl,
       controller: controller,
       defaultUrl: KazumiSource.defaultRepoUrl,
@@ -173,7 +174,7 @@ class _KazumiRulesPageState extends State<KazumiRulesPage> {
         return SourceRepoEntry(
           key: item.key,
           name: item.name,
-          icon: Icons.movie_filter_outlined,
+          icon: PhosphorIconsRegular.filmSlate,
           badges: [
             item.version,
             if (item.antiCrawler) 'Anti-crawler'.tl,

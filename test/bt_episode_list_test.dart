@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/bangumi/bangumi_models.dart';
@@ -67,7 +68,7 @@ void main() {
     expect(find.text(releases.chapters['a1']!.title), findsOneWidget);
     expect(find.text('No resource on this line'), findsOneWidget);
     expect(plays, isEmpty);
-    expect(find.byIcon(Icons.check_rounded), findsOneWidget);
+    expect(find.byIcon(PhosphorIconsRegular.check), findsOneWidget);
     expect(tester.widgetList<AppCard>(find.byType(AppCard))
       .where((card) => card.highlighted).length, 1);
     expect(tester.takeException(), isNull);

@@ -137,7 +137,7 @@ class _ManageBlockingWordViewState extends State<_ManageBlockingWordView> {
       title: "Keyword blocking".tl,
       actions: [
         TextButton.icon(
-          icon: const Icon(Icons.add),
+          icon: const Icon(PhosphorIconsRegular.plus),
           label: Text("Add".tl),
           onPressed: add,
         ),
@@ -149,7 +149,7 @@ class _ManageBlockingWordViewState extends State<_ManageBlockingWordView> {
             title: Text(appdata.settings["blockedWords"][index]),
             trailing: IconButton(
               tooltip: 'Delete'.tl,
-              icon: const Icon(Icons.close),
+              icon: const Icon(PhosphorIconsRegular.x),
               onPressed: () {
                 appdata.settings["blockedWords"].removeAt(index);
                 appdata.saveData();
@@ -284,7 +284,7 @@ class _ManageBlockingCommentWordViewState extends State<_ManageBlockingCommentWo
       title: "Comment keyword blocking".tl,
       actions: [
         TextButton.icon(
-          icon: const Icon(Icons.add),
+          icon: const Icon(PhosphorIconsRegular.plus),
           label: Text("Add".tl),
           onPressed: add,
         ),
@@ -296,7 +296,7 @@ class _ManageBlockingCommentWordViewState extends State<_ManageBlockingCommentWo
             title: Text(appdata.settings["blockedCommentWords"][index]),
             trailing: IconButton(
               tooltip: 'Delete'.tl,
-              icon: const Icon(Icons.close),
+              icon: const Icon(PhosphorIconsRegular.x),
               onPressed: () {
                 appdata.settings["blockedCommentWords"].removeAt(index);
                 appdata.saveData();

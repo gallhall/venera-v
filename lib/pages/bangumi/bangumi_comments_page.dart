@@ -146,7 +146,7 @@ class _BangumiCommentsPageState extends State<BangumiCommentsPage> {
       floatingActionButton: FloatingActionButton.extended(
         heroTag: null,
         onPressed: _writeReview,
-        icon: const Icon(Icons.edit_outlined),
+        icon: const Icon(PhosphorIconsRegular.pencilSimple),
         label: Text('Write a short review'.tl),
       ),
       body: SafeArea(top: false, bottom: false, child: Column(
@@ -174,7 +174,7 @@ class _BangumiCommentsPageState extends State<BangumiCommentsPage> {
           width: 36,
           height: 36,
           child: comment.user.avatar.isEmpty
-              ? const Icon(Icons.person_outlined)
+              ? const Icon(PhosphorIconsRegular.user)
               : AnimatedImage(image: CachedImageProvider(comment.user.avatar)),
         ),
       ),
@@ -188,7 +188,7 @@ class _BangumiCommentsPageState extends State<BangumiCommentsPage> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Icon(
-                  Icons.star_outlined,
+                  PhosphorIconsFill.star,
                   size: 16,
                   color: context.colorScheme.primary,
                 ),

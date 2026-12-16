@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/pages/categories_page.dart';
 import 'package:venera/pages/search_page.dart';
@@ -68,23 +69,23 @@ class _MainPageState extends State<MainPage> {
       paneItems: [
         PaneItemEntry(
           label: 'Home'.tl,
-          icon: Icons.home_outlined,
-          activeIcon: Icons.home,
+          icon: PhosphorIconsRegular.house,
+          activeIcon: PhosphorIconsFill.house,
         ),
         PaneItemEntry(
           label: 'Favorites'.tl,
-          icon: Icons.local_activity_outlined,
-          activeIcon: Icons.local_activity,
+          icon: PhosphorIconsRegular.bookmarksSimple,
+          activeIcon: PhosphorIconsFill.bookmarksSimple,
         ),
         PaneItemEntry(
           label: 'Explore'.tl,
-          icon: Icons.explore_outlined,
-          activeIcon: Icons.explore,
+          icon: PhosphorIconsRegular.compass,
+          activeIcon: PhosphorIconsFill.compass,
         ),
         PaneItemEntry(
           label: 'Categories'.tl,
-          icon: Icons.category_outlined,
-          activeIcon: Icons.category,
+          icon: PhosphorIconsRegular.shapes,
+          activeIcon: PhosphorIconsFill.shapes,
         ),
       ],
       onPageChanged: (i) {
@@ -95,14 +96,14 @@ class _MainPageState extends State<MainPage> {
       paneActions: [
         if(index != 0)
           PaneActionEntry(
-            icon: Icons.search,
+            icon: PhosphorIconsRegular.magnifyingGlass,
             label: "Search".tl,
             onTap: () {
               to(() => const SearchPage(), preventDuplicate: true);
             },
           ),
         PaneActionEntry(
-          icon: Icons.settings_outlined,
+          icon: PhosphorIconsRegular.gearSix,
           label: "Settings".tl,
           onTap: () {
             to(() => const SettingsPage(), preventDuplicate: true);

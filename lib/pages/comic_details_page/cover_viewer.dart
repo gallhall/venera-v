@@ -87,7 +87,7 @@ class _CoverViewerState extends State<_CoverViewer> {
               const SizedBox(width: 8),
               IconButton(
                 tooltip: 'Close'.tl,
-                icon: const Icon(Icons.close),
+                icon: const Icon(PhosphorIconsRegular.x),
                 onPressed: () {
                   Navigator.of(context).pop();
                 },
@@ -102,7 +102,7 @@ class _CoverViewerState extends State<_CoverViewer> {
               ),
               IconButton(
                 tooltip: 'Save Image'.tl,
-                icon: const Icon(Icons.save_alt_outlined),
+                icon: const Icon(PhosphorIconsRegular.download),
                 onPressed: _saveCover,
               ),
               const SizedBox(width: 8),

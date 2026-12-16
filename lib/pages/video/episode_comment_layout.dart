@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/context.dart';
 import 'package:venera/foundation/image_provider/cached_image.dart';
@@ -47,7 +48,7 @@ class EpisodeCommentCard extends StatelessWidget {
           width: avatarSize,
           height: avatarSize,
           child: url == null || url.isEmpty
-              ? Icon(Icons.person_outlined, size: nested ? 18 : 24)
+              ? Icon(PhosphorIconsRegular.user, size: nested ? 18 : 24)
               : AnimatedImage(image: CachedImageProvider(url)),
         ),
       ),

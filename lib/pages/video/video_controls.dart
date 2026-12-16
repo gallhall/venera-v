@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
@@ -691,7 +692,7 @@ class _VideoControlsState extends State<VideoControls> {
         ),
       if (more.isNotEmpty)
         widgetButton(
-          Icon(Icons.more_vert_rounded, size: iconSize),
+          Icon(PhosphorIconsBold.dotsThree, size: iconSize),
           () async {
             final choice = await showSidePicker<int>(
               context,
@@ -750,7 +751,7 @@ class _VideoControlsState extends State<VideoControls> {
               return Row(
                 children: [
                   if (c.onBack != null)
-                    button(Icons.arrow_back_rounded, c.onBack!, size: 22),
+                    button(PhosphorIconsBold.arrowLeft, c.onBack!, size: 22),
                   const SizedBox(width: 8),
                   Expanded(
                     child: IgnorePointer(
@@ -819,8 +820,8 @@ class _VideoControlsState extends State<VideoControls> {
                   if (c.onToggleFullscreen != null)
                     button(
                       c.isFullscreen
-                          ? Icons.fullscreen_exit_rounded
-                          : Icons.fullscreen_rounded,
+                          ? PhosphorIconsBold.cornersIn
+                          : PhosphorIconsBold.cornersOut,
                       c.onToggleFullscreen!,
                     ),
                 ],
@@ -864,16 +865,16 @@ class _VideoControlsState extends State<VideoControls> {
                     width < 440 + MediaQuery.textScalerOf(context).scale(12) * 10;
                 final transport = [
                   if (c.onPrevious != null)
-                    button(Icons.skip_previous_rounded, c.onPrevious!,
+                    button(PhosphorIconsFill.skipBack, c.onPrevious!,
                         tooltip: 'Previous chapter'.tl),
                   button(
-                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    playing ? PhosphorIconsFill.pause : PhosphorIconsFill.play,
                     player.playOrPause,
                     tooltip: playing ? 'Pause'.tl : 'Play'.tl,
                     size: 28,
                   ),
                   if (c.onNext != null)
-                    button(Icons.skip_next_rounded, c.onNext!,
+                    button(PhosphorIconsFill.skipForward, c.onNext!,
                         tooltip: 'Next chapter'.tl),
                 ];
                 return Column(
@@ -929,8 +930,8 @@ class _VideoControlsState extends State<VideoControls> {
                         if (c.onToggleFullscreen != null)
                           button(
                             c.isFullscreen
-                                ? Icons.fullscreen_exit_rounded
-                                : Icons.fullscreen_rounded,
+                                ? PhosphorIconsBold.cornersIn
+                                : PhosphorIconsBold.cornersOut,
                             c.onToggleFullscreen!,
                             tooltip: c.isFullscreen ? 'Exit full screen'.tl : 'Fullscreen'.tl,
                           ),
@@ -951,9 +952,9 @@ class _VideoControlsState extends State<VideoControls> {
 
   IconData get volumeIcon {
     if (volume == 0) {
-      return Icons.volume_off_rounded;
+      return PhosphorIconsBold.speakerSlash;
     }
-    return volume < 0.5 ? Icons.volume_down_rounded : Icons.volume_up_rounded;
+    return volume < 0.5 ? PhosphorIconsBold.speakerLow : PhosphorIconsBold.speakerHigh;
   }
 
   Widget buildVolumeSlider() {
@@ -1023,7 +1024,7 @@ class _VideoControlsState extends State<VideoControls> {
             Text('${_speedUpFactor.toStringAsFixed(1)}x', style: _bubbleText),
             const SizedBox(width: 4),
             const Icon(
-              Icons.fast_forward_rounded,
+              PhosphorIconsFill.fastForward,
               color: MediaOverlayColors.content,
               size: 20,
             ),
@@ -1061,8 +1062,8 @@ class _VideoControlsState extends State<VideoControls> {
             children: [
               Icon(
                 seekSide < 0
-                    ? Icons.fast_rewind_rounded
-                    : Icons.fast_forward_rounded,
+                    ? PhosphorIconsFill.rewind
+                    : PhosphorIconsFill.fastForward,
                 color: MediaOverlayColors.content,
                 size: 20,
               ),
@@ -1100,11 +1101,11 @@ class _VideoControlsState extends State<VideoControls> {
     var value = isBrightness ? brightness : volume;
     IconData icon;
     if (isBrightness) {
-      icon = Icons.brightness_6_rounded;
+      icon = PhosphorIconsBold.sunDim;
     } else if (value == 0) {
-      icon = Icons.volume_off_rounded;
+      icon = PhosphorIconsBold.speakerSlash;
     } else {
-      icon = value < 0.5 ? Icons.volume_down_rounded : Icons.volume_up_rounded;
+      icon = value < 0.5 ? PhosphorIconsBold.speakerLow : PhosphorIconsBold.speakerHigh;
     }
     return MediaPill(
       child: SizedBox(
@@ -1163,17 +1164,17 @@ class PlaybackButtons extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          skip(Icons.skip_previous_rounded, 'Previous chapter'.tl, onPrevious),
+          skip(PhosphorIconsFill.skipBack, 'Previous chapter'.tl, onPrevious),
           const SizedBox(width: AppSpacing.xl),
           MediaRoundButton(
             tooltip: playing ? 'Pause'.tl : 'Play'.tl,
             size: 64,
             iconSize: 40,
-            icon: playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+            icon: playing ? PhosphorIconsFill.pause : PhosphorIconsFill.play,
             onPressed: onToggle,
           ),
           const SizedBox(width: AppSpacing.xl),
-          skip(Icons.skip_next_rounded, 'Next chapter'.tl, onNext),
+          skip(PhosphorIconsFill.skipForward, 'Next chapter'.tl, onNext),
         ],
       ),
     );

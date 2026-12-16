@@ -1,94 +1,95 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 
-/// A rounded box with "弹" in it, the usual danmaku icon of Chinese players.
-/// Filled while on, outlined and struck through while off; [settings] adds a
-/// gear at the bottom right instead. Takes its color from the [IconTheme].
+/// Two staggered rows of moving comments. A neutral icon represents the
+/// settings category, where there is no playback state to display.
 class DanmakuIcon extends StatelessWidget {
   const DanmakuIcon({
     super.key,
     this.enabled = true,
     this.settings = false,
     this.size = 24,
+    this.color,
   });
 
-  final bool enabled;
-
+  final bool? enabled;
   final bool settings;
-
   final double size;
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
-    var color = IconTheme.of(context).color ?? Colors.white;
-    var filled = enabled && !settings;
-    var boxWidth = size * (settings ? 0.8 : 0.92);
-    var box = Container(
-      width: boxWidth,
-      height: boxWidth * 0.8,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: filled ? color : null,
-        border: Border.all(color: color, width: size / 14),
-        borderRadius: BorderRadius.circular(size / 6),
-      ),
-      child: Text(
-        '弹',
-        style: TextStyle(
-          color: filled
-              ? (color.computeLuminance() > 0.5 ? Colors.black : Colors.white)
-              : color,
-          fontSize: boxWidth * 0.52,
-          fontWeight: FontWeight.bold,
-          height: 1,
-        ),
-      ),
+    final ink =
+        color ??
+        IconTheme.of(context).color ??
+        Theme.of(context).colorScheme.onSurface;
+    final box = CustomPaint(
+      size: Size.square(settings ? size * .8 : size),
+      painter: _DanmakuPainter(ink, settings ? null : enabled),
     );
+    if (!settings) return box;
     return SizedBox.square(
       dimension: size,
       child: Stack(
-        alignment: Alignment.center,
         children: [
-          if (settings)
-            Positioned(left: 0, top: size * 0.06, child: box)
-          else
-            box,
-          if (settings)
-            Positioned(
-              right: 0,
-              bottom: 0,
-              child: Icon(Icons.settings_rounded, size: size * 0.5,
-                  color: color),
-            ),
-          if (!enabled && !settings)
-            CustomPaint(
-              size: Size.square(size),
-              painter: _Slash(color, size / 12),
-            ),
+          box,
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: Icon(PhosphorIconsBold.gearSix, size: size * .5, color: ink),
+          ),
         ],
       ),
     );
   }
 }
 
-class _Slash extends CustomPainter {
-  _Slash(this.color, this.width);
+class _DanmakuPainter extends CustomPainter {
+  const _DanmakuPainter(this.color, this.enabled);
 
   final Color color;
-
-  final double width;
+  final bool? enabled;
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawLine(
-      Offset(size.width * 0.12, size.height * 0.12),
-      Offset(size.width * 0.88, size.height * 0.88),
-      Paint()
-        ..color = color
-        ..strokeWidth = width
-        ..strokeCap = StrokeCap.round,
-    );
+    canvas.save();
+    canvas.scale(size.width / 256, size.height / 256);
+    final paint = Paint()
+      ..color = color
+      ..strokeCap = StrokeCap.round
+      ..strokeWidth = 16;
+    if (enabled == true) {
+      // Cut through the fill so the video shows through the comment lines.
+      final shape = Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRRect(const RRect.fromLTRBXY(16, 40, 240, 216, 32, 32))
+        ..addRect(const Rect.fromLTWH(48, 88, 88, 22))
+        ..addRect(const Rect.fromLTWH(160, 88, 48, 22))
+        ..addRect(const Rect.fromLTWH(48, 146, 40, 22))
+        ..addRect(const Rect.fromLTWH(112, 146, 96, 22));
+      canvas.drawPath(shape, paint);
+    } else {
+      paint.style = PaintingStyle.stroke;
+      canvas.drawRRect(
+        const RRect.fromLTRBXY(24, 48, 232, 208, 26, 26),
+        paint,
+      );
+      canvas.drawLine(const Offset(56, 100), const Offset(128, 100), paint);
+      canvas.drawLine(const Offset(168, 100), const Offset(200, 100), paint);
+      canvas.drawLine(const Offset(56, 156), const Offset(80, 156), paint);
+      canvas.drawLine(const Offset(120, 156), const Offset(200, 156), paint);
+      if (enabled == false) {
+        canvas.drawLine(
+          const Offset(32, 32),
+          const Offset(224, 224),
+          paint..strokeWidth = 22,
+        );
+      }
+    }
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_Slash old) => old.color != color || old.width != width;
+  bool shouldRepaint(_DanmakuPainter oldDelegate) =>
+      color != oldDelegate.color || enabled != oldDelegate.enabled;
 }

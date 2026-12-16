@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/components/rich_comment_content.dart';
@@ -95,7 +96,7 @@ class _BangumiLoginDialogState extends State<_BangumiLoginDialog> {
           if (widget.forEpisodeComments)
             Text('Enable the Post and reply permission when creating the token'.tl),
           TextButton.icon(
-            icon: const Icon(Icons.open_in_new, size: 18),
+            icon: const Icon(PhosphorIconsRegular.arrowSquareOut, size: 18),
             label: Text("Create access token".tl),
             onPressed: () => launchUrlString(BangumiApi.tokenUrl),
           ),
@@ -396,7 +397,7 @@ class _BangumiPanelState extends State<BangumiPanel> {
       actions: [
         if (binding != null && !isSearching)
           IconButton(
-            icon: const Icon(Icons.open_in_new),
+            icon: const Icon(PhosphorIconsRegular.arrowSquareOut),
             tooltip: "Open in Bangumi".tl,
             onPressed: () => launchUrlString(binding!.url),
           ),
@@ -441,7 +442,7 @@ class _BangumiPanelState extends State<BangumiPanel> {
             ),
             suffixIcon: IconButton(
               tooltip: 'Search'.tl,
-              icon: const Icon(Icons.search),
+              icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
               onPressed: isLoading ? null : search,
             ),
           ),
@@ -510,9 +511,9 @@ class _BangumiPanelState extends State<BangumiPanel> {
           ).paddingHorizontal(16).paddingBottom(8),
         const Divider(),
         ListTile(
-          leading: const Icon(Icons.comment_outlined),
+          leading: const Icon(PhosphorIconsRegular.chatCircleText),
           title: Text('Subject short reviews'.tl),
-          trailing: const Icon(Icons.chevron_right),
+          trailing: const Icon(PhosphorIconsRegular.caretRight),
           onTap: () async {
             await App.rootContext.to(
               () => BangumiCommentsPage(binding: binding),
@@ -524,7 +525,7 @@ class _BangumiPanelState extends State<BangumiPanel> {
         if (widget.subject == null) ...[
           const Divider(),
           ListTile(
-            leading: const Icon(Icons.exposure_outlined),
+            leading: const Icon(PhosphorIconsRegular.plusMinus),
             title: Text(
               (binding.isBook ? "Chapter offset" : "Episode offset").tl,
             ),
@@ -536,20 +537,20 @@ class _BangumiPanelState extends State<BangumiPanel> {
               children: [
                 IconButton(
                   tooltip: 'Decrease offset'.tl,
-                  icon: const Icon(Icons.remove),
+                  icon: const Icon(PhosphorIconsRegular.minus),
                   onPressed: () => setOffset(binding.offset - 1),
                 ),
                 Text("${binding.offset}", style: ts.s16),
                 IconButton(
                   tooltip: 'Increase offset'.tl,
-                  icon: const Icon(Icons.add),
+                  icon: const Icon(PhosphorIconsRegular.plus),
                   onPressed: () => setOffset(binding.offset + 1),
                 ),
               ],
             ),
           ),
           ListTile(
-            leading: const Icon(Icons.swap_horiz_outlined),
+            leading: const Icon(PhosphorIconsRegular.arrowsLeftRight),
             title: Text("Link another subject".tl),
             onTap: () {
               setState(() => isSearching = true);
@@ -559,7 +560,7 @@ class _BangumiPanelState extends State<BangumiPanel> {
             },
           ),
           ListTile(
-            leading: Icon(Icons.link_off_outlined, color: context.colorScheme.error),
+            leading: Icon(PhosphorIconsRegular.linkBreak, color: context.colorScheme.error),
             title: Text("Unlink".tl),
             onTap: unbind,
           ),
@@ -577,7 +578,7 @@ class _BangumiPanelState extends State<BangumiPanel> {
           Text('Log in to Bangumi to sync progress'.tl, style: ts.s14),
           const SizedBox(height: 8),
           FilledButton.tonalIcon(
-            icon: const Icon(Icons.login, size: 18),
+            icon: const Icon(PhosphorIconsRegular.signIn, size: 18),
             label: Text('Log in'.tl),
             onPressed: () async {
               if (await showBangumiLoginDialog(context)) {
@@ -621,7 +622,7 @@ class _BangumiPanelState extends State<BangumiPanel> {
     ).paddingHorizontal(16).paddingVertical(8);
     yield AppCard(
       child: ListTile(
-        leading: const Icon(Icons.checklist_outlined),
+        leading: const Icon(PhosphorIconsRegular.listChecks),
         title: Text(
           (isBook ? "Read @n chapters" : "Watched @n episodes").tlParams({
             "n": total > 0 ? "$done / $total" : "$done",
@@ -632,14 +633,14 @@ class _BangumiPanelState extends State<BangumiPanel> {
           children: [
             IconButton(
               tooltip: 'Decrease progress'.tl,
-              icon: const Icon(Icons.remove),
+              icon: const Icon(PhosphorIconsRegular.minus),
               onPressed: isLoading || reached <= 0
                   ? null
                   : () => setProgress(reached - 1),
             ),
             IconButton(
               tooltip: 'Increase progress'.tl,
-              icon: const Icon(Icons.add),
+              icon: const Icon(PhosphorIconsRegular.plus),
               onPressed: isLoading ? null : () => setProgress(reached + 1),
             ),
           ],
@@ -683,7 +684,7 @@ class _BangumiPanelState extends State<BangumiPanel> {
     var local = localProgress;
     if (local != null && (local != reached || !isUpTo)) {
       yield ListTile(
-        leading: const Icon(Icons.history_outlined),
+        leading: const Icon(PhosphorIconsRegular.clockCounterClockwise),
         title: Text(
           (isBook
                   ? "Set to local progress: chapter @n"
@@ -694,7 +695,7 @@ class _BangumiPanelState extends State<BangumiPanel> {
       );
     }
     yield SwitchListTile(
-      secondary: const Icon(Icons.sync_outlined),
+      secondary: const Icon(PhosphorIconsRegular.arrowsClockwise),
       title: Text("Sync progress automatically".tl),
       subtitle: Text(
         "Mark episodes and chapters on Bangumi once they are finished".tl,
@@ -793,7 +794,7 @@ class _SubjectTile extends StatelessWidget {
                   Row(
                     children: [
                       Icon(
-                        Icons.star_outlined,
+                        PhosphorIconsFill.star,
                         size: 16,
                         color: context.colorScheme.primary,
                       ),
@@ -809,7 +810,7 @@ class _SubjectTile extends StatelessWidget {
               ],
             ),
           ),
-          if (selected) Icon(Icons.check, color: context.colorScheme.primary),
+          if (selected) Icon(PhosphorIconsRegular.check, color: context.colorScheme.primary),
         ],
       ).paddingHorizontal(16).paddingVertical(8),
     );

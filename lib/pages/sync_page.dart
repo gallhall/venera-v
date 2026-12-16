@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/context.dart';
@@ -180,11 +181,11 @@ String statusText(SyncController c) {
 }
 
 IconData statusIcon(SyncUiState s) => switch (s) {
-  SyncUiState.idle || SyncUiState.running => Icons.sync_outlined,
-  SyncUiState.done => Icons.cloud_done_outlined,
-  SyncUiState.partial => Icons.cloud_sync_outlined,
-  SyncUiState.needsAttention => Icons.report_outlined,
-  SyncUiState.failed => Icons.sync_problem_outlined,
+  SyncUiState.idle || SyncUiState.running => PhosphorIconsRegular.arrowsClockwise,
+  SyncUiState.done => PhosphorIconsRegular.cloudCheck,
+  SyncUiState.partial => PhosphorIconsRegular.arrowsClockwise,
+  SyncUiState.needsAttention => PhosphorIconsRegular.warningOctagon,
+  SyncUiState.failed => PhosphorIconsRegular.warning,
 };
 
 /// The home page's sync card: 立即同步 and the button's states.
@@ -254,7 +255,7 @@ class _SyncStatusCardState extends State<SyncStatusCard> {
               IconButton(
                 key: const ValueKey('sync-cancel'),
                 tooltip: 'Cancel'.tl,
-                icon: const Icon(Icons.close),
+                icon: const Icon(PhosphorIconsRegular.x),
                 onPressed: c.canCancel ? c.cancel : null,
               ),
             ],
@@ -410,7 +411,7 @@ class _SourcePassphraseDialogState extends State<_SourcePassphraseDialog> {
               suffixIcon: IconButton(
                 tooltip: (_visible ? 'Hide passphrase' : 'Show passphrase').tl,
                 onPressed: () => setState(() => _visible = !_visible),
-                icon: Icon(_visible ? Icons.visibility_off : Icons.visibility),
+                icon: Icon(_visible ? PhosphorIconsRegular.eyeSlash : PhosphorIconsRegular.eye),
               ),
             ),
           ),
@@ -484,7 +485,7 @@ class _SyncPageState extends State<SyncPage> with _FollowsSync {
             child: Column(
               children: [
                 SwitchListTile(
-                  secondary: const Icon(Icons.sync_outlined),
+                  secondary: const Icon(PhosphorIconsRegular.arrowsClockwise),
                   title: Text('Automatic sync'.tl),
                   subtitle: Text('When you open or return to the app, then every 10 minutes while active.'.tl),
                   value: c.automatic,
@@ -492,10 +493,10 @@ class _SyncPageState extends State<SyncPage> with _FollowsSync {
                 ),
                 const Divider(height: 1, indent: 16, endIndent: 16),
                 ListTile(
-                  leading: const Icon(Icons.tune_outlined),
+                  leading: const Icon(PhosphorIconsRegular.slidersHorizontal),
                   title: Text('Advanced management'.tl),
                   subtitle: reviewDeletes ? Text('Review missing records'.tl) : null,
-                  trailing: const Icon(Icons.chevron_right),
+                  trailing: const Icon(PhosphorIconsRegular.caretRight),
                   onTap: () => showSubPage(context, const _SyncManagementPage()),
                 ),
               ],
@@ -540,7 +541,7 @@ class _SyncManagementPageState extends State<_SyncManagementPage> with _FollowsS
                 children: [
                   if (c.enabled)
                     ListTile(
-                      leading: const Icon(Icons.lock_outline),
+                      leading: const Icon(PhosphorIconsRegular.lock),
                       title: Text('Encrypted sources and sign-ins'.tl),
                       subtitle: Text([
                         c.sourceSyncUnlocked
@@ -554,18 +555,18 @@ class _SyncManagementPageState extends State<_SyncManagementPage> with _FollowsS
                           ? IconButton(
                               tooltip: 'Turn off source sync on this device'.tl,
                               onPressed: c.running ? null : c.disableSourceSync,
-                              icon: const Icon(Icons.link_off),
+                              icon: const Icon(PhosphorIconsRegular.linkBreak),
                             )
                           : null,
                     ),
                   if (c.sourceChoices.isNotEmpty)
                     ListTile(
-                      leading: const Icon(Icons.call_split_outlined),
+                      leading: const Icon(PhosphorIconsRegular.gitFork),
                       title: Text('Source conflicts and archive'.tl),
                       onTap: () => showSubPage(context, const _SourceConflictsPage()),
                     ),
                   ListTile(
-                    leading: const Icon(Icons.devices_outlined),
+                    leading: const Icon(PhosphorIconsRegular.devices),
                     title: Text('Sync devices'.tl),
                     subtitle: c.identityIsolated
                         ? Text('This device needs a new sync identity'.tl)
@@ -574,7 +575,7 @@ class _SyncManagementPageState extends State<_SyncManagementPage> with _FollowsS
                   ),
                   if (c.lastReport?.identityConflict ?? false)
                     ListTile(
-                      leading: const Icon(Icons.warning_amber_outlined),
+                      leading: const Icon(PhosphorIconsRegular.warning),
                       title: Text(
                         'Some edits may be unavailable if all copies were lost before the identity conflict was found'
                             .tl,
@@ -587,19 +588,19 @@ class _SyncManagementPageState extends State<_SyncManagementPage> with _FollowsS
               child: Column(
                 children: [
                   ListTile(
-                    leading: const Icon(Icons.delete_outline),
+                    leading: const Icon(PhosphorIconsRegular.trash),
                     title: Text('Review missing records'.tl),
                     trailing: AppBadge('$suspects', highlighted: suspects > 0),
                     onTap: store == null ? null : () => showSubPage(context, const SuspectsPage()),
                   ),
                   ListTile(
-                    leading: const Icon(Icons.call_split_outlined),
+                    leading: const Icon(PhosphorIconsRegular.gitFork),
                     title: Text('Sync conflicts'.tl),
                     trailing: AppBadge('$conflictCount', highlighted: conflictCount > 0),
                     onTap: store == null ? null : () => showSubPage(context, const ConflictsPage()),
                   ),
                   ListTile(
-                    leading: const Icon(Icons.storage_outlined),
+                    leading: const Icon(PhosphorIconsRegular.hardDrives),
                     title: Text('Cannot be stored on this device'.tl),
                     subtitle: Text(
                       'Kept in sync and on other devices; not a failure'.tl,
@@ -614,7 +615,7 @@ class _SyncManagementPageState extends State<_SyncManagementPage> with _FollowsS
               child: Column(
                 children: [
                   ListTile(
-                    leading: const Icon(Icons.inventory_2_outlined),
+                    leading: const Icon(PhosphorIconsRegular.package),
                     title: Text('Sync archive'.tl),
                     subtitle: Text(
                       'Resolved entries are kept @n days'.tlParams({
@@ -625,15 +626,15 @@ class _SyncManagementPageState extends State<_SyncManagementPage> with _FollowsS
                     onTap: store == null ? null : () => showSubPage(context, const ArchivePage()),
                   ),
                   ListTile(
-                    leading: const Icon(Icons.restore_outlined),
+                    leading: const Icon(PhosphorIconsRegular.arrowCounterClockwise),
                     title: Text('Restore points'.tl),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const Icon(PhosphorIconsRegular.caretRight),
                     onTap: () => showSubPage(context, const _RestorePointsPage()),
                   ),
                   ListTile(
-                    leading: const Icon(Icons.receipt_long_outlined),
+                    leading: const Icon(PhosphorIconsRegular.receipt),
                     title: Text('Sync log'.tl),
-                    trailing: const Icon(Icons.chevron_right),
+                    trailing: const Icon(PhosphorIconsRegular.caretRight),
                     onTap: () => showSubPage(context, const _SyncLogPage()),
                   ),
                 ],
@@ -729,7 +730,7 @@ class _SourceConflictsPageState extends State<_SourceConflictsPage> with _Follow
           for (final choice in items)
             ListTile(
               leading: choice.current
-                  ? const Icon(Icons.check_circle_outline)
+                  ? const Icon(PhosphorIconsRegular.checkCircle)
                   : null,
               title: Text(_choiceTitle(choice)),
               subtitle: Text(_choiceText(choice)),
@@ -878,7 +879,7 @@ class _SyncDevicesPageState extends State<SyncDevicesPage> with _FollowsSync {
               title: Text(statusText(c)),
               trailing: c.running
                   ? IconButton(
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(PhosphorIconsRegular.x),
                       tooltip: 'Cancel'.tl,
                       onPressed: c.canCancel ? c.cancel : null,
                     )
@@ -887,7 +888,7 @@ class _SyncDevicesPageState extends State<SyncDevicesPage> with _FollowsSync {
           if (c.identityIsolated)
             ListTile(
               title: Text('Rejoin with a new identity'.tl),
-              leading: const Icon(Icons.sync_problem_outlined),
+              leading: const Icon(PhosphorIconsRegular.warning),
               onTap: c.enabled && !c.running
                   ? () => _recover(context, c)
                   : null,
@@ -896,8 +897,8 @@ class _SyncDevicesPageState extends State<SyncDevicesPage> with _FollowsSync {
             ListTile(
               leading: Icon(
                 device.local
-                    ? Icons.devices_outlined
-                    : Icons.device_unknown_outlined,
+                    ? PhosphorIconsRegular.devices
+                    : PhosphorIconsRegular.deviceMobile,
               ),
               title: Text(
                 device.local
@@ -981,7 +982,7 @@ class _SuspectsPageState extends State<SuspectsPage> with _FollowsSync {
         children: [
           if (showNotice)
             ListTile(
-              leading: const Icon(Icons.info_outline),
+              leading: const Icon(PhosphorIconsRegular.info),
               title: Text('Keep restores the record here. Delete removes it from all devices on the next sync.'.tl),
             ),
           if (keys.isEmpty)
@@ -1185,7 +1186,7 @@ class _UnrepresentablePageState extends State<UnrepresentablePage>
           : ListView(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.info_outline),
+                  leading: const Icon(PhosphorIconsRegular.info),
                   title: Text(
                     'These records are complete in sync and on your other devices. This device cannot keep them, for example because another source uses the same ID, or the source is not installed here.'
                         .tl,
@@ -1222,7 +1223,7 @@ class _ArchivePageState extends State<ArchivePage> with _FollowsSync {
       body: ListView(
         children: [
           ListTile(
-            leading: const Icon(Icons.timer_outlined),
+            leading: const Icon(PhosphorIconsRegular.timer),
             title: Text('Keep resolved entries'.tl),
             trailing: Text('@n days'.tlParams({'n': c.archiveDays})),
             onTap: () async {

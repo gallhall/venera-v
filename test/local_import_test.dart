@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -149,7 +150,7 @@ void main() {
         find.text(method == 'Restore local downloads' ? 'Start' : 'Select'),
         findsOneWidget,
       );
-      await tester.tap(find.byIcon(Icons.close));
+      await tester.tap(find.byIcon(PhosphorIconsRegular.x));
       await tester.pumpAndSettle();
     }
   });

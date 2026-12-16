@@ -4,6 +4,7 @@ import 'dart:io' show File;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/components/window_frame.dart';
 import 'package:venera/foundation/animeko/animeko_source.dart';
@@ -997,7 +998,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                   }
                   return AppCard(
                     child: ListTile(
-                      leading: const Icon(Icons.info_outline),
+                      leading: const Icon(PhosphorIconsRegular.info),
                       title: Text('No Chinese font detected. Chinese text in ASS '
                           'subtitles may appear as boxes. Install Noto Sans CJK '
                           '(e.g. fonts-noto-cjk).'.tl),
@@ -1053,7 +1054,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                             appdata.settings['videoAnime4k'],
                           ).label.tl,
                         ),
-                        trailing: const Icon(Icons.chevron_right_rounded),
+                        trailing: const Icon(PhosphorIconsBold.caretRight),
                         onTap: () async {
                           await pickAnime4k(
                             context,
@@ -1321,7 +1322,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                 },
                 padding: const EdgeInsets.all(16),
                 child: Row(children: [
-                  const AppIconBox(Icons.download_done_rounded, size: 36),
+                  const AppIconBox(PhosphorIconsBold.checkCircle, size: 36),
                   const SizedBox(width: 12),
                   Expanded(child: Text('Local cache'.tl, style: ts.s14)),
                   if (local)
@@ -1336,7 +1337,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                 margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                 child: ListTile(
                   enabled: false,
-                  leading: const Icon(Icons.live_tv_outlined),
+                  leading: const Icon(PhosphorIconsRegular.televisionSimple),
                   title: Text(unavailable.name),
                   subtitle: Text(
                     'Web page sniffing is not supported on Linux; this source is unavailable'.tl,
@@ -1419,18 +1420,18 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         ),
         if (bangumi != null)
           PlayerControlAction(
-            Icons.swap_horiz_rounded,
+            PhosphorIconsBold.arrowsLeftRight,
             'Switch source'.tl,
             (_) => pickBangumiSource(),
           )
         else if (linkedToBangumi)
           PlayerControlAction(
-            Icons.swap_horiz_rounded,
+            PhosphorIconsBold.arrowsLeftRight,
             'Switch source'.tl,
             (_) => pickLinkedSource(),
           ),
         if (bangumi == null && episodes.length > 1)
-          PlayerControlAction(Icons.format_list_numbered_rounded, "Episodes".tl, (
+          PlayerControlAction(PhosphorIconsBold.listNumbers, "Episodes".tl, (
             context,
           ) async {
             var i = await pick(context, "Episodes".tl, {
@@ -1442,14 +1443,14 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             }
           }),
         if (info != null && info.sources.length > 1)
-          PlayerControlAction(Icons.hd_rounded, "Source".tl, (context) async {
+          PlayerControlAction(PhosphorIconsBold.highDefinition, "Source".tl, (context) async {
             var i = await pick(context, "Source".tl, {
               for (int i = 0; i < info.sources.length; i++)
                 i: info.sources[i].name,
             }, sourceIndex);
             if (i != null) playback.pickStream(i);
           }),
-        PlayerControlAction(Icons.speed_rounded, "Speed".tl, (context) async {
+        PlayerControlAction(PhosphorIconsBold.gauge, "Speed".tl, (context) async {
           var r = await pick(context, "Speed".tl, {
             for (var r in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0])
               r: '${r}x',
@@ -1458,12 +1459,12 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         }),
         if (active != null)
           PlayerControlAction(
-            Icons.auto_awesome_rounded,
+            PhosphorIconsBold.sparkle,
             "Anime4K".tl,
             pickAnime4k,
           ),
         if (p != null && tracks.audio.length > 3)
-          PlayerControlAction(Icons.audiotrack_rounded, "Audio Track".tl, (
+          PlayerControlAction(PhosphorIconsBold.musicNote, "Audio Track".tl, (
             context,
           ) async {
             var id = await pick(context, "Audio Track".tl, {
@@ -1472,7 +1473,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             if (id != null) p.selectAudioTrack(id);
           }),
         if (p != null && tracks.subtitle.length > 2)
-          PlayerControlAction(Icons.closed_caption_rounded, "Subtitle".tl, (
+          PlayerControlAction(PhosphorIconsBold.closedCaptioning, "Subtitle".tl, (
             context,
           ) async {
             var id = await pick(context, "Subtitle".tl, {
@@ -1481,12 +1482,12 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             if (id != null) p.selectSubtitleTrack(id);
           }),
         PlayerControlAction(
-          Icons.tune_rounded,
+          PhosphorIconsBold.slidersHorizontal,
           "Player Settings".tl,
           showPlayerSettings,
         ),
         if (App.isMobile)
-          PlayerControlAction(Icons.lock_rounded, "Lock".tl, (_) => lock()),
+          PlayerControlAction(PhosphorIconsBold.lock, "Lock".tl, (_) => lock()),
       ],
     );
   }
@@ -1732,7 +1733,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
               _startAirborneSeek(airborneUndo, undo: true);
             }
           },
-          icon: Icons.undo_rounded,
+          icon: PhosphorIconsBold.arrowUUpLeft,
           label: 'Return to previous position'.tl,
         ) : null;
     Widget view;
@@ -1804,7 +1805,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
               bottom: 64,
               child: MediaPill(
                 onTap: skipCurrent,
-                icon: Icons.skip_next_rounded,
+                icon: PhosphorIconsFill.skipForward,
                 label: skipLabel(currentSkip!),
               ),
             ),
@@ -1885,15 +1886,15 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         child: Row(
           children: [
             if (c.onBack != null)
-              MediaRoundButton(icon: Icons.arrow_back_rounded,
+              MediaRoundButton(icon: PhosphorIconsBold.arrowLeft,
                 onPressed: c.onBack, tooltip: 'Back'.tl, size: 40),
-            MediaRoundButton(icon: Icons.skip_previous_rounded,
+            MediaRoundButton(icon: PhosphorIconsFill.skipBack,
               onPressed: c.onPrevious, tooltip: 'Previous chapter'.tl, size: 40),
-            MediaRoundButton(icon: Icons.skip_next_rounded,
+            MediaRoundButton(icon: PhosphorIconsFill.skipForward,
               onPressed: c.onNext, tooltip: 'Next chapter'.tl, size: 40),
             const Spacer(),
             PopupMenuButton<PlayerControlAction>(
-              icon: const Icon(Icons.more_vert,
+              icon: const Icon(PhosphorIconsBold.dotsThreeVertical,
                 color: MediaOverlayColors.content),
               itemBuilder: (_) => [
                 for (var action in c.actions)
@@ -1922,7 +1923,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             ignoring: !showUnlock,
             child: MediaPill(
               tooltip: 'Unlock'.tl,
-              icon: Icons.lock_open_rounded,
+              icon: PhosphorIconsBold.lockOpen,
               onTap: () => setState(() => isLocked = false),
               // Clear of a landscape iPhone's Dynamic Island or notch.
             ).paddingLeft(24 + MediaQuery.paddingOf(context).left),
@@ -2028,7 +2029,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       ),
       if (info != null && info.sources.length > 1)
         SectionCard(
-          icon: Icons.hd_outlined,
+          icon: PhosphorIconsRegular.highDefinition,
           title: "Source".tl,
           body: Wrap(
             spacing: 8,
@@ -2052,7 +2053,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              const AppIconBox(Icons.live_tv_outlined, size: 36),
+              const AppIconBox(PhosphorIconsRegular.televisionSimple, size: 36),
               const SizedBox(width: 12),
               Expanded(child: Text(playingSource, style: ts.s14)),
               Text(
@@ -2062,7 +2063,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                 ),
               ),
               Icon(
-                Icons.chevron_right_rounded,
+                PhosphorIconsBold.caretRight,
                 color: context.colorScheme.onSurfaceVariant,
               ),
             ],
@@ -2074,7 +2075,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
           padding: const EdgeInsets.all(16),
           child: Row(
             children: [
-              const AppIconBox(Icons.live_tv_outlined, size: 36),
+              const AppIconBox(PhosphorIconsRegular.televisionSimple, size: 36),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -2092,7 +2093,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                 ),
               ),
               Icon(
-                Icons.chevron_right_rounded,
+                PhosphorIconsBold.caretRight,
                 color: context.colorScheme.onSurfaceVariant,
               ),
             ],
@@ -2186,7 +2187,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
   Widget buildEpisodesCard(int count, Widget body) {
     return SectionCard(
-      icon: Icons.playlist_play_rounded,
+      icon: PhosphorIconsBold.playlist,
       title: "Episodes".tl,
       leadingActions: [
         Text(

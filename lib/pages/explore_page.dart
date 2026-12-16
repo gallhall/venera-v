@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -135,7 +136,7 @@ class _ExplorePageState extends State<ExplorePage>
       key: const Key("FAB"),
       onPressed: refresh,
       tooltip: "Refresh".tl,
-      child: const Icon(Icons.refresh),
+      child: const Icon(PhosphorIconsRegular.arrowClockwise),
     ),
   );
 
@@ -175,7 +176,7 @@ class _ExplorePageState extends State<ExplorePage>
     return Center(
       child: SingleChildScrollView(
         child: AppEmptyView(
-          icon: Icons.explore_outlined,
+          icon: PhosphorIconsRegular.compass,
           text: msg,
           action: FilledButton.tonal(onPressed: onTap, child: Text("Manage".tl)),
         ),
@@ -196,7 +197,7 @@ class _ExplorePageState extends State<ExplorePage>
         tabs: pages.map((e) => buildTab(e)).toList(),
         controller: controller,
         actionButton: TabActionButton(
-          icon: const Icon(Icons.add),
+          icon: const Icon(PhosphorIconsRegular.plus),
           text: "Add".tl,
           onPressed: addPage,
         ),
@@ -496,7 +497,7 @@ Iterable<Widget> _buildExplorePagePart(
                   part.viewMore!.jump(context);
                 },
                 label: Text("View more".tl),
-                icon: const Icon(Icons.chevron_right, size: 20),
+                icon: const Icon(PhosphorIconsRegular.caretRight, size: 20),
                 iconAlignment: IconAlignment.end,
               ),
           ],

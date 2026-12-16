@@ -1,3 +1,4 @@
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/foundation/res.dart';
 import 'package:flutter/material.dart';
 import 'package:venera/components/components.dart';
@@ -228,7 +229,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
       isLabelVisible: count > 0,
       backgroundColor: context.colorScheme.primary,
       textColor: context.colorScheme.onPrimary,
-      child: const Icon(Icons.tune_outlined),
+      child: const Icon(PhosphorIconsRegular.slidersHorizontal),
     );
     if (context.width >= 600 && source != null) {
       return Tooltip(
@@ -375,7 +376,7 @@ class _SuggestionsState extends State<_Suggestions> {
         ),
         trailing: IconButton(
           tooltip: "Fill".tl,
-          icon: const Icon(Icons.north_west_outlined),
+          icon: const Icon(PhosphorIconsRegular.arrowUpLeft),
           onPressed: () => onSelected(value.left, value.right),
         ),
         onTap: () => onSelected(value.left, value.right),
@@ -385,12 +386,12 @@ class _SuggestionsState extends State<_Suggestions> {
     return Column(
       children: [
         ListTile(
-          leading: const Icon(Icons.hub_outlined),
+          leading: const Icon(PhosphorIconsRegular.graph),
           title: Text("Suggestions".tl),
           trailing: Tooltip(
             message: "Clear".tl,
             child: IconButton(
-              icon: const Icon(Icons.clear_all_outlined),
+              icon: const Icon(PhosphorIconsRegular.eraser),
               onPressed: () {
                 widget.controller.suggestions.clear();
                 widget.controller.remove();
@@ -499,7 +500,7 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SectionCard(
-            icon: Icons.manage_search_outlined,
+            icon: PhosphorIconsRegular.magnifyingGlassPlus,
             dense: true,
             title: "Search in".tl,
             body: Wrap(
@@ -567,7 +568,7 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
 
     return SectionCard(
       dense: true,
-      icon: Icons.tune_outlined,
+      icon: PhosphorIconsRegular.slidersHorizontal,
       title: "Search options".tl,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

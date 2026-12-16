@@ -106,7 +106,7 @@ class AppLoadingView extends StatelessWidget {
         height: size,
         child: MediaQuery.disableAnimationsOf(context)
             ? Icon(
-                Icons.hourglass_top_outlined,
+                PhosphorIconsRegular.hourglassHigh,
                 size: size,
                 color: context.colorScheme.primary,
                 semanticLabel: 'Loading'.tl,
@@ -220,7 +220,7 @@ class AppErrorView extends StatelessWidget {
                   ? CrossAxisAlignment.start
                   : CrossAxisAlignment.center,
               children: [
-                Icon(Icons.error_outline, size: 18, color: colors.error),
+                Icon(PhosphorIconsRegular.warningCircle, size: 18, color: colors.error),
                 const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: stacked
@@ -248,7 +248,7 @@ class AppErrorView extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               AppIconBox(
-                Icons.error_outline,
+                PhosphorIconsRegular.warningCircle,
                 size: 52,
                 color: colors.errorContainer,
                 iconColor: colors.onErrorContainer,
@@ -283,7 +283,7 @@ class AppErrorView extends StatelessWidget {
                     FilledButton.icon(
                       onPressed: onRetry,
                       icon: Icon(
-                        verify ? Icons.verified_user_outlined : Icons.refresh,
+                        verify ? PhosphorIconsRegular.shieldCheck : PhosphorIconsRegular.arrowClockwise,
                       ),
                       label: Text(label),
                     ),
@@ -356,12 +356,12 @@ class AppEmptyView extends StatelessWidget {
   const AppEmptyView({
     super.key,
     required this.text,
-    this.icon = Icons.inbox_outlined,
+    this.icon = PhosphorIconsRegular.tray,
     this.action,
   }) : _inline = false;
 
   const AppEmptyView.inline(this.text, {super.key})
-    : icon = Icons.inbox_outlined,
+    : icon = PhosphorIconsRegular.tray,
       action = null,
       _inline = true;
 

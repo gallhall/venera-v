@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
@@ -459,7 +460,7 @@ class _VideoTestPageState extends State<VideoTestPage> {
             dense: true,
             selected: selectedCase == i,
             leading: Icon(
-              selectedCase == i ? Icons.play_circle : Icons.play_arrow,
+              selectedCase == i ? PhosphorIconsFill.playCircle : PhosphorIconsFill.play,
             ),
             title: Text(_testCases[i].name.tl),
             onTap: () => playCase(i),
@@ -528,7 +529,7 @@ class _VideoTestPageState extends State<VideoTestPage> {
             ListTile(
               dense: true,
               selected: playInfo != null,
-              leading: const Icon(Icons.play_arrow),
+              leading: const Icon(PhosphorIconsFill.play),
               title: Text("Play".tl),
               onTap: () => playEpisode(null),
             )
@@ -537,7 +538,7 @@ class _VideoTestPageState extends State<VideoTestPage> {
               ListTile(
                 dense: true,
                 selected: playInfo != null && playingEp == e.key,
-                leading: const Icon(Icons.play_arrow),
+                leading: const Icon(PhosphorIconsFill.play),
                 title: Text(e.value),
                 subtitle: Text(e.key),
                 onTap: () => playEpisode(e.key),

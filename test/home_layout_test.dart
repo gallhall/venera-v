@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
@@ -48,10 +49,10 @@ void main() {
           .value,
       0.4,
     );
-    await tester.tap(find.byIcon(Icons.menu_book_outlined));
+    await tester.tap(find.byIcon(PhosphorIconsRegular.bookOpen));
     expect(resume, 1);
     expect(details, 0);
-    await tester.tap(find.byIcon(Icons.image_outlined));
+    await tester.tap(find.byIcon(PhosphorIconsRegular.image));
     expect(details, 1);
   });
 
@@ -82,7 +83,7 @@ void main() {
     expect(bar.bottom, cover.bottom);
     expect(bar.left, record.left);
     expect(bar.right, tester.getRect(find.byType(AppCard)).right - 28);
-    expect(tester.getCenter(find.byIcon(Icons.play_arrow)).dy, record.center.dy);
+    expect(tester.getCenter(find.byIcon(PhosphorIconsFill.play)).dy, record.center.dy);
   });
 
   testWidgets('shortcut aligns updates without repeating the label', (
@@ -143,7 +144,7 @@ void main() {
         ),
       ),
     );
-    await tester.tap(find.byIcon(Icons.downloading));
+    await tester.tap(find.byIcon(PhosphorIconsRegular.arrowCircleDown));
     await tester.longPress(find.text('Local'));
     await tester.tap(find.text('Local'));
     expect(downloads, 2);

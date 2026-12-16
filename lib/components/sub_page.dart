@@ -299,7 +299,7 @@ class SubPageBackButton extends StatelessWidget {
     final panel = SubPage.isPanel(context);
     return IconButton(
       tooltip: panel ? "Close".tl : "Back".tl,
-      icon: Icon(panel ? Icons.close_outlined : Icons.arrow_back_outlined),
+      icon: Icon(panel ? PhosphorIconsRegular.x : PhosphorIconsRegular.arrowLeft),
       onPressed: () => Navigator.maybePop(context),
     );
   }

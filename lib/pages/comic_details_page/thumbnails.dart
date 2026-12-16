@@ -67,7 +67,7 @@ class _ComicThumbnailsState extends State<_ComicThumbnails> {
   @override
   Widget build(BuildContext context) {
     return SliverSectionCard(
-      icon: Icons.photo_library_outlined,
+      icon: PhosphorIconsRegular.images,
       title: "Preview".tl,
       collapseKey: 'thumbnails',
       slivers: [

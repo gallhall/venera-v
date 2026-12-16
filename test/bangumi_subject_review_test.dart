@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/foundation/bangumi/bangumi.dart';
 import 'package:venera/network/app_dio.dart';
 import 'package:venera/pages/bangumi/bangumi_panel.dart';
@@ -168,10 +169,10 @@ void main() {
         ),
       )..pending = request.future;
       await _openEditor(tester, api);
-      expect(find.byIcon(Icons.star), findsNWidgets(6));
+      expect(find.byIcon(PhosphorIconsFill.star), findsNWidgets(6));
       await tester.tap(find.byTooltip('8 / 10'));
       await tester.pumpAndSettle();
-      expect(find.byIcon(Icons.star), findsNWidgets(8));
+      expect(find.byIcon(PhosphorIconsFill.star), findsNWidgets(8));
       await tester.tap(find.widgetWithText(FilledButton, 'Save'.tl));
       await tester.pump();
       await tester.tapAt(const Offset(20, 24));

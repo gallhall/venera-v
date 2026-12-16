@@ -309,7 +309,7 @@ class __DNSOverridesState extends State<_DNSOverrides> {
                       .add((TextEditingController(), TextEditingController()));
                 });
               },
-              icon: const Icon(Icons.add),
+              icon: const Icon(PhosphorIconsRegular.plus),
               label: Text("Add".tl),
             ),
           ],
@@ -367,7 +367,7 @@ class __DNSOverridesState extends State<_DNSOverrides> {
           ),
           IconButton(
             tooltip: 'Delete'.tl,
-            icon: const Icon(Icons.delete_outline),
+            icon: const Icon(PhosphorIconsRegular.trash),
             onPressed: () {
               setState(() {
                 overrides.removeAt(index);

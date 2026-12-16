@@ -1,3 +1,4 @@
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'dart:convert';
 import 'dart:io' as io;
@@ -32,10 +33,10 @@ class ComicSourcePage extends StatelessWidget {
 }
 
 enum _SourceGroup {
-  comics('comics', 'Comics', Icons.menu_book_outlined),
-  video('video', 'Video', Icons.live_tv_outlined),
-  kazumi('kazumi', 'Kazumi Rules', Icons.movie_filter_outlined),
-  animeko('animeko', 'Animeko Sources', Icons.subscriptions_outlined);
+  comics('comics', 'Comics', PhosphorIconsRegular.bookOpen),
+  video('video', 'Video', PhosphorIconsRegular.televisionSimple),
+  kazumi('kazumi', 'Kazumi Rules', PhosphorIconsRegular.filmSlate),
+  animeko('animeko', 'Animeko Sources', PhosphorIconsRegular.videoCamera);
 
   const _SourceGroup(this.id, this.title, this.icon);
 
@@ -254,7 +255,7 @@ class _BodyState extends State<_Body> {
                       ? null
                       : () => _toggleAllGroups(anyExpanded),
                   icon: Icon(
-                    anyExpanded ? Icons.unfold_less : Icons.unfold_more,
+                    anyExpanded ? PhosphorIconsRegular.caretDoubleUp : PhosphorIconsRegular.caretUpDown,
                   ),
                   tooltip: anyExpanded ? 'Collapse all'.tl : 'Expand all'.tl,
                 ),
@@ -370,7 +371,7 @@ class _BodyState extends State<_Body> {
                       borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
                     child: Icon(
-                      Icons.dashboard_customize_outlined,
+                      PhosphorIconsRegular.layout,
                       color: context.colorScheme.onPrimaryContainer,
                     ),
                   ),
@@ -385,11 +386,11 @@ class _BodyState extends State<_Body> {
                   hint: 'https://...',
                 ).copyWith(
                   labelText: 'Source URL'.tl,
-                  prefixIcon: const Icon(Icons.link_outlined),
+                  prefixIcon: const Icon(PhosphorIconsRegular.link),
                   suffixIcon: IconButton(
                     tooltip: 'Add'.tl,
                     onPressed: () => handleAddSource(url),
-                    icon: const Icon(Icons.arrow_forward),
+                    icon: const Icon(PhosphorIconsRegular.arrowRight),
                   ),
                 ),
                 onChanged: (value) => url = value,
@@ -401,7 +402,7 @@ class _BodyState extends State<_Body> {
                 runSpacing: 8,
                 children: [
                   FilledButton.tonalIcon(
-                    icon: const Icon(Icons.article_outlined),
+                    icon: const Icon(PhosphorIconsRegular.article),
                     label: Text('Comic Source list'.tl),
                     onPressed: () => showSubPage(
                       App.rootContext,
@@ -409,7 +410,7 @@ class _BodyState extends State<_Body> {
                     ),
                   ),
                   FilledButton.tonalIcon(
-                    icon: const Icon(Icons.movie_filter_outlined),
+                    icon: const Icon(PhosphorIconsRegular.filmSlate),
                     label: Text('Kazumi Rules'.tl),
                     onPressed: () => showSubPage(
                       App.rootContext,
@@ -417,7 +418,7 @@ class _BodyState extends State<_Body> {
                     ),
                   ),
                   FilledButton.tonalIcon(
-                    icon: const Icon(Icons.subscriptions_outlined),
+                    icon: const Icon(PhosphorIconsRegular.videoCamera),
                     label: Text('Animeko Sources'.tl),
                     onPressed: () => showSubPage(
                       App.rootContext,
@@ -425,12 +426,12 @@ class _BodyState extends State<_Body> {
                     ),
                   ),
                   FilledButton.tonalIcon(
-                    icon: const Icon(Icons.file_open_outlined),
+                    icon: const Icon(PhosphorIconsRegular.file),
                     label: Text('Use a config file'.tl),
                     onPressed: _selectFile,
                   ),
                   FilledButton.tonalIcon(
-                    icon: const Icon(Icons.help_outline),
+                    icon: const Icon(PhosphorIconsRegular.question),
                     label: Text('Help'.tl),
                     onPressed: help,
                   ),
@@ -628,7 +629,7 @@ class _ComicSourceListState extends State<_ComicSourceList> {
     return SourceRepoPage(
       title: 'Comic Source list'.tl,
       showInstallAll: false,
-      icon: Icons.source_outlined,
+      icon: PhosphorIconsRegular.folderSimple,
       urlLabel: 'Repo URL'.tl,
       controller: controller,
       defaultUrl: defaultSourceListUrl,
@@ -654,7 +655,7 @@ class _ComicSourceListState extends State<_ComicSourceList> {
         return SourceRepoEntry(
           key: key,
           name: item['name'] as String,
-          icon: isVideo ? Icons.live_tv_outlined : Icons.menu_book_outlined,
+          icon: isVideo ? PhosphorIconsRegular.televisionSimple : PhosphorIconsRegular.bookOpen,
           badges: [(isVideo ? 'Video' : 'Comic').tl, version],
           description: item['description']?.toString(),
           status: () {
@@ -846,7 +847,7 @@ class _CheckUpdatesButtonState extends State<_CheckUpdatesButton> {
               height: 18,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
-          : Icon(Icons.update_outlined),
+          : Icon(PhosphorIconsRegular.arrowsClockwise),
       label: Text("Check updates".tl),
       onPressed: check,
     );
@@ -959,8 +960,8 @@ class _ComicSourceCardState extends State<_ComicSourceCard> {
                   opacity: enabled ? 1 : 0.5,
                   child: AppIconBox(
                     source.isVideoSource
-                        ? Icons.live_tv_outlined
-                        : Icons.menu_book_outlined,
+                        ? PhosphorIconsRegular.televisionSimple
+                        : PhosphorIconsRegular.bookOpen,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -1027,12 +1028,12 @@ class _ComicSourceCardState extends State<_ComicSourceCard> {
                       color: hasUpdate ? context.colorScheme.primary
                           : context.colorScheme.onSurfaceVariant,
                       entries: [
-                        MenuEntry(text: 'Edit'.tl, icon: Icons.edit_note_outlined,
+                        MenuEntry(text: 'Edit'.tl, icon: PhosphorIconsRegular.notePencil,
                           onClick: () => widget.edit(source)),
-                        MenuEntry(text: 'Update'.tl, icon: Icons.update_outlined,
+                        MenuEntry(text: 'Update'.tl, icon: PhosphorIconsRegular.arrowsClockwise,
                           color: hasUpdate ? context.colorScheme.primary : null,
                           onClick: () => widget.update(source)),
-                        MenuEntry(text: 'Delete'.tl, icon: Icons.delete_outline,
+                        MenuEntry(text: 'Delete'.tl, icon: PhosphorIconsRegular.trash,
                           color: context.colorScheme.error,
                           onClick: () => widget.delete(source)),
                       ],
@@ -1047,7 +1048,7 @@ class _ComicSourceCardState extends State<_ComicSourceCard> {
               maintainState: true,
               shape: const Border(),
               collapsedShape: const Border(),
-              leading: const Icon(Icons.tune_outlined),
+              leading: const Icon(PhosphorIconsRegular.slidersHorizontal),
               title: Text('Settings'.tl),
               children: [...buildSourceSettings(), ..._buildAccount()],
             ),
@@ -1112,7 +1113,7 @@ class _ComicSourceCardState extends State<_ComicSourceCard> {
             ),
             trailing: IconButton(
               tooltip: 'Edit'.tl,
-              icon: const Icon(Icons.edit_outlined),
+              icon: const Icon(PhosphorIconsRegular.pencilSimple),
               onPressed: () {
                 showInputDialog(
                   context: context,
@@ -1148,7 +1149,7 @@ class _ComicSourceCardState extends State<_ComicSourceCard> {
     if (!logged) {
       yield ListTile(
         title: Text("Log in".tl),
-        trailing: const Icon(Icons.chevron_right),
+        trailing: const Icon(PhosphorIconsRegular.caretRight),
         onTap: () async {
           await context.to(
             () => _LoginPage(config: source.account!, source: source),
@@ -1201,7 +1202,7 @@ class _ComicSourceCardState extends State<_ComicSourceCard> {
                   dimension: 24,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : const Icon(Icons.refresh),
+              : const Icon(PhosphorIconsRegular.arrowClockwise),
         );
       }
       yield ListTile(
@@ -1223,7 +1224,7 @@ class _ComicSourceCardState extends State<_ComicSourceCard> {
           ComicSourceManager().notifyStateChange();
           setState(() {});
         },
-        trailing: const Icon(Icons.logout),
+        trailing: const Icon(PhosphorIconsRegular.signOut),
       );
     }
   }
@@ -1304,7 +1305,7 @@ class _LoginPageState extends State<_LoginPage> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Icon(Icons.error_outline),
+                      const Icon(PhosphorIconsRegular.warningCircle),
                       const SizedBox(width: 8),
                       Text("Login with password is disabled".tl),
                     ],
@@ -1347,7 +1348,7 @@ class _LoginPageState extends State<_LoginPage> {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(Icons.link_outlined),
+                        const Icon(PhosphorIconsRegular.link),
                         const SizedBox(width: 8),
                         Text("Create Account".tl),
                       ],
@@ -1366,7 +1367,7 @@ class _LoginPageState extends State<_LoginPage> {
       if (username.isEmpty || password.isEmpty) {
         showToast(
           message: "Cannot be empty".tl,
-          icon: const Icon(Icons.error_outline),
+          icon: const Icon(PhosphorIconsRegular.warningCircle),
           context: context,
         );
         return;

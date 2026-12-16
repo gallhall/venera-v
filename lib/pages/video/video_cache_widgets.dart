@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -186,7 +187,7 @@ class _CacheSubjectPickerState extends State<_CacheSubjectPicker> {
       Padding(padding: const EdgeInsets.all(AppSpacing.md), child: TextField(
         controller: query, onSubmitted: (_) => search(),
         decoration: InputDecoration(hintText: 'Search'.tl,
-          suffixIcon: IconButton(tooltip: 'Search'.tl, icon: const Icon(Icons.search), onPressed: search)))),
+          suffixIcon: IconButton(tooltip: 'Search'.tl, icon: const Icon(PhosphorIconsRegular.magnifyingGlass), onPressed: search)))),
       Expanded(child: loading ? const AppLoadingView() : error != null
         ? AppErrorView(message: error.toString(), retry: search)
         : ListView(children: [
@@ -275,9 +276,9 @@ class VideoCacheEpisodeRow extends StatelessWidget {
           Text(title, style: ts.s14.copyWith(fontWeight: FontWeight.w600)),
           const SizedBox(height: AppSpacing.xs),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(entry.completed ? Icons.check_circle_outline : entry.failure != null
-              ? Icons.error_outline : entry.paused ? Icons.pause_circle_outline
-              : Icons.downloading_outlined, size: 16,
+            Icon(entry.completed ? PhosphorIconsRegular.checkCircle : entry.failure != null
+              ? PhosphorIconsRegular.warningCircle : entry.paused ? PhosphorIconsRegular.pauseCircle
+              : PhosphorIconsRegular.arrowCircleDown, size: 16,
               color: entry.failure == null ? context.colorScheme.onSurfaceVariant : context.colorScheme.error),
             const SizedBox(width: AppSpacing.xs),
             Expanded(child: Text('$status \u00b7 ${bytesToReadableString(entry.size)}', style: ts.s12)),

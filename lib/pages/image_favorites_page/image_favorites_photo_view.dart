@@ -192,7 +192,7 @@ class _ImageFavoritesPhotoViewState extends State<ImageFavoritesPhotoView> {
               children: [
                 IconButton(
                   tooltip: 'Close'.tl,
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(PhosphorIconsRegular.x),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
                 const SizedBox(width: 4),
@@ -209,7 +209,7 @@ class _ImageFavoritesPhotoViewState extends State<ImageFavoritesPhotoView> {
                 ),
                 IconButton(
                   tooltip: 'More'.tl,
-                  icon: const Icon(Icons.more_vert),
+                  icon: const Icon(PhosphorIconsRegular.dotsThreeVertical),
                   onPressed: showMenu,
                 ),
               ],
@@ -223,7 +223,7 @@ class _ImageFavoritesPhotoViewState extends State<ImageFavoritesPhotoView> {
   void showMenu() {
     showMenuX(context, Offset(context.width, context.padding.top), [
       MenuEntry(
-        icon: Icons.image_outlined,
+        icon: PhosphorIconsRegular.image,
         text: "Save Image".tl,
         onClick: () async {
           var temp = images[currentPage];
@@ -235,7 +235,7 @@ class _ImageFavoritesPhotoViewState extends State<ImageFavoritesPhotoView> {
         },
       ),
       MenuEntry(
-        icon: Icons.menu_book_outlined,
+        icon: PhosphorIconsRegular.bookOpen,
         text: "Read".tl,
         onClick: () async {
           var comic = widget.comic;

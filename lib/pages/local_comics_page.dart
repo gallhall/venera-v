@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -88,7 +89,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
   Widget buildMultiSelectMenu() {
     return MenuButton(entries: [
       MenuEntry(
-        icon: Icons.delete_outline,
+        icon: PhosphorIconsRegular.trash,
         text: "Delete".tl,
         onClick: () {
           deleteComics(selectedComics.keys.toList()).then((value) {
@@ -102,7 +103,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
         },
       ),
       MenuEntry(
-        icon: Icons.favorite_border,
+        icon: PhosphorIconsRegular.bookmarkSimple,
         text: "Add to favorites".tl,
         onClick: () {
           addFavorite(selectedComics.keys.toList());
@@ -110,7 +111,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
       ),
       if (selectedComics.length == 1 && !App.isAndroid && !App.isIOS)
         MenuEntry(
-          icon: Icons.folder_open_outlined,
+          icon: PhosphorIconsRegular.folderOpen,
           text: "Open Folder".tl,
           onClick: () {
             openComicFolder(selectedComics.keys.first);
@@ -118,7 +119,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
         ),
       if (selectedComics.length == 1)
         MenuEntry(
-          icon: Icons.chrome_reader_mode_outlined,
+          icon: PhosphorIconsRegular.bookOpenText,
           text: "View Detail".tl,
           onClick: () {
             context.to(() => ComicPage(
@@ -130,17 +131,17 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
       if (selectedComics.isNotEmpty)
         ...exportActions(selectedComics.keys.toList()),
       MenuEntry(
-        icon: Icons.select_all_outlined,
+        icon: PhosphorIconsRegular.selectionAll,
         text: "Select All".tl,
         onClick: selectAll,
       ),
       MenuEntry(
-        icon: Icons.deselect_outlined,
+        icon: PhosphorIconsRegular.selectionSlash,
         text: "Deselect".tl,
         onClick: deSelect,
       ),
       MenuEntry(
-        icon: Icons.flip_outlined,
+        icon: PhosphorIconsRegular.flipHorizontal,
         text: "Invert Selection".tl,
         onClick: invertSelection,
       ),
@@ -179,7 +180,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
       Tooltip(
         message: "Search".tl,
         child: IconButton(
-          icon: const Icon(Icons.search),
+          icon: const Icon(PhosphorIconsRegular.magnifyingGlass),
           onPressed: () {
             setState(() {
               searchMode = true;
@@ -189,11 +190,11 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
       ),
       Tooltip(
         message: "Sort".tl,
-        child: IconButton(icon: const Icon(Icons.sort), onPressed: sort),
+        child: IconButton(icon: const Icon(PhosphorIconsRegular.sortAscending), onPressed: sort),
       ),
       const LocalImportButton.icon(),
       IconButton(
-        icon: const Icon(Icons.download_outlined),
+        icon: const Icon(PhosphorIconsRegular.downloadSimple),
         tooltip: "Downloads".tl,
         onPressed: () => showSubPage(context, const DownloadingPage()),
       ),
@@ -229,8 +230,8 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
                       }
                     },
                     icon: multiSelectMode
-                        ? const Icon(Icons.close)
-                        : const Icon(Icons.arrow_back),
+                        ? const Icon(PhosphorIconsRegular.x)
+                        : const Icon(PhosphorIconsRegular.arrowLeft),
                   ),
                 ),
                 title: multiSelectMode
@@ -260,8 +261,8 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
                   message: multiSelectMode ? "Cancel".tl : "Cancel".tl,
                   child: IconButton(
                     icon: multiSelectMode
-                        ? const Icon(Icons.close)
-                        : const Icon(Icons.close),
+                        ? const Icon(PhosphorIconsRegular.x)
+                        : const Icon(PhosphorIconsRegular.x),
                     onPressed: () {
                       if (multiSelectMode) {
                         setState(() {
@@ -312,7 +313,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const AppIconBox(Icons.folder_outlined, size: 56),
+                      const AppIconBox(PhosphorIconsRegular.folder, size: 56),
                       const SizedBox(height: 16),
                       Text(
                         "No local comics".tl,
@@ -362,14 +363,14 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
                 return [
                   if (!App.isAndroid && !App.isIOS)
                     MenuEntry(
-                      icon: Icons.folder_open_outlined,
+                      icon: PhosphorIconsRegular.folderOpen,
                       text: "Open Folder".tl,
                       onClick: () {
                         openComicFolder(c as LocalComic);
                       },
                     ),
                   MenuEntry(
-                    icon: Icons.delete_outlined,
+                    icon: PhosphorIconsRegular.trash,
                     text: "Delete".tl,
                     onClick: () {
                       deleteComics([c as LocalComic]).then((value) {
@@ -480,7 +481,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
     return [
       if (videos.isNotEmpty)
         MenuEntry(
-          icon: Icons.movie_outlined,
+          icon: PhosphorIconsRegular.filmStrip,
           text: "Export Video".tl,
           onClick: () {
             exportVideos(context, videos);
@@ -493,21 +494,21 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
   List<MenuEntry> comicExportActions(List<LocalComic> comics) {
     return [
       MenuEntry(
-        icon: Icons.outbox_outlined,
+        icon: PhosphorIconsRegular.export,
         text: "Export as cbz".tl,
         onClick: () {
           exportComics(comics, CBZ.export, ".cbz");
         },
       ),
       MenuEntry(
-        icon: Icons.picture_as_pdf_outlined,
+        icon: PhosphorIconsRegular.filePdf,
         text: "Export as pdf".tl,
         onClick: () async {
           exportComics(comics, createPdfFromComicIsolate, ".pdf");
         },
       ),
       MenuEntry(
-        icon: Icons.import_contacts_outlined,
+        icon: PhosphorIconsRegular.bookOpen,
         text: "Export as epub".tl,
         onClick: () async {
           exportComics(comics, createEpubWithLocalComic, ".epub");

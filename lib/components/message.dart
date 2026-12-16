@@ -415,7 +415,7 @@ class ContentDialog extends StatelessWidget {
                     IconButton(
                       tooltip: 'Close'.tl,
                       onPressed: dismissible ? context.pop : null,
-                      icon: const Icon(Icons.close),
+                      icon: const Icon(PhosphorIconsRegular.x),
                     ),
                 ],
               ),

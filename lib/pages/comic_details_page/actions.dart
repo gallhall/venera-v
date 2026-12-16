@@ -279,7 +279,7 @@ abstract mixin class _ComicPageActions {
         ),
         [
           MenuEntry(
-            icon: Icons.copy_outlined,
+            icon: PhosphorIconsRegular.copy,
             text: "Copy Title".tl,
             onClick: () {
               Clipboard.setData(ClipboardData(text: comic.title));
@@ -287,7 +287,7 @@ abstract mixin class _ComicPageActions {
             },
           ),
           MenuEntry(
-            icon: Icons.copy_outlined,
+            icon: PhosphorIconsRegular.copy,
             text: "Copy ID".tl,
             onClick: () {
               Clipboard.setData(ClipboardData(text: comic.id));
@@ -296,7 +296,7 @@ abstract mixin class _ComicPageActions {
           ),
           if (comic.url != null)
             MenuEntry(
-              icon: Icons.link_outlined,
+              icon: PhosphorIconsRegular.link,
               text: "Copy URL".tl,
               onClick: () {
                 Clipboard.setData(ClipboardData(text: comic.url!));
@@ -305,7 +305,7 @@ abstract mixin class _ComicPageActions {
             ),
           if (comic.url != null)
             MenuEntry(
-              icon: Icons.open_in_browser_outlined,
+              icon: PhosphorIconsRegular.browser,
               text: "Open in Browser".tl,
               onClick: () {
                 launchUrlString(comic.url!);

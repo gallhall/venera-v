@@ -112,7 +112,7 @@ class ComicTile extends StatelessWidget {
     var item = WatchLaterItem.fromComic(comic);
     var added = WatchLater().contains(item.id, item.type);
     return MenuEntry(
-      icon: added ? Icons.watch_later : Icons.watch_later_outlined,
+      icon: added ? PhosphorIconsFill.clock : PhosphorIconsRegular.clock,
       text: added ? 'Remove from Watch Later'.tl : 'Watch Later'.tl,
       onClick: () => toggleWatchLater(item),
     );
@@ -124,7 +124,7 @@ class ComicTile extends StatelessWidget {
       location,
       [
         MenuEntry(
-          icon: Icons.chrome_reader_mode_outlined,
+          icon: PhosphorIconsRegular.bookOpenText,
           text: 'Details'.tl,
           onClick: () {
             App.mainNavigatorKey?.currentContext?.to(
@@ -139,7 +139,7 @@ class ComicTile extends StatelessWidget {
           },
         ),
         MenuEntry(
-          icon: Icons.copy_outlined,
+          icon: PhosphorIconsRegular.copy,
           text: 'Copy Title'.tl,
           onClick: () {
             Clipboard.setData(ClipboardData(text: comic.title));
@@ -147,7 +147,7 @@ class ComicTile extends StatelessWidget {
           },
         ),
         MenuEntry(
-          icon: Icons.stars_outlined,
+          icon: PhosphorIconsRegular.shootingStar,
           text: 'Add to favorites'.tl,
           onClick: () {
             addFavorite([comic]);
@@ -156,7 +156,7 @@ class ComicTile extends StatelessWidget {
         _watchLaterEntry(),
         if (!ComicType.fromKey(comic.sourceKey).isBangumi)
           MenuEntry(
-            icon: Icons.block_outlined,
+            icon: PhosphorIconsRegular.prohibit,
             text: 'Block'.tl,
             onClick: () => block(context),
           ),
@@ -211,7 +211,7 @@ class ComicTile extends StatelessWidget {
                     width: 22,
                     color: context.colorScheme.primary,
                     child: Icon(
-                      Icons.bookmark,
+                      PhosphorIconsFill.bookmarkSimple,
                       size: 14,
                       color: context.colorScheme.onPrimary,
                     ),
@@ -948,7 +948,7 @@ class _SliverGridComics extends StatelessWidget {
                         ? Align(
                             alignment: Alignment.topRight,
                             child: Icon(
-                              Icons.check_circle,
+                              PhosphorIconsFill.checkCircle,
                               color: context.colorScheme.primary,
                             ).padding(const EdgeInsets.all(8)),
                           )
@@ -1099,7 +1099,7 @@ class ComicListState extends State<ComicList> {
               ? () => _goTo(_page - 1)
               : null,
           tooltip: "Back".tl,
-          icon: const Icon(Icons.chevron_left),
+          icon: const Icon(PhosphorIconsRegular.caretLeft),
         ),
         Expanded(
           child: Center(
@@ -1165,7 +1165,7 @@ class ComicListState extends State<ComicList> {
               ? () => _goTo(_page + 1)
               : null,
           tooltip: "Next".tl,
-          icon: const Icon(Icons.chevron_right),
+          icon: const Icon(PhosphorIconsRegular.caretRight),
         ),
       ],
     ).paddingVertical(8).paddingHorizontal(16);
@@ -1369,14 +1369,14 @@ class _Star extends StatelessWidget {
       child: Stack(
         children: [
           Icon(
-            Icons.star_outline,
+            PhosphorIconsRegular.star,
             size: size,
             color: context.colorScheme.primary,
           ),
           ClipRect(
             clipper: _StarClipper(value),
             child: Icon(
-              Icons.star,
+              PhosphorIconsFill.star,
               size: size,
               color: context.colorScheme.primary,
             ),
@@ -1519,7 +1519,7 @@ class _RatingWidgetState extends State<RatingWidget> {
     List<Widget> children = [];
     for (int i = 0; i < full; i++) {
       children.add(Icon(
-        Icons.star,
+        PhosphorIconsFill.star,
         size: widget.size,
         color: context.colorScheme.secondary,
       ));
@@ -1535,7 +1535,7 @@ class _RatingWidgetState extends State<RatingWidget> {
       children.add(ClipRect(
         clipper: _SMClipper(rating: star() * widget.size),
         child: Icon(
-          Icons.star,
+          PhosphorIconsFill.star,
           size: widget.size,
           color: context.colorScheme.secondary,
         ),
@@ -1549,7 +1549,7 @@ class _RatingWidgetState extends State<RatingWidget> {
     List<Widget> children = [];
     for (int i = 0; i < widget.count; i++) {
       children.add(Icon(
-        Icons.star_border,
+        PhosphorIconsRegular.star,
         size: widget.size,
         color: context.colorScheme.secondary,
       ));

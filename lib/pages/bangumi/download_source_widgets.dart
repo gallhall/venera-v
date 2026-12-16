@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/bangumi/bangumi.dart';
@@ -50,7 +51,7 @@ class DownloadModeMenu extends StatelessWidget {
                   if (item.key != online) onChanged?.call(item.key);
                 },
                 trailingIcon: item.key == online
-                    ? Icon(Icons.check, size: 20, color: colors.primary)
+                    ? Icon(PhosphorIconsRegular.check, size: 20, color: colors.primary)
                     : const SizedBox(width: 20),
                 child: Text(item.value),
               ),
@@ -100,7 +101,7 @@ class DownloadModeMenu extends StatelessWidget {
                   turns: open ? 0.5 : 0,
                   duration: AppDuration.motion(context, AppDuration.fast),
                   curve: AppCurves.expand,
-                  child: const Icon(Icons.expand_more, size: 18),
+                  child: const Icon(PhosphorIconsRegular.caretDown, size: 18),
                 ),
               ],
             ),
@@ -165,7 +166,7 @@ class OnlineDownloadResults extends StatelessWidget {
               if (playing) AppBadge('Playing'.tl, highlighted: true),
             ],
           ),
-          trailing: const Icon(Icons.chevron_right, size: 20),
+          trailing: const Icon(PhosphorIconsRegular.caretRight, size: 20),
         ),
       );
       if (playing) {
@@ -220,7 +221,7 @@ class DownloadSourceError extends StatelessWidget {
         style: ts.s12.copyWith(color: context.colorScheme.onSurfaceVariant),
       ),
       trailing: IconButton(
-        icon: const Icon(Icons.refresh),
+        icon: const Icon(PhosphorIconsRegular.arrowClockwise),
         tooltip: 'Retry'.tl,
         onPressed: onRetry,
       ),

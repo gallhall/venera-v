@@ -313,7 +313,7 @@ class _ComicImageState extends State<ComicImage> with WidgetsBindingObserver {
                     });
                     _resolveImage();
                   },
-                  icon: const Icon(Icons.refresh_rounded),
+                  icon: const Icon(PhosphorIconsRegular.arrowClockwise),
                   label: Text('Retry'.tl),
                 ),
                 const SizedBox(

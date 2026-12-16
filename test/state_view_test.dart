@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/res.dart';
@@ -65,7 +66,7 @@ void main() {
       child: ListFooter.loading(),
     )));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.hourglass_top_outlined), findsOneWidget);
+    expect(find.byIcon(PhosphorIconsRegular.hourglassHigh), findsOneWidget);
     expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 

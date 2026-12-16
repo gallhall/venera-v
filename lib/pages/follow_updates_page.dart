@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -77,7 +78,7 @@ class _FollowUpdatesWidgetState
   Widget build(BuildContext context) {
     return SliverToBoxAdapter(
       child: SectionCard(
-        icon: Icons.update_outlined,
+        icon: PhosphorIconsRegular.arrowsClockwise,
         title: 'Follow Updates'.tl,
         collapseKey: 'home_follow_updates',
         onTap: () => context.to(() => const FollowUpdatesPage()),
@@ -191,7 +192,7 @@ class _FollowUpdatesPageState extends AutomaticGlobalState<FollowUpdatesPage> {
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
-            const AppIconBox(Icons.update_outlined, size: 56),
+            const AppIconBox(PhosphorIconsRegular.arrowsClockwise, size: 56),
             const SizedBox(height: 12),
             Text(
               'Not Configured'.tl,
@@ -227,7 +228,7 @@ class _FollowUpdatesPageState extends AutomaticGlobalState<FollowUpdatesPage> {
     return SliverToBoxAdapter(
       child: SectionCard(
         dense: true,
-        icon: Icons.folder_outlined,
+        icon: PhosphorIconsRegular.folder,
         title: folder!,
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -279,7 +280,7 @@ class _FollowUpdatesPageState extends AutomaticGlobalState<FollowUpdatesPage> {
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
               children: [
-                Icon(Icons.update_outlined),
+                Icon(PhosphorIconsRegular.arrowsClockwise),
                 const SizedBox(width: 8),
                 Text(
                   "Updates".tl,
@@ -289,7 +290,7 @@ class _FollowUpdatesPageState extends AutomaticGlobalState<FollowUpdatesPage> {
                 if (updatedComics.isNotEmpty)
                   IconButton(
                     tooltip: 'Mark all as read'.tl,
-                    icon: Icon(Icons.clear_all_outlined),
+                    icon: Icon(PhosphorIconsRegular.eraser),
                     onPressed: () {
                       showConfirmDialog(
                         context: App.rootContext,
@@ -336,7 +337,7 @@ class _FollowUpdatesPageState extends AutomaticGlobalState<FollowUpdatesPage> {
             padding: const EdgeInsets.symmetric(vertical: 4),
             child: Row(
               children: [
-                Icon(Icons.list_outlined),
+                Icon(PhosphorIconsRegular.list),
                 const SizedBox(width: 8),
                 Text(
                   "All Comics".tl,

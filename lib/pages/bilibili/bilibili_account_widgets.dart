@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/danmaku/bilibili_account.dart';
@@ -68,7 +69,7 @@ class _BilibiliAccountButtonState extends State<BilibiliAccountButton> {
           if (signedIn) return const SizedBox.shrink();
           return TextButton.icon(
             onPressed: onPressed,
-            icon: const Icon(Icons.login),
+            icon: const Icon(PhosphorIconsRegular.signIn),
             label: Text('Sign in to Bilibili'.tl),
           );
         },

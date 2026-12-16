@@ -5,6 +5,7 @@ import 'package:flex_seed_scheme/flex_seed_scheme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/sync/sync_controller.dart';
 import 'package:venera/network/app_dio.dart';
@@ -221,6 +222,12 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       );
     }
     return ThemeData(
+      actionIconTheme: ActionIconThemeData(
+        backButtonIconBuilder: (_) => const Icon(PhosphorIconsRegular.arrowLeft),
+        closeButtonIconBuilder: (_) => const Icon(PhosphorIconsRegular.x),
+        drawerButtonIconBuilder: (_) => const Icon(PhosphorIconsRegular.list),
+        endDrawerButtonIconBuilder: (_) => const Icon(PhosphorIconsRegular.list),
+      ),
       colorScheme: scheme,
       focusColor: scheme.primary.withValues(alpha: 0.16),
       hoverColor: scheme.onSurface.withValues(alpha: 0.06),

@@ -41,7 +41,7 @@ class Select extends StatelessWidget {
           onTap?.call(index);
         }
       },
-      icon: const Icon(Icons.expand_more_outlined, size: 20),
+      icon: const Icon(PhosphorIconsRegular.caretDown, size: 20),
       iconAlignment: IconAlignment.end,
       label: Text(current ?? ' ', style: ts.s14),
     );

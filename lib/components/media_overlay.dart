@@ -311,7 +311,7 @@ class MediaErrorView extends StatelessWidget {
                         child: IconButton(
                           tooltip: backTooltip ?? 'Back'.tl,
                           color: MediaOverlayColors.content,
-                          icon: const Icon(Icons.arrow_back_outlined),
+                          icon: const Icon(PhosphorIconsRegular.arrowLeft),
                           onPressed: onBack,
                         ),
                       ),
