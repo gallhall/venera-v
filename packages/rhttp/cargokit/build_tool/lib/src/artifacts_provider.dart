@@ -3,6 +3,7 @@
 
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:ed25519_edwards/ed25519_edwards.dart';
 import 'package:http/http.dart';
 import 'package:logging/logging.dart';
@@ -64,7 +65,14 @@ class ArtifactProvider {
     }
 
     final rustup = Rustup();
-    for (final target in targets) {
+    for (final target in pendingTargets) {
+      final cache = _releaseCache(target);
+      if (cache != null && await _valid(cache)) {
+        result[target] = [
+          Artifact(path: cache.path, finalFileName: path.basename(cache.path)),
+        ];
+        continue;
+      }
       final builder = RustBuilder(target: target, environment: environment);
       builder.prepare(rustup);
       _log.info('Building ${environment.crateInfo.packageName} for $target');
@@ -92,8 +100,45 @@ class ArtifactProvider {
           .where((element) => File(element.path).existsSync())
           .toList();
       result[target] = artifacts;
+      if (cache != null) {
+        final source = File(path.join(targetDir, path.basename(cache.path)));
+        if (await source.exists()) {
+          await cache.parent.create(recursive: true);
+          await source.copy(cache.path);
+          final digest = await sha256.bind(cache.openRead()).first;
+          await File('${cache.path}.sha256').writeAsString(digest.toString());
+        }
+      }
     }
     return result;
+  }
+
+  // CI keys the directory by native inputs and toolchain. Only reuse the
+  // library consumed by the platform packager, never app or signing outputs.
+  File? _releaseCache(Target target) {
+    final root = Platform.environment['VENERA_RHTTP_CACHE'];
+    if (root == null || root.isEmpty ||
+        environment.configuration != BuildConfiguration.release ||
+        environment.crateInfo.packageName != 'rhttp') return null;
+    final name = switch (target.rust) {
+      'aarch64-apple-ios' => 'librhttp.a',
+      'x86_64-pc-windows-msvc' => 'rhttp.dll',
+      _ when target.rust.contains('linux') => 'librhttp.so',
+      _ => null,
+    };
+    if (name == null) return null;
+    final abi = environment.isAndroid
+        ? '-${environment.androidNdkVersion}-${environment.androidMinSdkVersion}'
+        : '';
+    return File(path.join(root, '${target.rust}$abi', name));
+  }
+
+  Future<bool> _valid(File library) async {
+    final checksum = File('${library.path}.sha256');
+    if (!await checksum.exists() || !await library.exists() ||
+        await library.length() == 0) return false;
+    final digest = await sha256.bind(library.openRead()).first;
+    return digest.toString() == await checksum.readAsString();
   }
 
   Future<Map<Target, List<Artifact>>> _getPrecompiledArtifacts(
