@@ -157,7 +157,6 @@ class Appdata with Init {
 
   Future<void> _pendingImplicitWrites = Future.value();
 
-  @visibleForTesting
   Future<void> get pendingImplicitWrites => _pendingImplicitWrites;
 
   void writeImplicitData() {

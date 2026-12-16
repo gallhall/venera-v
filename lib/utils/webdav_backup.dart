@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/network/network_error.dart';
 import 'package:webdav_client/webdav_client.dart' show Client;
+import 'package:webdav_client/webdav_client.dart' as dav show File;
 
 class WebDavBackupFile implements Comparable<WebDavBackupFile> {
   WebDavBackupFile(this.name) : _parts = _nameFormat.firstMatch(name);
@@ -22,7 +23,10 @@ class WebDavBackupFile implements Comparable<WebDavBackupFile> {
   }
 
   static Future<List<WebDavBackupFile>> list(Client client) async {
-    final entries = await client.readDir('/');
+    return _backups(await client.readDir('/'));
+  }
+
+  static List<WebDavBackupFile> _backups(List<dav.File> entries) {
     return [
       for (final entry in entries)
         if (entry.isDir != true)
@@ -53,7 +57,10 @@ class WebDavBackupFile implements Comparable<WebDavBackupFile> {
         } catch (error) {
           if (attempt >= 2 || !isTransportError(error)) rethrow;
           final delay = Duration(seconds: 1 << attempt);
-          Log.warning('WebDAV backup', 'Retrying upload in ${delay.inSeconds}s');
+          Log.warning(
+            'WebDAV backup',
+            'Retrying upload in ${delay.inSeconds}s',
+          );
           await Future<void>.delayed(delay);
         }
       }
@@ -67,7 +74,8 @@ class WebDavBackupFile implements Comparable<WebDavBackupFile> {
       rethrow;
     }
     try {
-      final files = await list(client);
+      final entries = await client.readDir('/');
+      final files = _backups(entries);
       if (!files.any((file) => file.name == name)) return;
       final older = files.where((file) {
         final fileDay = file.day;
@@ -86,6 +94,24 @@ class WebDavBackupFile implements Comparable<WebDavBackupFile> {
       }
       for (final name in remove) {
         await client.remove(name);
+      }
+      // Reuse the successful listing. Never guess based on the date in the
+      // filename: another device may be writing a backup with an old clock.
+      final cutoff = DateTime.now().subtract(const Duration(days: 7));
+      final staged = RegExp(r'^\d+-\d+\.venera\.[0-9a-f]{12}\.uploading$');
+      for (final entry in entries) {
+        final path = entry.name;
+        if (entry.isDir != false ||
+            path == null ||
+            !staged.hasMatch(path) ||
+            entry.mTime?.isBefore(cutoff) != true) {
+          continue;
+        }
+        try {
+          await client.remove(path);
+        } catch (error, stack) {
+          Log.error('WebDAV backup temporary file', error, stack);
+        }
       }
     } catch (error, stack) {
       // The new snapshot already exists. The next backup can retry rotation.

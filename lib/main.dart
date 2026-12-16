@@ -11,6 +11,7 @@ import 'package:venera/network/app_dio.dart';
 import 'package:venera/pages/auth_page.dart';
 import 'package:venera/pages/main_page.dart';
 import 'package:venera/utils/io.dart';
+import 'package:venera/utils/data_sync.dart';
 import 'package:window_manager/window_manager.dart';
 import 'components/components.dart';
 import 'components/window_frame.dart';
@@ -80,6 +81,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
     }
+    DataSync().resume();
     SyncController().setForeground(true);
   }
 
@@ -107,6 +109,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      unawaited(DataSync().flushPending());
+    }
     RHttpAdapter.handleAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {
       _resumeSync();
