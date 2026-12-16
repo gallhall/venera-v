@@ -7,8 +7,6 @@ DEFINES = (["--dart-define-from-file=dart_defines.json"]
            if os.path.exists("dart_defines.json") else [])
 
 arch = sys.argv[1]
-if "--no-pub" in sys.argv:
-    DEFINES.append("--no-pub")
 debianContent = ''
 desktopContent = ''
 version = ''

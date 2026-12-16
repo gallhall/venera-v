@@ -192,7 +192,6 @@ jobs:
           flutter-version-file: pubspec.yaml
           architecture: arm64
           cache: true
-      - run: flutter pub get
       - name: Build Flutter iOS App
         shell: bash
         run: |
@@ -206,7 +205,7 @@ jobs:
               export CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
             fi
           fi
-          flutter build ios "--$IOS_MODE" --no-pub --no-codesign --dart-define-from-file=dart_defines.json
+          flutter build ios "--$IOS_MODE" --no-codesign --dart-define-from-file=dart_defines.json
       - name: Collect iOS symbols
         if: github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.ios_archive_symbols)
         shell: bash
@@ -318,10 +317,9 @@ jobs:
           flutter-version-file: pubspec.yaml
           architecture: x64
       - name: build
-        run: |
-          flutter pub get
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python windows/build.py --no-pub
+        env:
+          CL: /MP2
+        run: python windows/build.py
       - uses: actions/upload-artifact@v7
         with:
           name: windows_warnings
@@ -369,7 +367,7 @@ jobs:
         run: |
           flutter pub get
           dart run patch/font.dart
-      - run: python3 debian/build.py x64 --no-pub
+      - run: python3 debian/build.py x64
       # flutter_to_arch names the package after the name in pubspec.yaml, which
       # is the Dart package name venera. That clashes with venera's own Arch
       # package, so it runs compiled, with pubspec.yaml naming venera-v (not a
@@ -440,7 +438,7 @@ jobs:
       - name: "Patch font"
         run: |
           dart run patch/font.dart
-      - run: python3 debian/build.py arm64 --no-pub
+      - run: python3 debian/build.py arm64
       - uses: actions/upload-artifact@v7
         with:
           compression-level: 0

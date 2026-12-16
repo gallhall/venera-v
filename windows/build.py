@@ -14,8 +14,6 @@ content = file.read()
 file.close()
 
 # Failures fail the script, so that CI does not upload empty packages.
-if "--no-pub" in sys.argv:
-    DEFINES.append("--no-pub")
 command = ["flutter", "build", "windows"] + DEFINES
 if os.getenv("GITHUB_ACTIONS") == "true":
     temp = Path(os.environ["RUNNER_TEMP"])
