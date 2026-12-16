@@ -35,7 +35,7 @@ void main() {
               playbackSource: active,
               detailErrors: {if (failed) active: 'No episodes'},
               errors: [
-                DownloadSourceError(
+                (
                   source: 'Unavailable',
                   message: 'Unavailable: HTTP 404',
                   onRetry: () => retries++,
@@ -61,6 +61,9 @@ void main() {
       expect(find.text('Playing'), findsNothing);
       expect(top('Active\nNo episodes'), greaterThan(top('Same source')));
       picked = null;
+      await tester.tap(find.byTooltip('Retry').last);
+      expect(retries, 2);
+      expect(picked, isNull);
       await tester.tap(find.byTooltip('Retry').first);
       expect(picked, same(comics.last));
       await render();

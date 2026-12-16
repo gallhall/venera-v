@@ -669,8 +669,7 @@ class _WebdavSettingsState extends State<WebdavSettings> {
       return;
     }
     if (!await showFirstSyncDialog(context)) return;
-    appdata.settings['webdav'] = [url, user, pass];
-    await appdata.saveData(false);
+    await _saveConnection();
     if (!mounted) return;
     SyncController().enable();
     setState(() {});
@@ -695,10 +694,7 @@ class _WebdavSettingsState extends State<WebdavSettings> {
         appdata.implicitData['webdavAutoSync'] == automatic) {
       return;
     }
-    final accountChanged = saved is! List ||
-        !listEquals(saved.take(2).toList(), config.take(2).toList());
-    appdata.settings['webdav'] = config;
-    if (accountChanged) SyncController().accountChanged();
+    SyncController().setConnection(config);
     appdata.settings['disableSyncFields'] = disableSync;
     appdata.implicitData['webdavAutoSync'] = automatic;
     appdata.writeImplicitData();

@@ -573,7 +573,7 @@ class _BangumiDownloadPanelState extends State<BangumiDownloadPanel> {
           settled: matcher?.allSettled != false,
           errors: [
             for (var row in matcher?.rows ?? <SubjectSourceRow>[])
-              if (row.error != null) DownloadSourceError(
+              if (row.error != null) (
                 source: row.source.name, message: row.error!,
                 onRetry: () => matcher!.searchRow(row, keyword: search.text.trim())),
           ],

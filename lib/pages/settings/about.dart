@@ -132,7 +132,7 @@ Future<void> checkUpdateUi([
       await showDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (context) => _AppUpdateDialog(update, packages),
+        builder: (context) => AppUpdateDialog(update, packages),
       );
     } finally {
       _showingUpdateDialog = false;
@@ -147,25 +147,28 @@ Future<void> checkUpdateUi([
   }
 }
 
-class _AppUpdateDialog extends StatefulWidget {
-  const _AppUpdateDialog(this.update, this.packages);
+class AppUpdateDialog extends StatefulWidget {
+  const AppUpdateDialog(this.update, this.packages, {super.key});
 
   final AppUpdate update;
   final List<String> packages;
 
   @override
-  State<_AppUpdateDialog> createState() => _AppUpdateDialogState();
+  State<AppUpdateDialog> createState() => _AppUpdateDialogState();
 }
 
-class _AppUpdateDialogState extends State<_AppUpdateDialog> {
+class _AppUpdateDialogState extends State<AppUpdateDialog> {
   bool _busy = false;
   CancelToken? _download;
+  final _notesToken = CancelToken();
+  late Future<String?> _notes = widget.update.loadReleaseNotes(_notesToken);
   int? _percent;
   File? _file;
   String? _message;
 
   @override
   void dispose() {
+    _notesToken.cancel();
     _download?.cancel();
     super.dispose();
   }
@@ -287,6 +290,20 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
             Text(
               'Version @v is available.'.tlParams({'v': widget.update.version}),
             ),
+            if (!_busy && file == null) ...[
+              const SizedBox(height: 16),
+              Text(
+                'Release notes'.tl,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const SizedBox(height: 6),
+              _UpdateNotes(
+                notes: _notes,
+                retry: () => setState(() {
+                  _notes = widget.update.loadReleaseNotes(_notesToken);
+                }),
+              ),
+            ],
             if (widget.packages.isEmpty) ...[
               const SizedBox(height: 8),
               Text('An update package is unavailable for this device.'.tl),
@@ -336,6 +353,71 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
             ),
         ],
       ),
+    );
+  }
+}
+
+class _UpdateNotes extends StatelessWidget {
+  const _UpdateNotes({required this.notes, required this.retry});
+
+  final Future<String?> notes;
+  final VoidCallback retry;
+
+  // The project's releases use headings, bullets and a platform table.
+  // Render those locally, without opening links or fetching Markdown images.
+  TextSpan _format(String body) {
+    final spans = <TextSpan>[];
+    final heading = RegExp(r'^#{1,6} +');
+    final divider = RegExp(r'^\|(?:\s*:?-{3,}:?\s*\|)+$');
+    final code = RegExp(r'`([^`]+)`');
+    for (var line in const LineSplitter().convert(body)) {
+      if (divider.hasMatch(line.trim())) continue;
+      final title = heading.hasMatch(line);
+      line = line
+          .replaceFirst(heading, '')
+          .replaceFirst(RegExp(r'^[-*] '), '• ');
+      line = line.replaceAllMapped(code, (match) => match[1]!);
+      if (line.startsWith('|') && line.endsWith('|')) {
+        line = line
+            .substring(1, line.length - 1)
+            .split('|')
+            .map((cell) => cell.trim())
+            .join('　');
+      }
+      spans.add(
+        TextSpan(
+          text: spans.isEmpty ? line : '\n$line',
+          style: title ? const TextStyle(fontWeight: FontWeight.w700) : null,
+        ),
+      );
+    }
+    return TextSpan(children: spans);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String?>(
+      future: notes,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const LinearProgressIndicator(minHeight: 2);
+        }
+        if (snapshot.hasError) {
+          return Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('Could not load release notes.'.tl),
+              TextButton(onPressed: retry, child: Text('Retry'.tl)),
+            ],
+          );
+        }
+        final body = snapshot.data;
+        if (body == null) return Text('No release notes for this version.'.tl);
+        return SelectableText.rich(
+          _format(body),
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.55),
+        );
+      },
     );
   }
 }

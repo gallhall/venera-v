@@ -140,6 +140,35 @@ void main() {
       });
     });
 
+    test('changing account resets cooldown and report, rotating password does not', () async {
+      var runs = 0;
+      final c = SyncController.forTest(
+        now: () => DateTime(2026),
+        runner: (_, _) async {
+          runs++;
+          return SyncReport(SyncOutcome.done);
+        },
+      );
+      addTearDown(c.dispose);
+      await c.setAutomatic(true);
+      final report = c.lastReport;
+      expect(report, isNotNull);
+      c.setConnection(['https://example.org', 'user', 'new password']);
+      expect(c.lastReport, same(report));
+      expect(c.automatic, isTrue);
+      await c.syncAutomatically(SyncTrigger.resume);
+      expect(runs, 1);
+      c.setConnection(['https://example.org', 'other', 'new password']);
+      expect(c.lastReport, isNull);
+      expect(c.lastSuccess, isNull);
+      expect(c.automatic, isFalse);
+      await c.setAutomatic(true);
+      expect(runs, 2);
+      c.setConnection(['https://other.example', 'other', 'new password']);
+      expect(c.lastReport, isNull);
+      expect(c.automatic, isFalse);
+    });
+
     test('separate opt-in, no overlap, no repeated sync on quick resume', () async {
       var runs = 0;
       final pending = Completer<SyncReport>();

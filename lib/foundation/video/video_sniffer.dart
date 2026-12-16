@@ -48,6 +48,22 @@ class VideoSniffResult {
   };
 }
 
+/// Native observations for one page. An empty map means that the request
+/// was observed without replayable headers. Null means we do not know.
+class SniffRequestHeaders {
+  final _entries = <String, Map<String, String>>{};
+
+  void record(String url, Map<String, String>? headers) {
+    _entries.remove(url);
+    if (headers == null) return;
+    if (_entries.length >= 1000) _entries.remove(_entries.keys.first);
+    _entries[url] = VideoSniffer.replayHeaders(headers);
+  }
+
+  Map<String, String>? resolve(String url, Map<String, String>? direct) =>
+      direct ?? _entries[url];
+}
+
 /// Opens a web page in a hidden webview and waits for the video stream it
 /// requests, for sites whose player builds the stream url in the page.
 ///
@@ -382,7 +398,7 @@ class VideoSniffer {
     // What the page loaded, for the log when no stream is found.
     var seen = <String>{};
     // Headers of the requests intercepted natively, by url.
-    var intercepted = <String, Map<String, String>>{};
+    final intercepted = SniffRequestHeaders();
     Timer? embeddedTimer;
     var nestedPages = <String>{url};
     LinuxVideoSniffSession? linux;
@@ -435,7 +451,7 @@ class VideoSniffer {
       // Native request headers can preserve an intentionally omitted Referer.
       // With a frame report, derive it from the page and its policy.
       if (App.isAndroid || App.isLinux) {
-        requestHeaders ??= intercepted[streamUrl];
+        requestHeaders = intercepted.resolve(streamUrl, requestHeaders);
       }
       var refererKnown =
           (App.isAndroid || App.isLinux) && requestHeaders != null;
@@ -518,9 +534,7 @@ class VideoSniffer {
       shouldInterceptRequest: (c, request) async {
         if (operation.finished) return null;
         var requestUrl = request.url.toString();
-        if (intercepted.length < 1000) {
-          intercepted[requestUrl] = request.headers ?? const {};
-        }
+        intercepted.record(requestUrl, request.headers);
         found(requestUrl, request.headers, null);
         return null;
       },
@@ -549,13 +563,8 @@ class VideoSniffer {
         // A generic response (e.g. text/plain without a file extension)
         // may only become identifiable when JS reads its playlist body.
         // Keep the final request, including an intentionally absent Referer.
-        if (headers != null) {
-          if (intercepted.length >= 1000 &&
-              !intercepted.containsKey(reported)) {
-            intercepted.remove(intercepted.keys.first);
-          }
-          intercepted[reported] = replayHeaders(headers);
-        }
+        // Script observations lack headers and must not erase a native one.
+        if (headers != null) intercepted.record(reported, headers);
         // For a plain JS request, wait for the actual resource so we can
         // replay its headers and use the final URL after any redirect.
         if (kind == 'request' &&

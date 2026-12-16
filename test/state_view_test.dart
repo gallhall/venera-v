@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/components.dart';
@@ -132,6 +134,42 @@ void main() {
     expect(key.currentState!.haveNextPage, isFalse);
     expect(find.byType(AppErrorView), findsNothing);
   });
+
+  for (final oldFirst in [true, false]) {
+    testWidgets('refresh discards stale pagination, oldFirst=$oldFirst', (tester) async {
+      final key = GlobalKey<_PagedViewState>();
+      final calls = <Completer<Res<List<int>>>>[];
+      await tester.pumpWidget(frame(_PagedView(
+        key: key,
+        load: (page) {
+          final call = Completer<Res<List<int>>>();
+          calls.add(call);
+          return call.future;
+        },
+      )));
+      await tester.pump();
+      calls.first.complete(const Res([1]));
+      await tester.pump();
+      final state = key.currentState!;
+      state.nextPage();
+      state.reset();
+      await tester.pump();
+      expect(calls, hasLength(3));
+      if (oldFirst) {
+        calls[1].complete(const Res([2]));
+        await tester.pump();
+        expect(state.isFirstLoading, isTrue);
+      }
+      calls[2].complete(const Res([3]));
+      await tester.pump();
+      if (!oldFirst) {
+        calls[1].complete(const Res([2]));
+        await tester.pump();
+      }
+      expect(state.data, [3]);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('an empty page ends pagination and reset clears the footer error',
       (tester) async {
