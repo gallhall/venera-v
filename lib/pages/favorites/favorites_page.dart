@@ -92,12 +92,15 @@ class _FavoritesPageState extends State<FavoritesPage> {
             top: 0,
             bottom: 0,
             duration: AppDuration.motion(context, AppDuration.standard),
+            curve: AppCurves.layout,
             child: ExcludeFocus(
               excluding: context.width <= _kTwoPanelChangeWidth,
               child: (const _LeftBar()).fixWidth(_kLeftBarWidth),
             ),
           ),
-          Positioned(
+          AnimatedPositioned(
+            duration: AppDuration.motion(context, AppDuration.standard),
+            curve: AppCurves.layout,
             top: 0,
             left: context.width <= _kTwoPanelChangeWidth ? 0 : _kLeftBarWidth,
             right: 0,
@@ -116,6 +119,8 @@ class _FavoritesPageState extends State<FavoritesPage> {
 
   void showFolderSelector() {
     Navigator.of(App.rootContext).push(PageRouteBuilder(
+      transitionDuration: AppDuration.motion(context, AppDuration.page),
+      reverseTransitionDuration: AppDuration.motion(context, AppDuration.layout),
       barrierDismissible: true,
       fullscreenDialog: true,
       opaque: false,
@@ -146,7 +151,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
         return SlideTransition(
           position: offset.animate(CurvedAnimation(
             parent: animation,
-            curve: Curves.fastOutSlowIn,
+            curve: AppCurves.panel,
           )),
           child: child,
         );

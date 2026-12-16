@@ -50,10 +50,10 @@ class _CommentsPartState extends State<_CommentsPart> {
             icon: const Icon(Icons.chevron_left),
             onPressed: () {
               if (scrollController.hasClients) {
-                scrollController.animateTo(
-                  scrollController.position.pixels - 340,
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.ease,
+                AppMotion.scrollTo(
+                  context,
+                  scrollController,
+                  scrollController.offset - 340,
                 );
               }
             },
@@ -65,10 +65,10 @@ class _CommentsPartState extends State<_CommentsPart> {
             icon: const Icon(Icons.chevron_right),
             onPressed: () {
               if (scrollController.hasClients) {
-                scrollController.animateTo(
-                  scrollController.position.pixels + 340,
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.ease,
+                AppMotion.scrollTo(
+                  context,
+                  scrollController,
+                  scrollController.offset + 340,
                 );
               }
             },

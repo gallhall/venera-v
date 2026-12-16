@@ -44,11 +44,7 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
 
   void toTop() {
     if (scrollController.hasClients) {
-      scrollController.animateTo(
-        0,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeInOut,
-      );
+      AppMotion.scrollTo(context, scrollController, 0);
     }
   }
 

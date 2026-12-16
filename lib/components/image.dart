@@ -81,6 +81,8 @@ class _AnimatedImageState extends State<AnimatedImage>
   late bool _invertColors;
   int? _frameNumber;
   bool _wasSynchronouslyLoaded = false;
+  bool _fadeFirstFrame = false;
+  bool _reducedMotion = false;
   late DisposableBuildContext<State<AnimatedImage>> _scrollAwareContext;
   Object? _lastException;
   ImageStreamCompleterHandle? _completerHandle;
@@ -109,6 +111,8 @@ class _AnimatedImageState extends State<AnimatedImage>
 
   @override
   void didChangeDependencies() {
+    _reducedMotion = MediaQuery.disableAnimationsOf(context);
+    if (_reducedMotion) _fadeFirstFrame = false;
     _updateInvertColors();
     _resolveImage();
 
@@ -185,6 +189,10 @@ class _AnimatedImageState extends State<AnimatedImage>
 
   void _handleImageFrame(ImageInfo imageInfo, bool synchronousCall) {
     setState(() {
+      if (_frameNumber == null) {
+        _fadeFirstFrame =
+            !_reducedMotion && !synchronousCall && _imageInfo == null;
+      }
       _replaceImage(info: imageInfo);
       _loadingProgress = null;
       _lastException = null;
@@ -228,6 +236,7 @@ class _AnimatedImageState extends State<AnimatedImage>
     setState(() {
       _loadingProgress = null;
       _frameNumber = null;
+      _fadeFirstFrame = false;
       _wasSynchronouslyLoaded = false;
     });
 
@@ -326,9 +335,17 @@ class _AnimatedImageState extends State<AnimatedImage>
       result = const Center();
     }
 
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 200),
-      reverseDuration: const Duration(milliseconds: 200),
+    // Never hold on to the previous image while its ImageInfo is disposed.
+    // Only fade the first asynchronous frame, not cache hits or GIF frames.
+    if (!_fadeFirstFrame) return result;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: AppDuration.fast,
+      curve: AppCurves.fade,
+      builder: (context, opacity, child) => Opacity(
+        opacity: opacity,
+        child: child,
+      ),
       child: result,
     );
   }

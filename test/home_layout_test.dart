@@ -248,6 +248,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(HeroControllerScope.of(key.currentContext!), same(hero));
     expect(find.text('page 0'), findsOneWidget);
+    final nav = find.byKey(key);
+    expect(tester.getTopLeft(nav).dx, 224);
+    tester.view.physicalSize = const Size(1100, 800);
+    await tester.pump();
+    await tester.pump(AppDuration.layout ~/ 2);
+    final mid = tester.getTopLeft(nav).dx;
+    expect(mid, inExclusiveRange(72, 224));
+    tester.view.physicalSize = const Size(1400, 800);
+    await tester.pump();
+    expect(tester.getTopLeft(nav).dx, closeTo(mid, 0.01));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(nav).dx, 224);
+    tester.view.physicalSize = const Size(390, 800);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 165));
+    expect(NaviPane.bottomBarHeight.value, inExclusiveRange(0, 64));
+    await tester.pumpAndSettle();
+    expect(NaviPane.bottomBarHeight.value, 64);
+    expect(HeroControllerScope.of(key.currentContext!), same(hero));
   });
 
   testWidgets('bottom selection stretches, reverses smoothly and settles', (

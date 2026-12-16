@@ -369,16 +369,7 @@ class _AppTabBarState extends State<AppTabBar> {
       final position = scrollController.position;
       final x = tab.localToGlobal(Offset.zero, ancestor: content).dx;
       final offset = x - (position.viewportDimension - tab.size.width) / 2;
-      final target = offset.clamp(position.minScrollExtent, position.maxScrollExtent);
-      if (MediaQuery.disableAnimationsOf(context)) {
-        scrollController.jumpTo(target);
-      } else {
-        scrollController.animateTo(
-          target,
-          duration: AppDuration.standard,
-          curve: Curves.easeInOut,
-        );
-      }
+      AppMotion.scrollTo(context, scrollController, offset);
     });
   }
 

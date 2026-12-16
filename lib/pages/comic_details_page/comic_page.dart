@@ -310,11 +310,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
       floatingActionButton: showFAB
           ? FloatingActionButton(
               onPressed: () {
-                scrollController.animateTo(
-                  0,
-                  duration: const Duration(milliseconds: 200),
-                  curve: Curves.ease,
-                );
+                AppMotion.scrollTo(context, scrollController, 0);
               },
               child: const Icon(Icons.arrow_upward),
             )
@@ -347,7 +343,8 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
               solid: showAppbarTitle,
               title: AnimatedOpacity(
                 opacity: showAppbarTitle ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 200),
+                duration: AppDuration.motion(context, AppDuration.standard),
+                curve: AppCurves.fade,
                 child: Text(comic.title),
               ),
               actions: [

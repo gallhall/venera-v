@@ -935,7 +935,7 @@ class _SliverGridComics extends StatelessWidget {
               Positioned.fill(
                 child: IgnorePointer(
                   child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
+                    duration: AppDuration.motion(context, AppDuration.feedback),
                     decoration: BoxDecoration(
                       color: isSelected
                           ? context.colorScheme.primaryContainer.withValues(

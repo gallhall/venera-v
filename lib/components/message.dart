@@ -221,6 +221,7 @@ Future<void> showConfirmDialog({
 }) {
   return showDialog(
     context: context,
+    animationStyle: AppMotion.dialogStyle(context),
     builder: (context) => ContentDialog(
       title: title,
       content: contentWidget ??
@@ -484,6 +485,7 @@ Future<void> showInputDialog({
 
   return showDialog(
     context: context,
+    animationStyle: AppMotion.dialogStyle(context),
     builder: (context) {
       return StatefulBuilder(
         builder: (context, setState) {
@@ -560,6 +562,7 @@ void showInfoDialog({
 }) {
   showDialog(
     context: context,
+    animationStyle: AppMotion.dialogStyle(context),
     builder: (context) {
       return ContentDialog(
         title: title,

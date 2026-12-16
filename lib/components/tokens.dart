@@ -21,14 +21,3 @@ abstract final class AppSpacing {
   /// Horizontal page gutter.
   static const double gutter = 16;
 }
-
-/// Shared animation timings.
-abstract final class AppDuration {
-  static const fast = Duration(milliseconds: 160);
-  static const overlay = Duration(milliseconds: 180);
-  static const standard = Duration(milliseconds: 200);
-  static const layout = Duration(milliseconds: 250);
-
-  static Duration motion(BuildContext context, Duration duration) =>
-      MediaQuery.disableAnimationsOf(context) ? Duration.zero : duration;
-}

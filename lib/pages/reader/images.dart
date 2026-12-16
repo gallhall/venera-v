@@ -467,8 +467,8 @@ class _GalleryModeState extends State<_GalleryMode>
     }
     return controller.animateToPage(
       page,
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.ease,
+      duration: AppDuration.readerTurn,
+      curve: AppCurves.pageTurn,
     );
   }
 
@@ -744,8 +744,8 @@ class _ContinuousModeState extends State<_ContinuousMode>
       _advanceWhenLoaded = false;
       itemScrollController.scrollTo(
         index: chain!.indexOf(next, 1),
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.ease,
+        duration: AppDuration.readerTurn,
+        curve: AppCurves.pageTurn,
       );
     } else {
       _advanceWhenLoaded = true;
@@ -762,8 +762,8 @@ class _ContinuousModeState extends State<_ContinuousMode>
     }
     itemScrollController.scrollTo(
       index: chain!.indexOf(previous.chapter, previous.images.length),
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.ease,
+      duration: AppDuration.readerTurn,
+      curve: AppCurves.pageTurn,
     );
     return true;
   }
@@ -949,7 +949,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
     var afterOffset = (_futurePosition! - currentLocation).abs();
     if (_futurePosition == old) return;
     var target = _futurePosition!;
-    var duration = const Duration(milliseconds: 160);
+    var duration = AppDuration.fast;
     if (afterOffset < beforeOffset) {
       duration = duration * (afterOffset / beforeOffset);
       if (duration < Duration(milliseconds: 10)) {
@@ -1328,8 +1328,8 @@ class _ContinuousModeState extends State<_ContinuousMode>
   Future<void> animateToPage(int page) {
     return itemScrollController.scrollTo(
       index: _indexOfPage(page),
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.ease,
+      duration: AppDuration.readerTurn,
+      curve: AppCurves.pageTurn,
     );
   }
 
@@ -1436,14 +1436,14 @@ class _ContinuousModeState extends State<_ContinuousMode>
       }
       scrollController.animateTo(
         scrollController.offset + context.height * 0.25,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.ease,
+        duration: AppDuration.readerTurn,
+        curve: AppCurves.pageTurn,
       );
     } else if (forward == false) {
       scrollController.animateTo(
         scrollController.offset - context.height * 0.25,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.ease,
+        duration: AppDuration.readerTurn,
+        curve: AppCurves.pageTurn,
       );
     }
   }

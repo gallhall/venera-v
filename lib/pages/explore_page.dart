@@ -257,14 +257,19 @@ class _ExplorePageState extends State<ExplorePage>
           bottom: context.padding.bottom + AppSpacing.lg,
           child: AnimatedSwitcher(
             duration: AppDuration.motion(context, AppDuration.fast),
-            reverseDuration: AppDuration.motion(context, AppDuration.fast),
+            reverseDuration: AppDuration.motion(context, AppDuration.dismiss),
+            switchInCurve: AppCurves.panel,
+            switchOutCurve: AppCurves.fade,
             child: showFB ? buildFAB() : const SizedBox(),
             transitionBuilder: (widget, animation) {
               var tween = Tween<Offset>(
-                  begin: const Offset(0, 1), end: const Offset(0, 0));
-              return SlideTransition(
-                position: tween.animate(animation),
-                child: widget,
+                  begin: const Offset(0, 0.25), end: Offset.zero);
+              return FadeTransition(
+                opacity: animation,
+                child: SlideTransition(
+                  position: tween.animate(animation),
+                  child: widget,
+                ),
               );
             },
           ),
@@ -381,10 +386,10 @@ class _SingleExplorePageState extends AutomaticGlobalState<_SingleExplorePage>
 
   void toTop() {
     if (scrollController.hasClients) {
-      scrollController.animateTo(
+      AppMotion.scrollTo(
+        context,
+        scrollController,
         scrollController.position.minScrollExtent,
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeInOut,
       );
     }
   }

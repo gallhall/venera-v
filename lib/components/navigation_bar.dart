@@ -125,7 +125,7 @@ class NaviPaneState extends State<NaviPane>
       NaviPane.bottomBarHeight.value = controller.value < 2 &&
               (outerRoute?.isCurrent ?? true) &&
               (mainRoute?.isCurrent ?? false)
-          ? _kBottomBarHeight
+          ? _kBottomBarHeight * (2 - controller.value)
           : 0;
     });
   }
@@ -150,7 +150,7 @@ class NaviPaneState extends State<NaviPane>
   void initState() {
     controller = AnimationController(
       duration: AppDuration.layout,
-      lowerBound: 0,
+      lowerBound: 1,
       upperBound: 3,
       vsync: this,
     );
@@ -172,7 +172,7 @@ class NaviPaneState extends State<NaviPane>
 
   double targetFormContext(BuildContext context) {
     var width = MediaQuery.of(context).size.width;
-    double target = 0;
+    double target = 1;
     if (width > changePoint) {
       target = 2;
     }
@@ -185,21 +185,23 @@ class NaviPaneState extends State<NaviPane>
   double? animationTarget;
 
   void onRebuild(BuildContext context) {
-    double target = targetFormContext(context);
-    if (controller.value != target || animationTarget != target) {
-      if (controller.isAnimating) {
-        if (animationTarget == target) {
-          return;
-        } else {
-          controller.stop();
-        }
-      }
-      controller.animateTo(
-        target,
-        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : null,
-      );
-      animationTarget = target;
+    final target = targetFormContext(context);
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    if (animationTarget == target && (!reduced || !controller.isAnimating)) {
+      return;
     }
+    final initial = animationTarget == null;
+    animationTarget = target;
+    if (initial || reduced) {
+      controller.value = target;
+      return;
+    }
+    // Use the same progress for the rail, labels and content inset.
+    controller.animateTo(
+      target,
+      duration: AppDuration.layout,
+      curve: AppCurves.layout,
+    );
   }
 
   @override
@@ -388,7 +390,7 @@ class NaviPaneState extends State<NaviPane>
                       (index) => _SideNaviWidget(
                         enabled: currentPage == index,
                         entry: widget.paneItems[index],
-                        showTitle: value == 3,
+                        expansion: (value - 2).clamp(0.0, 1.0),
                         onTap: () {
                           updatePage(index);
                         },
@@ -401,7 +403,7 @@ class NaviPaneState extends State<NaviPane>
                       widget.paneActions.length,
                       (index) => _PaneActionWidget(
                         entry: widget.paneActions[index],
-                        showTitle: value == 3,
+                        expansion: (value - 2).clamp(0.0, 1.0),
                         key: ValueKey(index + widget.paneItems.length),
                       ),
                     ),
@@ -422,7 +424,7 @@ class _SideNaviWidget extends StatelessWidget {
     required this.enabled,
     required this.entry,
     required this.onTap,
-    required this.showTitle,
+    required this.expansion,
     super.key,
   });
 
@@ -432,7 +434,7 @@ class _SideNaviWidget extends StatelessWidget {
 
   final VoidCallback onTap;
 
-  final bool showTitle;
+  final double expansion;
 
   @override
   Widget build(BuildContext context) {
@@ -441,12 +443,13 @@ class _SideNaviWidget extends StatelessWidget {
         ? colors.onSecondaryContainer
         : colors.onSurfaceVariant;
     final icon = Icon(enabled ? entry.activeIcon : entry.icon, color: foreground);
+    final horizontal = expansion >= 0.5;
     final label = Text(
       entry.label,
       maxLines: 1,
-      overflow: showTitle ? TextOverflow.ellipsis : null,
+      overflow: horizontal ? TextOverflow.ellipsis : null,
       softWrap: false,
-      style: (showTitle ? ts.s14 : ts.s12).copyWith(
+      style: (horizontal ? ts.s14 : ts.s12).copyWith(
         color: foreground,
         fontWeight: enabled ? FontWeight.w600 : FontWeight.w500,
       ),
@@ -463,24 +466,43 @@ class _SideNaviWidget extends StatelessWidget {
           borderRadius: radius,
           onTap: onTap,
           child: SizedBox(
-            height: MediaQuery.textScalerOf(context).scale(showTitle ? 48 : 64),
-            child: showTitle
-                ? Row(
-                    children: [
-                      icon,
-                      const SizedBox(width: AppSpacing.md),
-                      Expanded(child: label),
-                    ],
-                  ).paddingHorizontal(AppSpacing.lg)
-                : Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      icon,
-                      const SizedBox(height: AppSpacing.xs),
-                      FittedBox(fit: BoxFit.scaleDown, child: label)
-                          .paddingHorizontal(AppSpacing.xs),
-                    ],
+            width: double.infinity,
+            height: MediaQuery.textScalerOf(context).scale(64 - 16 * expansion),
+            child: Stack(
+              alignment: AlignmentDirectional.centerStart,
+              children: [
+                SizedBox(
+                  width: 56,
+                  child: Transform.translate(
+                    offset: Offset(0, -10 * (1 - expansion)),
+                    child: icon,
                   ),
+                ),
+                // Switch label placement while it is transparent.
+                Opacity(
+                  opacity: (2 * expansion - 1).abs(),
+                  alwaysIncludeSemantics: true,
+                  child: horizontal
+                      ? Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            start: 52,
+                            end: AppSpacing.lg,
+                          ),
+                          child: label,
+                        )
+                      : SizedBox(
+                          width: 56,
+                          child: Transform.translate(
+                            offset: const Offset(0, 14),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: label,
+                            ).paddingHorizontal(AppSpacing.xs),
+                          ),
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -491,13 +513,13 @@ class _SideNaviWidget extends StatelessWidget {
 class _PaneActionWidget extends StatelessWidget {
   const _PaneActionWidget({
     required this.entry,
-    required this.showTitle,
+    required this.expansion,
     super.key,
   });
 
   final PaneActionEntry entry;
 
-  final bool showTitle;
+  final double expansion;
 
   @override
   Widget build(BuildContext context) {
@@ -509,7 +531,7 @@ class _PaneActionWidget extends StatelessWidget {
         activeIcon: entry.icon,
       ),
       onTap: entry.onTap,
-      showTitle: showTitle,
+      expansion: expansion,
     );
   }
 }
@@ -533,7 +555,7 @@ class _BottomNavigationState extends State<_BottomNavigation>
     with SingleTickerProviderStateMixin {
   late final _motion = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 400),
+    duration: AppDuration.bottomSelection,
     value: 1,
   );
   late double _from = widget.selected.toDouble();
@@ -548,8 +570,11 @@ class _BottomNavigationState extends State<_BottomNavigation>
   }
 
   // Measure travel in tab widths so resizing never changes the destination.
-  double _position(int target) =>
-      ui.lerpDouble(_from, target, Curves.easeInOutCubic.transform(_motion.value))!;
+  double _position(int target) => ui.lerpDouble(
+    _from,
+    target,
+    AppCurves.bottomSelection.transform(_motion.value),
+  )!;
 
   double _stretch(int target) {
     final t = _motion.value;
@@ -814,6 +839,20 @@ class _NaviMainViewState extends State<_NaviMainView> {
 
   late bool _showAppBar = state.controller.value < 2;
 
+  Widget _compactBar(Widget bar, Alignment alignment) {
+    return AnimatedBuilder(
+      animation: state.controller,
+      child: bar,
+      builder: (context, child) => ClipRect(
+        child: Align(
+          alignment: alignment,
+          heightFactor: (2 - state.controller.value).clamp(0.0, 1.0),
+          child: child,
+        ),
+      ),
+    );
+  }
+
   void _onLayoutChanged() {
     final showAppBar = state.controller.value < 2;
     if (showAppBar != _showAppBar) {
@@ -844,7 +883,11 @@ class _NaviMainViewState extends State<_NaviMainView> {
     var shouldShowAppBar = _showAppBar;
     return Column(
       children: [
-        if (shouldShowAppBar) state.buildTop().paddingTop(context.padding.top),
+        if (shouldShowAppBar)
+          _compactBar(
+            state.buildTop().paddingTop(context.padding.top),
+            Alignment.bottomCenter,
+          ),
         Expanded(
           child: MediaQuery.removePadding(
             context: context,
@@ -852,14 +895,19 @@ class _NaviMainViewState extends State<_NaviMainView> {
             removeBottom: shouldShowAppBar,
             child: AnimatedSwitcher(
               duration: AppDuration.motion(context, AppDuration.fast),
+              switchInCurve: AppCurves.fade,
+              switchOutCurve: AppCurves.fade,
               child: state.buildMainViewContent(),
             ),
           ),
         ),
         if (shouldShowAppBar)
-          ColoredBox(
-            color: context.colorScheme.surfaceContainerLow,
-            child: state.buildBottom().paddingBottom(context.padding.bottom),
+          _compactBar(
+            ColoredBox(
+              color: context.colorScheme.surfaceContainerLow,
+              child: state.buildBottom().paddingBottom(context.padding.bottom),
+            ),
+            Alignment.topCenter,
           ),
       ],
     );

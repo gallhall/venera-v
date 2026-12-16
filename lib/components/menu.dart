@@ -30,6 +30,11 @@ class _MenuRoute<T> extends PopupRoute<T> {
   @override
   final Duration transitionDuration;
 
+  @override
+  Duration get reverseTransitionDuration => transitionDuration == Duration.zero
+      ? Duration.zero
+      : AppDuration.dismiss;
+
   late final _nodes = List.generate(entries.length, (_) => FocusNode());
 
   @override
@@ -111,7 +116,7 @@ class _MenuRoute<T> extends PopupRoute<T> {
                 Tween(
                   begin: 0.96,
                   end: 1.0,
-                ).chain(CurveTween(curve: Curves.easeOutCubic)),
+                ).chain(CurveTween(curve: AppCurves.menuScale)),
               ),
               alignment: Alignment(
                 location.dx > size.width / 2 ? 1 : -1,
@@ -183,7 +188,7 @@ class _MenuRoute<T> extends PopupRoute<T> {
     if (transitionDuration == Duration.zero) return child;
     return FadeTransition(
       opacity: animation.drive(
-        Tween<double>(begin: 0, end: 1).chain(CurveTween(curve: Curves.ease)),
+        Tween<double>(begin: 0, end: 1).chain(CurveTween(curve: AppCurves.fade)),
       ),
       child: child,
     );

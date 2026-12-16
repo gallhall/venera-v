@@ -986,7 +986,7 @@ class __AnimatedDownloadingIconState extends State<_AnimatedDownloadingIcon>
     _controller = AnimationController(
       lowerBound: -1,
       vsync: this,
-      duration: const Duration(milliseconds: 2000),
+      duration: AppDuration.downloadCycle,
     )..repeat();
   }
 
@@ -1037,6 +1037,7 @@ class ImageFavorites extends StatefulWidget {
 }
 
 class _ImageFavoritesState extends State<ImageFavorites> {
+  final _chartKey = GlobalKey();
   ImageFavoritesComputed? get imageFavoritesCompute => widget.computed;
   int displayType = 0;
 
@@ -1083,51 +1084,105 @@ class _ImageFavoritesState extends State<ImageFavorites> {
       ),
     );
   }
-  Future<void> selectType(int type) async {
-    setState(() {
-      displayType = type;
+  void selectType(int type) {
+    if (type == displayType) return;
+    setState(() => displayType = type);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final chart = _chartKey.currentContext;
+      if (!mounted || chart == null || displayType != type) return;
+      Scrollable.ensureVisible(
+        chart,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        duration: AppDuration.motion(context, AppDuration.standard),
+        curve: AppCurves.scroll,
+      );
     });
-    await Future.delayed(const Duration(milliseconds: 20));
-    if (!mounted) {
-      return;
-    }
-    var scrollController = ScrollState.of(context).controller;
-    scrollController.animateTo(
-      scrollController.position.maxScrollExtent,
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.ease,
-    );
   }
 
   Widget buildChart(List<TextWithCount> data) {
     if (data.isEmpty) {
       return const SizedBox();
     }
-    var maxCount = data.map((e) => e.count).reduce((a, b) => a > b ? a : b);
+    return KeyedSubtree(
+      key: _chartKey,
+      child: _FavoritesChart(
+        key: ValueKey(displayType),
+        data: data,
+        enableTranslation: displayType != 2,
+      ),
+    );
+  }
+}
+
+class _FavoritesChart extends StatefulWidget {
+  const _FavoritesChart({
+    super.key,
+    required this.data,
+    required this.enableTranslation,
+  });
+
+  final List<TextWithCount> data;
+  final bool enableTranslation;
+
+  @override
+  State<_FavoritesChart> createState() => _FavoritesChartState();
+}
+
+class _FavoritesChartState extends State<_FavoritesChart>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(
+    vsync: this,
+    duration: AppDuration.layout,
+  );
+  late final _growth = _controller.drive(CurveTween(curve: AppCurves.panel));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    } else if (_controller.isDismissed) {
+      _controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxCount = widget.data
+        .map((e) => e.count)
+        .reduce((a, b) => a > b ? a : b);
     return ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: 164),
+      constraints: const BoxConstraints(maxHeight: 164),
       child: SingleChildScrollView(
         child: Column(
-          key: ValueKey(displayType),
-          children: data.map((e) {
-            return _ChartLine(
-              text: e.text,
-              count: e.count,
-              maxCount: maxCount,
-              enableTranslation: displayType != 2,
-              onTap: (text) {
-                context.to(() => ImageFavoritesPage(initialKeyword: text));
-              },
-            );
-          }).toList(),
+          children: [
+            for (final item in widget.data)
+              _ChartLine(
+                growth: _growth,
+                text: item.text,
+                count: item.count,
+                maxCount: maxCount,
+                enableTranslation: widget.enableTranslation,
+                onTap: (text) {
+                  context.to(() => ImageFavoritesPage(initialKeyword: text));
+                },
+              ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _ChartLine extends StatefulWidget {
+class _ChartLine extends StatelessWidget {
   const _ChartLine({
+    required this.growth,
     required this.text,
     required this.count,
     required this.maxCount,
@@ -1145,82 +1200,59 @@ class _ChartLine extends StatefulWidget {
 
   final void Function(String text)? onTap;
 
-  @override
-  State<_ChartLine> createState() => __ChartLineState();
-}
-
-class __ChartLineState extends State<_ChartLine>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 200),
-      value: 0,
-    )..forward();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
+  final Animation<double> growth;
 
   @override
   Widget build(BuildContext context) {
-    var text = widget.text;
-    var enableTranslation =
-        App.locale.countryCode == 'CN' && widget.enableTranslation;
-    if (enableTranslation) {
-      text = text.translateTagsToCN;
+    var label = text;
+    if (App.locale.countryCode == 'CN' && enableTranslation) {
+      label = label.translateTagsToCN;
     }
-    if (widget.enableTranslation && text.contains(':')) {
-      text = text.split(':').last;
+    if (enableTranslation && label.contains(':')) {
+      label = label.split(':').last;
     }
     return Row(
       children: [
         InkWell(
           borderRadius: BorderRadius.circular(AppRadius.xs),
           onTap: () {
-            widget.onTap?.call(widget.text);
+            onTap?.call(text);
           },
-          child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis)
+          child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis)
               .paddingHorizontal(4)
               .toAlign(Alignment.centerLeft)
               .fixWidth(MediaQuery.textScalerOf(context).scale(context.width > 600 ? 120 : 80)),
         ),
         const SizedBox(width: 8),
         Expanded(
-          child: LayoutBuilder(
-            builder: (context, constrains) {
-              var width = constrains.maxWidth * widget.count / widget.maxCount;
-              return AnimatedBuilder(
-                animation: _controller,
-                builder: (context, child) {
-                  return Container(
-                    width: width * _controller.value,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(AppRadius.xs),
-                      gradient: LinearGradient(
-                        colors: [
-                          context.colorScheme.primaryContainer,
-                          context.colorScheme.primary,
-                        ],
-                      ),
-                    ),
-                  ).toAlign(Alignment.centerLeft);
-                },
-              );
-            },
+          child: FractionallySizedBox(
+            alignment: Alignment.centerLeft,
+            widthFactor: maxCount > 0 ? count / maxCount : 0,
+            child: AnimatedBuilder(
+              animation: growth,
+              builder: (context, bar) => Transform.scale(
+                scaleX: growth.value,
+                alignment: Alignment.centerLeft,
+                child: bar,
+              ),
+              child: Container(
+                height: 18,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(AppRadius.xs),
+                  gradient: LinearGradient(
+                    colors: [
+                      context.colorScheme.primaryContainer,
+                      context.colorScheme.primary,
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
         ),
         const SizedBox(width: 8),
         Text(
-          widget.count.toString(),
+          count.toString(),
           style: ts.s12,
         ).paddingHorizontal(4),
       ],
