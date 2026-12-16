@@ -160,12 +160,22 @@ class _FavoritesPageState extends State<FavoritesPage> {
     ));
   }
 
+  Widget folderMenu(BuildContext context) {
+    if (context.width > _kTwoPanelChangeWidth) return const SizedBox.shrink();
+    return IconButton(
+      tooltip: "Folders".tl,
+      icon: const Icon(PhosphorIconsRegular.list),
+      color: context.colorScheme.primary,
+      onPressed: showFolderSelector,
+    );
+  }
+
   Widget buildBody() {
     if (folder == null) {
       return CustomScrollView(
         slivers: [
           SliverAppbar(
-            leading: const SizedBox.shrink(),
+            leading: folderMenu(context),
             title: _FavoriteFolderTitle("Favorites".tl, onTap: showFolderSelector),
           ),
           SliverFillRemaining(
