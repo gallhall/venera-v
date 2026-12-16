@@ -611,10 +611,10 @@ Future<T?> showSidePanel<T>(
       ),
     );
   }
-  return showDialog<T>(
+  final navigator = Navigator.of(context, rootNavigator: true);
+  return navigator.push<T>(_SidePanelRoute<T>(
     context: context,
-    animationStyle: AppMotion.dialogStyle(context),
-    useSafeArea: false,
+    themes: InheritedTheme.capture(from: context, to: navigator.context),
     builder: (context) {
       // The dialog's own insets: a caller inside a SafeArea (the player's
       // controls) sees none.
@@ -623,8 +623,7 @@ Future<T?> showSidePanel<T>(
       // setting texts. The panel sits at the right edge: only the right
       // inset (a landscape iPhone's notch side) is its own. It is added to
       // the width rather than taken from the content.
-      final contentWidth = (media.size.width / 2).clamp(360.0, 480.0);
-      final panelWidth = contentWidth + media.padding.right;
+      final panelWidth = _sidePanelWidth(media);
       return Dialog(
         elevation: 0,
         alignment: Alignment.centerRight,
@@ -646,7 +645,33 @@ Future<T?> showSidePanel<T>(
         ),
       );
     },
-  );
+  ));
+}
+
+double _sidePanelWidth(MediaQueryData media) => math.min(
+  media.size.width,
+  (media.size.width / 2).clamp(360.0, 480.0) + media.padding.right,
+);
+
+/// Keep dialog focus, semantics and the animated scrim, replacing only the fade.
+class _SidePanelRoute<T> extends DialogRoute<T> with _PanelTransition<T> {
+  _SidePanelRoute({
+    required super.context,
+    required super.builder,
+    required super.themes,
+  }) : super(
+         useSafeArea: false,
+         traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
+         barrierColor: DialogTheme.of(context).barrierColor ??
+             Theme.of(context).dialogTheme.barrierColor ??
+             Colors.black54,
+         animationStyle: AnimationStyle(
+           duration: AppDuration.motion(context, AppDuration.page),
+         ),
+       );
+
+  @override
+  double panelWidth(MediaQueryData media) => _sidePanelWidth(media);
 }
 
 class _PickerOptions<T> extends StatefulWidget {

@@ -21,7 +21,7 @@ Future<T?> showSubPage<T>(
   );
 }
 
-class SubPageRoute<T> extends PopupRoute<T> {
+class SubPageRoute<T> extends PopupRoute<T> with _PanelTransition<T> {
   SubPageRoute(
     this.page, {
     this.width = 500,
@@ -105,7 +105,7 @@ class SubPageRoute<T> extends PopupRoute<T> {
     );
 
     body = Container(
-      width: panel ? math.min(width, media.size.width) : media.size.width,
+      width: panelWidth(media),
       height: media.size.height,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -149,6 +149,17 @@ class SubPageRoute<T> extends PopupRoute<T> {
   final Duration transitionDuration;
 
   @override
+  double panelWidth(MediaQueryData media) =>
+      media.size.width >= kSubPagePanelBreakpoint
+          ? math.min(width, media.size.width)
+          : media.size.width;
+}
+
+/// The route fills the navigator, but only the panel should travel on screen.
+mixin _PanelTransition<T> on PopupRoute<T> {
+  double panelWidth(MediaQueryData media);
+
+  @override
   Duration get reverseTransitionDuration => transitionDuration == Duration.zero
       ? Duration.zero
       : AppDuration.layout;
@@ -156,13 +167,16 @@ class SubPageRoute<T> extends PopupRoute<T> {
   @override
   Widget buildTransitions(BuildContext context, Animation<double> animation,
       Animation<double> secondaryAnimation, Widget child) {
-    // Linear while a back swipe drags the page, so it follows the finger.
-    final dragging = navigator?.userGestureInProgress ?? false;
+    final media = MediaQuery.of(context);
+    final width = media.size.width;
+    final distance = width > 0 ? panelWidth(media) / width : 1.0;
+    // A back swipe must follow the finger without easing.
+    final progress = navigator?.userGestureInProgress == true
+        ? animation
+        : animation.drive(CurveTween(curve: AppCurves.panel));
     return SlideTransition(
-      position: Tween<Offset>(begin: const Offset(1, 0), end: Offset.zero)
-          .animate(dragging
-              ? animation
-              : CurvedAnimation(parent: animation, curve: AppCurves.panel)),
+      position: Tween<Offset>(begin: Offset(distance, 0), end: Offset.zero)
+          .animate(progress),
       child: child,
     );
   }
