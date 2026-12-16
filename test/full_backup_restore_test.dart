@@ -10,8 +10,11 @@ import 'package:sqlite3/sqlite3.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/history.dart';
+import 'package:venera/foundation/res.dart';
 import 'package:venera/utils/backup_restore.dart';
+import 'package:venera/utils/backup_fingerprint.dart';
 import 'package:venera/utils/data.dart';
+import 'package:venera/utils/data_sync.dart';
 import 'package:venera/utils/webdav_backup.dart';
 import 'package:webdav_client/webdav_client.dart' as dav;
 
@@ -223,6 +226,62 @@ void main() {
     }, sync: false);
   });
 
+  test(
+    'automatic backup exports once per change and manual backup always exports',
+    () async {
+      App.dataPath = dir.path;
+      App.cachePath = dir.path;
+      final settings = appdata.backupSettingsSnapshot();
+      final implicit = appdata.implicitData;
+      addTearDown(() {
+        appdata.applyBackupSettings(settings);
+        appdata.implicitData = implicit;
+      });
+      appdata.settings['webdav'] = ['https://dav.invalid', 'user', 'password'];
+      appdata.settings['disableSyncFields'] = 'webdav,color';
+      appdata.settings['dataVersion'] = 100;
+      appdata.implicitData = {'webdavAutoSync': true};
+      Directory(p.join(dir.path, 'comic_source')).createSync();
+      for (final entry in backupDatabases.entries) {
+        final db = sqlite3.open(dataFile(entry.key).path);
+        db.execute('CREATE TABLE ${entry.value} (id TEXT)');
+        db.dispose();
+      }
+      final client = _BackupDav([]);
+      final sync = DataSync.forTest(
+        client: client,
+        download: () async => const Res(false),
+      );
+      addTearDown(sync.dispose);
+      sync.onDataChanged();
+      await sync.flushPending();
+      expect(sync.lastError, isNull);
+      expect(client.calls, hasLength(3));
+      expect(appdata.settings['dataVersion'], 101);
+      appdata.settings['color'] = 17;
+      sync.onDataChanged();
+      await sync.flushPending();
+      expect(client.calls, hasLength(3));
+      expect(appdata.settings['dataVersion'], 101);
+      appdata.searchHistory.add('new query');
+      sync.onDataChanged();
+      await sync.flushPending();
+      expect(appdata.settings['dataVersion'], 102);
+      expect((await sync.backup()).data, isTrue);
+      expect(appdata.settings['dataVersion'], 103);
+      expect(client.calls.where((c) => c.startsWith('PUT ')), hasLength(3));
+      expect(client.backups.single, endsWith('-103.venera'));
+      final archive = dataFile('uploaded.venera')
+        ..writeAsBytesSync(client.bytes);
+      final stage = Directory(p.join(dir.path, 'stage'))..createSync();
+      final restored = unpackFullBackup(archive.path, stage.path)!;
+      expect(restored['searchHistory'], contains('new query'));
+      expect(restored['settings']['dataVersion'], 103);
+      expect(restored['settings'], isNot(contains('webdav')));
+      expect(restored['settings'], isNot(contains('color')));
+    },
+  );
+
   test('WebDAV gives new backups a short name', () {
     final backup = WebDavBackupFile.create(10);
     expect(backup.name, '${backup.day}-10.venera');
@@ -252,6 +311,81 @@ void main() {
       ]);
     });
   }
+
+  test(
+    'fingerprints cover settings, database records and exported source data',
+    () async {
+      final snapshot = appdata.backupSettingsSnapshot();
+      addTearDown(() {
+        appdata.applyBackupSettings(snapshot);
+      });
+      App.dataPath = dir.path;
+      appdata.settings['disableSyncFields'] = 'color';
+      final db = sqlite3.open(dataFile('cookie.db').path);
+      try {
+        db.execute('CREATE TABLE cookies (name TEXT PRIMARY KEY, value TEXT)');
+        db.execute("INSERT INTO cookies VALUES ('a','first'),('b','second')");
+        final original = await backupFingerprint();
+        appdata.settings['dataVersion']++;
+        appdata.settings['color'] = 123;
+        db.execute("INSERT OR REPLACE INTO cookies VALUES ('a','first')");
+        expect(await backupFingerprint(), original);
+        db.execute("UPDATE cookies SET value='changed' WHERE name='a'");
+        final changed = await backupFingerprint();
+        expect(changed, isNot(original));
+        appdata.searchHistory.add('query');
+        final searched = await backupFingerprint();
+        expect(searched, isNot(changed));
+        final file = dataFile('comic_source/demo.data');
+        file.parent.createSync();
+        file.writeAsStringSync('{"token":"a"}');
+        final source = await backupFingerprint();
+        expect(source, isNot(searched));
+        file.writeAsStringSync('{"token":"a","_veneraSyncLoginCookies":true}');
+        dataFile('comic_source/ignore.tmp').writeAsStringSync('not exported');
+        expect(await backupFingerprint(), source);
+        file.writeAsStringSync('{"token":"b"}');
+        expect(await backupFingerprint(), isNot(source));
+      } finally {
+        db.dispose();
+      }
+    },
+  );
+
+  test(
+    'only stale, dated staging files are removed after publication',
+    () async {
+      final old = DateTime.now().subtract(const Duration(days: 8));
+      const stale = '99-1.venera.abcdef123456.uploading';
+      final client = _BackupDav([])
+        ..extra.addAll([
+          dav.File(name: stale, mTime: old, isDir: false),
+          dav.File(
+            name: '99-2.venera.abcdef123456.uploading',
+            mTime: DateTime.now(),
+            isDir: false,
+          ),
+          dav.File(name: '99-3.venera.abcdef123456.uploading', isDir: false),
+          dav.File(
+            name: '99-4.venera.abcdef123456.uploading',
+            mTime: old,
+            isDir: true,
+          ),
+          dav.File(name: 'other.uploading', mTime: old, isDir: false),
+          dav.File(
+            name: '../99-1.venera.abcdef123456.uploading',
+            mTime: old,
+            isDir: false,
+          ),
+        ]);
+      await WebDavBackupFile('100-10.venera').upload(client, Uint8List(1));
+      expect(client.calls.where((c) => c.startsWith('DELETE')), [
+        'DELETE $stale',
+      ]);
+      expect(client.calls.where((c) => c == 'LIST'), hasLength(1));
+      expect(client.backups, ['100-10.venera']);
+    },
+  );
 
   test('WebDAV keeps the old backup if sending the new one fails', () async {
     final client = _BackupDav(['100-2.venera'])..failUpload = true;
@@ -343,8 +477,10 @@ class _BackupDav implements dav.Client {
   _BackupDav(this.backups);
 
   final List<String> backups;
+  final extra = <dav.File>[];
   final calls = <String>[];
   late String stagedPath;
+  late Uint8List bytes;
   bool failUpload = false;
   int timeouts = 0;
   bool failRename = false;
@@ -358,6 +494,7 @@ class _BackupDav implements dav.Client {
   }) async {
     calls.add('PUT $path');
     stagedPath = path;
+    bytes = data;
     if (!backups.contains(path)) backups.add(path);
     if (timeouts-- > 0) {
       throw DioException(
@@ -399,7 +536,7 @@ class _BackupDav implements dav.Client {
     CancelToken? cancelToken,
   ]) async {
     calls.add('LIST');
-    return [for (final backup in backups) dav.File(name: backup)];
+    return [...extra, for (final backup in backups) dav.File(name: backup)];
   }
 
   @override

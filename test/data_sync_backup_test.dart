@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
@@ -24,7 +26,9 @@ void main() {
   late int uploads;
   late int downloads;
 
+  var content = 'initial';
   DataSync fake() => DataSync.forTest(
+    fingerprint: () async => content,
     upload: () async {
       uploads++;
       return const Res(true);
@@ -54,10 +58,16 @@ void main() {
     appdata.settings['webdav'] = ['https://dav.invalid/', 'user', 'pass'];
     appdata.implicitData['webdavAutoSync'] = false;
     appdata.settings['language'] = 'en-US';
+    content = 'initial';
+    appdata.implicitData.remove('pendingFullBackup');
+    appdata.implicitData.remove('fullBackupFingerprint');
     DataSync.instance = fake();
   });
 
-  tearDownAll(() => DataSync.instance = null);
+  tearDown(() {
+    DataSync.instance?.dispose();
+    DataSync.instance = null;
+  });
 
   testWidgets('WebDAV masks the password and keeps edits when toggled', (
     tester,
@@ -95,9 +105,12 @@ void main() {
     expect(uploads, 0);
   });
 
-  test('saving settings uploads with automatic backup on', () async {
+  test('saving settings queues a backup with automatic backup on', () async {
     appdata.implicitData['webdavAutoSync'] = true;
     await appdata.saveData();
+    expect(uploads, 0);
+    expect(DataSync().hasPendingBackup, isTrue);
+    await DataSync().flushPending();
     expect(uploads, 1);
   });
 
@@ -117,13 +130,208 @@ void main() {
     expect(DataSync().isEnabled, isFalse);
   });
 
-  test('a data change uploads only with automatic backup on', () async {
+  testWidgets('a data change uploads only with automatic backup on', (
+    tester,
+  ) async {
     DataSync().onDataChanged();
     expect(uploads, 0);
     appdata.implicitData['webdavAutoSync'] = true;
     DataSync().onDataChanged();
+    expect(uploads, 0);
+    await tester.pump(const Duration(seconds: 60));
     expect(uploads, 1);
   });
+
+  testWidgets(
+    'continuous edits share a 60s deadline, unchanged content is skipped',
+    (tester) async {
+      appdata.implicitData['webdavAutoSync'] = true;
+      final sync = DataSync()..resume();
+      await tester.pump();
+      sync.onDataChanged();
+      await tester.pump(const Duration(seconds: 60));
+      expect(uploads, 0);
+      content = 'changed';
+      sync.onDataChanged();
+      await tester.pump(const Duration(seconds: 59));
+      content = 'changed again';
+      sync.onDataChanged();
+      expect(uploads, 0);
+      await tester.pump(const Duration(seconds: 1));
+      expect(uploads, 1);
+      expect(sync.hasPendingBackup, isFalse);
+      sync.onDataChanged();
+      await tester.pump(const Duration(seconds: 60));
+      expect(uploads, 1);
+      expect(sync.hasPendingBackup, isFalse);
+    },
+  );
+
+  testWidgets('manual upload runs now and consumes the pending change', (
+    tester,
+  ) async {
+    appdata.implicitData['webdavAutoSync'] = true;
+    final sync = DataSync()..onDataChanged();
+    await sync.backup();
+    expect(uploads, 1);
+    await tester.pump(const Duration(minutes: 2));
+    expect(uploads, 1);
+    await sync.uploadData();
+    expect(uploads, 2);
+  });
+
+  testWidgets(
+    'turning backup off, account changes and restores cancel the batch',
+    (tester) async {
+      appdata.implicitData['webdavAutoSync'] = true;
+      final sync = DataSync()..onDataChanged();
+      appdata.implicitData['webdavAutoSync'] = false;
+      sync.configurationChanged();
+      appdata.implicitData['webdavAutoSync'] = true;
+      await tester.pump(const Duration(minutes: 1));
+      expect(uploads, 0);
+      sync.onDataChanged();
+      appdata.settings['webdav'] = ['https://dav.invalid/', 'other', 'pass'];
+      sync.configurationChanged();
+      await tester.pump(const Duration(minutes: 1));
+      expect(sync.hasPendingBackup, isFalse);
+      sync.onDataChanged();
+      sync.resetAfterRestore();
+      await tester.pump(const Duration(minutes: 1));
+      expect(uploads, 0);
+    },
+  );
+
+  testWidgets('background flush retries a failed change on the next startup', (
+    tester,
+  ) async {
+    DataSync.instance!.dispose();
+    appdata.implicitData['webdavAutoSync'] = true;
+    final failed = DataSync.forTest(
+      fingerprint: () async => content,
+      upload: () async => const Res.error('offline'),
+      download: () async => const Res(false),
+    );
+    failed.onDataChanged();
+    await failed.flushPending();
+    expect(failed.hasPendingBackup, isTrue);
+    failed.dispose();
+    DataSync.instance = fake()..resume();
+    await tester.pump();
+    expect(uploads, 1);
+    expect(DataSync().hasPendingBackup, isFalse);
+    DataSync().resume();
+    await tester.pump();
+    expect(uploads, 1);
+  });
+
+  testWidgets('an edit made during upload is backed up in the next window', (
+    tester,
+  ) async {
+    final first = Completer<Res<bool>>();
+    appdata.implicitData['webdavAutoSync'] = true;
+    DataSync.instance!.dispose();
+    final sync = DataSync.instance = DataSync.forTest(
+      fingerprint: () async => content,
+      upload: () async => ++uploads == 1 ? await first.future : const Res(true),
+      download: () async => const Res(false),
+    );
+    sync.onDataChanged();
+    await tester.pump(const Duration(minutes: 1));
+    expect(uploads, 1);
+    content = 'later';
+    sync.onDataChanged();
+    first.complete(const Res(true));
+    await tester.pump();
+    expect(sync.hasPendingBackup, isTrue);
+    await tester.pump(const Duration(minutes: 1));
+    expect(uploads, 2);
+    expect(sync.hasPendingBackup, isFalse);
+  });
+
+  test(
+    'pending changes survive reloading device-only state from disk',
+    () async {
+      appdata.implicitData['webdavAutoSync'] = true;
+      DataSync.instance!.dispose();
+      DataSync persisted() => DataSync.forTest(
+        saveState: appdata.writeImplicitData,
+        fingerprint: () async => content,
+        upload: () async {
+          uploads++;
+          return const Res(true);
+        },
+        download: () async => const Res(false),
+      );
+      final file = File('${App.dataPath}/implicitData.json');
+      final first = DataSync.instance = persisted();
+      first.onDataChanged();
+      await appdata.pendingImplicitWrites;
+      first.dispose();
+      appdata.implicitData = jsonDecode(await file.readAsString());
+      final next = DataSync.instance = persisted();
+      expect(next.hasPendingBackup, isTrue);
+      next.resume();
+      await pumpEventQueue();
+      await appdata.pendingImplicitWrites;
+      expect(uploads, 1);
+      appdata.implicitData = jsonDecode(await file.readAsString());
+      expect(next.hasPendingBackup, isFalse);
+      next.onDataChanged();
+      await next.flushPending();
+      await appdata.pendingImplicitWrites;
+      expect(uploads, 1);
+    },
+  );
+
+  testWidgets('background and timer cannot double-send an identical snapshot', (
+    tester,
+  ) async {
+    final first = Completer<Res<bool>>();
+    appdata.implicitData['webdavAutoSync'] = true;
+    DataSync.instance!.dispose();
+    final sync = DataSync.instance = DataSync.forTest(
+      fingerprint: () async => content,
+      upload: () async {
+        uploads++;
+        return first.future;
+      },
+      download: () async => const Res(false),
+    );
+    sync.onDataChanged();
+    await tester.pump(const Duration(minutes: 1));
+    sync.onDataChanged();
+    final flush = sync.flushPending();
+    first.complete(const Res(true));
+    await flush;
+    expect(uploads, 1);
+    expect(sync.hasPendingBackup, isFalse);
+  });
+
+  testWidgets(
+    'switching accounts during comparison prevents uploading to either',
+    (tester) async {
+      final comparison = Completer<String>();
+      appdata.implicitData['webdavAutoSync'] = true;
+      DataSync.instance!.dispose();
+      final sync = DataSync.instance = DataSync.forTest(
+        fingerprint: () => comparison.future,
+        upload: () async {
+          uploads++;
+          return const Res(true);
+        },
+        download: () async => const Res(false),
+      );
+      sync.onDataChanged();
+      final flush = sync.flushPending();
+      appdata.settings['webdav'] = ['https://other.invalid/', 'user', 'pass'];
+      sync.configurationChanged();
+      comparison.complete('old');
+      await flush;
+      expect(uploads, 0);
+      expect(sync.hasPendingBackup, isFalse);
+    },
+  );
 
   test('an old non-bool switch value counts as off', () async {
     appdata.implicitData['webdavAutoSync'] = 'true';
@@ -133,7 +341,9 @@ void main() {
 
   test('starting up restores nothing, even with automatic backup on', () async {
     appdata.implicitData['webdavAutoSync'] = true;
+    DataSync.instance!.dispose();
     DataSync.instance = fake();
+    DataSync().resume();
     await pumpEventQueue();
     expect(downloads, 0);
     expect(uploads, 0);
@@ -209,8 +419,11 @@ void main() {
       LocalFavoritesManager().notifyChanges();
       expect(uploads, 0);
 
+      expect(DataSync().hasPendingBackup, isFalse);
       LocalFavoritesManager().createFolder('TestFolder');
-      expect(uploads, greaterThan(0));
+      expect(DataSync().hasPendingBackup, isTrue);
+      await DataSync().flushPending();
+      expect(uploads, 1);
     },
   );
 
@@ -240,7 +453,9 @@ class InitFixture extends ComicSource {
         sourceFile.path,
       );
       ComicSourceManager().replaceSyncedSource(source.key, source);
-      addTearDown(() => ComicSourceManager().replaceSyncedSource(source.key, null));
+      addTearDown(
+        () => ComicSourceManager().replaceSyncedSource(source.key, null),
+      );
 
       uploads = 0;
       await Future<void>.delayed(const Duration(milliseconds: 120));
@@ -255,14 +470,16 @@ class InitFixture extends ComicSource {
       await Future<void>.delayed(const Duration(milliseconds: 50));
       expect(uploads, 0);
 
+      expect(DataSync().hasPendingBackup, isFalse);
       // Actual runtime data change triggers backup upload.
       JsEngine().runCode(
         "ComicSource.sources.init_fixture.saveData('token', 'abc')",
       );
-      for (var i = 0; i < 40 && uploads == 0; i++) {
+      for (var i = 0; i < 40 && !DataSync().hasPendingBackup; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
-      expect(uploads, greaterThan(0));
+      await DataSync().flushPending();
+      expect(uploads, 1);
     },
     skip: !_jsAvailable(),
   );

@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:venera/foundation/app_caches.dart';
 import 'package:flutter/foundation.dart';
 import 'package:venera/components/components.dart';
@@ -15,6 +19,7 @@ import 'package:venera/utils/data.dart';
 import 'package:webdav_client/webdav_client.dart' hide File;
 import 'package:venera/utils/translations.dart';
 
+import 'backup_fingerprint.dart';
 import 'io.dart';
 import 'webdav_backup.dart';
 
@@ -25,11 +30,18 @@ import 'webdav_backup.dart';
 /// user's request ([uploadData]) or, with automatic backup on, when data
 /// changes ([onDataChanged]); nothing else uploads.
 class DataSync with ChangeNotifier {
-  DataSync._() : _upload = null, _download = null {
+  DataSync._()
+    : _testClient = null,
+      _upload = null,
+      _download = null,
+      _saveState = appdata.writeImplicitData,
+      _fingerprint = backupFingerprint {
     _listen();
     if (App.isDesktop) {
       Future.delayed(const Duration(seconds: 1), () {
-        var controller = WindowFrame.of(App.rootContext);
+        final context = App.rootNavigatorKey.currentContext;
+        if (context == null) return; // Headless backup has no window.
+        final controller = WindowFrame.of(context);
         controller.addCloseListener(_handleWindowClose);
       });
     }
@@ -38,40 +50,155 @@ class DataSync with ChangeNotifier {
   /// With [upload] and [download] standing in for the network.
   @visibleForTesting
   DataSync.forTest({
-    required Future<Res<bool>> Function() upload,
+    Future<Res<bool>> Function()? upload,
+    Client? client,
     required Future<Res<bool>> Function() download,
-  }) : _upload = upload, _download = download {
+    Future<String> Function() fingerprint = backupFingerprint,
+    VoidCallback? saveState,
+  }) : assert((upload == null) != (client == null)),
+       _testClient = client,
+       _upload = upload,
+       _download = download,
+       _saveState = saveState ?? _ignoreWrite,
+       _fingerprint = fingerprint {
     _listen();
   }
 
+  final Client? _testClient;
   final Future<Res<bool>> Function()? _upload;
   final Future<Res<bool>> Function()? _download;
 
-  void _listen() {
-    // Nothing is downloaded here: a full backup would replace local data at
-    // every start.
-    LocalFavoritesManager().backupChanges.addListener(onDataChanged);
-    ComicSourceManager().backupChanges.addListener(onDataChanged);
-    // 稍后看 lives in history.db and notifies on its own.
-    WatchLater().addListener(onDataChanged);
-  }
+  final Future<String> Function() _fingerprint;
+  final _changes = [
+    LocalFavoritesManager().backupChanges,
+    ComicSourceManager().backupChanges,
+    WatchLater(),
+  ];
+  Timer? _timer;
+  int _revision = 0;
+  static const _pendingKey = 'pendingFullBackup';
+  static const _lastKey = 'fullBackupFingerprint';
 
-  /// Data changed: upload a full backup if automatic backup is on.
-  void onDataChanged() {
-    if (isEnabled && !SyncService.restoringBackup) {
-      (_upload ?? uploadData)();
+  void _listen() {
+    for (final changes in _changes) {
+      changes.addListener(onDataChanged);
     }
   }
 
-  /// The user asked to restore the full backup from WebDAV.
+  @override
+  void dispose() {
+    _cancelTimer();
+    for (final changes in _changes) {
+      changes.removeListener(onDataChanged);
+    }
+    super.dispose();
+  }
+
+  String? get _account {
+    final config = _validateConfig();
+    if (config == null || config.isEmpty) return null;
+    return sha256
+        .convert(utf8.encode(jsonEncode(config.take(2).toList())))
+        .toString();
+  }
+
+  bool get hasPendingBackup =>
+      isEnabled &&
+      _account != null &&
+      appdata.implicitData[_pendingKey] == _account;
+
+  void _cancelTimer() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  static void _ignoreWrite() {}
+  final VoidCallback _saveState;
+
+  void onDataChanged() {
+    if (!isEnabled || SyncService.restoringBackup) return;
+    final account = _account;
+    if (account == null) return;
+    _revision++;
+    if (appdata.implicitData[_pendingKey] != account) {
+      appdata.implicitData[_pendingKey] = account;
+      _saveState();
+    }
+    // A fixed window avoids indefinitely postponing a busy reader's backup.
+    _timer ??= Timer(const Duration(minutes: 1), flushPending);
+  }
+
+  void configurationChanged() {
+    if (!hasPendingBackup) {
+      _cancelTimer();
+      if (appdata.implicitData.remove(_pendingKey) != null) _saveState();
+    }
+    if (isEnabled && !hasPendingBackup) unawaited(_rememberInitialState());
+  }
+
+  // Establish the comparison point on first enable, without a network request.
+  Future<void> _rememberInitialState() async {
+    final account = _account;
+    final revision = _revision;
+    if (account == null || _lastDigest(account) != null) return;
+    try {
+      final digest = await _fingerprint();
+      if (_account == account &&
+          isEnabled &&
+          revision == _revision &&
+          !hasPendingBackup &&
+          _lastDigest(account) == null) {
+        _remember(account, digest);
+        _saveState();
+      }
+    } catch (error, stack) {
+      Log.error('Backup fingerprint', error, stack);
+    }
+  }
+
+  String? _lastDigest(String account) {
+    final saved = appdata.implicitData[_lastKey];
+    return saved is Map &&
+            saved['account'] == account &&
+            saved['digest'] is String
+        ? saved['digest'] as String
+        : null;
+  }
+
+  void _remember(String account, String digest) {
+    appdata.implicitData[_lastKey] = {'account': account, 'digest': digest};
+  }
+
+  void resume() {
+    if (_timer != null || _active != null) return;
+    if (hasPendingBackup) {
+      unawaited(flushPending());
+    } else {
+      configurationChanged();
+    }
+  }
+
+  Future<void> flushPending() async {
+    _cancelTimer();
+    if (hasPendingBackup) await _runUpload(automatic: true);
+  }
+
+  void resetAfterRestore() {
+    _restoreGeneration++;
+    _revision++;
+    _cancelTimer();
+    appdata.implicitData.remove(_pendingKey);
+    appdata.implicitData.remove(_lastKey);
+    _saveState();
+  }
+
   Future<Res<bool>> restore() =>
       _download?.call() ?? downloadData(allowOlder: true);
 
-  /// The user asked to upload a full backup to WebDAV.
-  Future<Res<bool>> backup() => (_upload ?? uploadData)();
+  Future<Res<bool>> backup() => uploadData();
 
   bool _handleWindowClose() {
-    if (_isUploading) {
+    if ((_active != null && !_isDownloading) || hasPendingBackup) {
       _showWindowCloseDialog();
       return false;
     }
@@ -86,9 +213,11 @@ class DataSync with ChangeNotifier {
       barrierDismissible: false,
       message: "Uploading data...".tl,
     );
-    while (_isUploading) {
-      await Future.delayed(const Duration(milliseconds: 50));
+    await flushPending();
+    while (_active != null) {
+      await _active!.future;
     }
+    await appdata.pendingImplicitWrites;
     exit(0);
   }
 
@@ -104,7 +233,10 @@ class DataSync with ChangeNotifier {
 
   bool get isUploading => _isUploading;
 
-  bool _haveWaitingTask = false;
+  // A manual upload or restore can follow a pending comparison. Recheck the
+  // account and the pending flag after waiting, before doing any network I/O.
+  Completer<void>? _active;
+  int _restoreGeneration = 0;
 
   String? _lastError;
 
@@ -116,7 +248,7 @@ class DataSync with ChangeNotifier {
     return config is List && config.isNotEmpty;
   }
 
-  /// Automatic backup is on: every data change uploads a full backup.
+  /// Automatic full backups are independent of two-way sync.
   bool get isEnabled {
     var autoSync = appdata.implicitData['webdavAutoSync'] ?? false;
     return autoSync == true && isConfigured;
@@ -139,26 +271,33 @@ class DataSync with ChangeNotifier {
   Client _backupClient(List<String> config) {
     const timeout = Duration(seconds: 180);
     return newClient(
-      config[0],
-      user: config[1],
-      password: config[2],
-      adapter: RHttpAdapter(),
-    )
+        config[0],
+        user: config[1],
+        password: config[2],
+        adapter: RHttpAdapter(),
+      )
       ..setSendTimeout(timeout.inMilliseconds)
       ..setReceiveTimeout(timeout.inMilliseconds);
   }
 
-  Future<Res<bool>> uploadData() async {
-    if (isDownloading || SyncService.restoringBackup) return const Res(false);
-    if (_haveWaitingTask) return const Res(false);
-    while (isUploading) {
-      _haveWaitingTask = true;
-      await Future.delayed(const Duration(milliseconds: 100));
+  Future<Res<bool>> uploadData() => _runUpload(automatic: false);
+
+  Future<Res<bool>> _runUpload({required bool automatic}) async {
+    final account = _account;
+    final generation = _restoreGeneration;
+    if (SyncService.restoringBackup) return const Res(false);
+    while (_active != null) {
+      await _active!.future;
     }
-    _haveWaitingTask = false;
-    _isUploading = true;
-    _lastError = null;
-    notifyListeners();
+    if (generation != _restoreGeneration ||
+        account != _account ||
+        SyncService.restoringBackup ||
+        (automatic && !hasPendingBackup)) {
+      return const Res(false);
+    }
+    _active = Completer<void>();
+    _cancelTimer();
+    final revision = _revision;
     try {
       var config = _validateConfig();
       if (config == null) {
@@ -168,38 +307,107 @@ class DataSync with ChangeNotifier {
       if (config.isEmpty) {
         return const Res(false);
       }
-      final client = _backupClient(config);
-
+      if (account == null) return const Res(false);
+      String? digest;
       try {
-        appdata.settings['dataVersion']++;
-        await appdata.saveData(false);
-        final backup = WebDavBackupFile.create(
-          appdata.settings['dataVersion'] as int,
-        );
-        await exportAppData(
-          (data) async => backup.upload(client, await data.readAsBytes()),
-          sync: appdata.settings['disableSyncFields'].toString().isNotEmpty,
-        );
-        Log.info("Upload Data", "Data uploaded successfully");
-        return const Res(true);
-      } catch (e, s) {
-        Log.error("Upload Data", e, s);
-        _lastError = e.toString();
-        return Res.error(e.toString());
+        digest = await _fingerprint();
+      } catch (error, stack) {
+        // A failed comparison must not block the backup itself.
+        Log.error('Backup fingerprint', error, stack);
       }
-    } finally {
-      _isUploading = false;
+      if (generation != _restoreGeneration ||
+          account != _account ||
+          SyncService.restoringBackup ||
+          (automatic && !hasPendingBackup)) {
+        return const Res(false);
+      }
+      if (automatic && digest != null && digest == _lastDigest(account)) {
+        if (_revision == revision) {
+          appdata.implicitData.remove(_pendingKey);
+          _saveState();
+        }
+        return const Res(false);
+      }
+
+      _isUploading = true;
+      _lastError = null;
       notifyListeners();
+      // Changes arriving after export belong to a later batch. They don't
+      // invalidate the digest of the bytes already on their way to WebDAV.
+      void snapshotReady() {
+        if (revision != _revision) digest = null;
+      }
+
+      snapshotReady();
+      final result =
+          await (_upload?.call() ??
+              _send(config, automatic, generation, snapshotReady));
+      if (result.success &&
+          result.data &&
+          _account == account &&
+          generation == _restoreGeneration) {
+        if (digest case final String value) {
+          _remember(account, value);
+        } else {
+          appdata.implicitData.remove(_lastKey);
+        }
+        if (_revision == revision) appdata.implicitData.remove(_pendingKey);
+        _saveState();
+      }
+      return result;
+    } catch (e, s) {
+      Log.error("Upload Data", e, s);
+      _lastError = e.toString();
+      return Res.error(e.toString());
+    } finally {
+      _active!.complete();
+      _active = null;
+      if (_isUploading || _lastError != null) {
+        _isUploading = false;
+        notifyListeners();
+      }
     }
   }
 
+  Future<Res<bool>> _send(
+    List<String> config,
+    bool automatic,
+    int generation,
+    VoidCallback snapshotReady,
+  ) async {
+    final client = _testClient ?? _backupClient(config);
+    appdata.settings['dataVersion']++;
+    await appdata.saveData(false);
+    final backup = WebDavBackupFile.create(
+      appdata.settings['dataVersion'] as int,
+    );
+    final sent = await exportAppData((data) async {
+      snapshotReady();
+      final bytes = await data.readAsBytes();
+      if (generation != _restoreGeneration ||
+          SyncService.restoringBackup ||
+          !listEquals(config, _validateConfig()) ||
+          (automatic && !hasPendingBackup)) {
+        return false;
+      }
+      await backup.upload(client, bytes);
+      return true;
+    }, sync: appdata.settings['disableSyncFields'].toString().isNotEmpty);
+    if (!sent) return const Res(false);
+    Log.info("Upload Data", "Data uploaded successfully");
+    return const Res(true);
+  }
+
   Future<Res<bool>> downloadData({bool allowOlder = false}) async {
-    if (_haveWaitingTask || SyncService.restoringBackup) return const Res(false);
-    while (isDownloading || isUploading) {
-      _haveWaitingTask = true;
-      await Future.delayed(const Duration(milliseconds: 100));
+    final account = _account;
+    if (SyncService.restoringBackup) return const Res(false);
+    while (_active != null) {
+      await _active!.future;
     }
-    _haveWaitingTask = false;
+    if (account != _account || SyncService.restoringBackup) {
+      return const Res(false);
+    }
+    _active = Completer<void>();
     _isDownloading = true;
     _lastError = null;
     notifyListeners();
@@ -244,6 +452,8 @@ class DataSync with ChangeNotifier {
         return Res.error(e.toString());
       }
     } finally {
+      _active!.complete();
+      _active = null;
       _isDownloading = false;
       notifyListeners();
     }

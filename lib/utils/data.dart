@@ -19,50 +19,57 @@ import 'package:venera/utils/ext.dart';
 import 'package:zip_flutter/zip_flutter.dart';
 
 import 'backup_restore.dart';
+import 'data_sync.dart';
 import 'io.dart';
 
 Future<T> exportAppData<T>(
   Future<T> Function(File file) use, {
   bool sync = true,
 }) => AppCaches().withTemporaryDirectory((directory) async {
-  final cachePath = directory.path;
   final cacheFile = directory.joinFile('data.venera');
-  final cacheFilePath = cacheFile.path;
-  final dataPath = App.dataPath;
   await appdata.withDataWriteLock(
-    () => Isolate.run(() {
-      final zip = ZipFile.open(cacheFilePath);
-      Directory? filtered;
-      try {
-        for (final name in backupDatabases.keys) {
-          zip.addFile(name, FilePath.join(dataPath, name));
-        }
-        zip.addFile(
-          'appdata.json',
-          FilePath.join(dataPath, sync ? 'syncdata.json' : 'appdata.json'),
-        );
-        zip.addDirectory('comic_source');
-        for (final file in Directory(
-          FilePath.join(dataPath, 'comic_source'),
-        ).listSync()) {
-          if (file is! File || file.name.endsWith('.tmp')) continue;
-          final legacy = file.name.endsWith('.data')
-              ? legacySourceData(file.readAsStringSync())
-              : null;
-          var sourcePath = file.path;
-          if (legacy != null) {
-            filtered ??= Directory(cachePath).createTempSync('legacy-sources-');
-            sourcePath = FilePath.join(filtered.path, file.name);
-            File(sourcePath).writeAsStringSync(legacy);
-          }
-          zip.addFile('comic_source/${file.name}', sourcePath);
-        }
-      } finally {
-        zip.close();
-      }
-    }),
+    () => _writeArchive(App.dataPath, directory.path, cacheFile.path, sync),
   );
   return use(cacheFile);
+});
+
+// Keep the upload callback (and its client and pending futures) outside
+// the closure sent to the archive isolate.
+Future<void> _writeArchive(
+  String dataPath,
+  String cachePath,
+  String cacheFilePath,
+  bool sync,
+) => Isolate.run(() {
+  final zip = ZipFile.open(cacheFilePath);
+  Directory? filtered;
+  try {
+    for (final name in backupDatabases.keys) {
+      zip.addFile(name, FilePath.join(dataPath, name));
+    }
+    zip.addFile(
+      'appdata.json',
+      FilePath.join(dataPath, sync ? 'syncdata.json' : 'appdata.json'),
+    );
+    zip.addDirectory('comic_source');
+    for (final file in Directory(
+      FilePath.join(dataPath, 'comic_source'),
+    ).listSync()) {
+      if (file is! File || file.name.endsWith('.tmp')) continue;
+      final legacy = file.name.endsWith('.data')
+          ? legacySourceData(file.readAsStringSync())
+          : null;
+      var sourcePath = file.path;
+      if (legacy != null) {
+        filtered ??= Directory(cachePath).createTempSync('legacy-sources-');
+        sourcePath = FilePath.join(filtered.path, file.name);
+        File(sourcePath).writeAsStringSync(legacy);
+      }
+      zip.addFile('comic_source/${file.name}', sourcePath);
+    }
+  } finally {
+    zip.close();
+  }
 });
 
 /// Returns false when a caller that requested a newer backup was already
@@ -94,6 +101,7 @@ Future<bool> importAppData(
         }
       }
       await _restoreFullBackup(files, stage, incoming);
+      DataSync.instance?.resetAfterRestore();
       return true;
     });
   });

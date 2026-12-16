@@ -680,6 +680,7 @@ class _WebdavSettingsState extends State<WebdavSettings> {
     setState(() {
       autoSync = value;
       appdata.implicitData['webdavAutoSync'] = value;
+      DataSync().configurationChanged();
       appdata.writeImplicitData();
     });
   }
@@ -697,6 +698,7 @@ class _WebdavSettingsState extends State<WebdavSettings> {
     SyncController().setConnection(config);
     appdata.settings['disableSyncFields'] = disableSync;
     appdata.implicitData['webdavAutoSync'] = automatic;
+    DataSync().configurationChanged();
     appdata.writeImplicitData();
     await appdata.saveData(false);
   }
@@ -958,7 +960,7 @@ class _WebdavSettingsState extends State<WebdavSettings> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            "When automatic backup is on, a full backup is uploaded whenever data changes."
+                            "Changes are combined for up to 60 seconds. Unchanged backups are skipped. Manual backups start immediately."
                                 .tl,
                           ),
                         ),
