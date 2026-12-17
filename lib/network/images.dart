@@ -114,6 +114,14 @@ abstract class ImageDownloader {
     return CacheManager().writeCache(key, data);
   }
 
+  static String thumbnailKey(String url, String? sourceKey, String? cid) =>
+      "$url@$sourceKey${cid != null ? '@$cid' : ''}";
+
+  /// History validates the response before replacing a usable disk copy.
+  static Stream<ImageDownloadProgress> fetchThumbnail(
+    String url, String sourceKey, String cid,
+  ) => _loadThumbnail(url, sourceKey, cid: cid, useCache: false);
+
   static Stream<ImageDownloadProgress> loadThumbnail(
       String url, String? sourceKey,
       [String? cid]) => _loadThumbnail(url, sourceKey, cid: cid);
@@ -123,7 +131,7 @@ abstract class ImageDownloader {
       _loadThumbnail(url, sourceKey, iosSession: session);
 
   static Stream<ImageDownloadProgress> _loadThumbnail(String url, String? sourceKey,
-      {String? cid, IosComicDownloadSession? iosSession}) async* {
+      {String? cid, IosComicDownloadSession? iosSession, bool useCache = true}) async* {
     final localFile = localImageFile(url);
     if (localFile != null) {
       final data = await localFile.readAsBytes();
@@ -135,8 +143,8 @@ abstract class ImageDownloader {
       return;
     }
 
-    final cacheKey = "$url@$sourceKey${cid != null ? '@$cid' : ''}";
-    final data = await _readCache(cacheKey);
+    final cacheKey = thumbnailKey(url, sourceKey, cid);
+    final data = useCache ? await _readCache(cacheKey) : null;
     if (data != null) {
       yield ImageDownloadProgress(
         currentBytes: data.length,
@@ -162,7 +170,8 @@ abstract class ImageDownloader {
       var comicSource = ComicSource.find(sourceKey);
       if(comicSource != null) {
         var comicInfo = await comicSource.loadComicInfo!(cid!);
-        yield* _loadThumbnail(comicInfo.data.cover, sourceKey, iosSession: iosSession);
+        yield* _loadThumbnail(comicInfo.data.cover, sourceKey,
+            iosSession: iosSession, useCache: useCache);
         return;
       }
     }
@@ -227,7 +236,7 @@ abstract class ImageDownloader {
         (configs['onResponse'] as JSInvokable).free();
       }
 
-      await _cacheImage(cacheKey, buffer);
+      if (useCache) await _cacheImage(cacheKey, buffer);
       yield ImageDownloadProgress(
         currentBytes: buffer.length,
         totalBytes: buffer.length,

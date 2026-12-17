@@ -1,12 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' show AppLifecycleState;
 
+import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:rhttp/rhttp.dart' as rhttp;
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/cache_manager.dart';
+import 'package:venera/foundation/history.dart';
+import 'package:venera/foundation/image_provider/history_image_provider.dart';
 import 'package:venera/network/app_dio.dart';
 import 'package:venera/network/images.dart';
 
@@ -14,18 +18,27 @@ class _ImageCache extends Fake implements CacheManager {
   _ImageCache(this.file);
   final File file;
   final writes = <List<int>>[];
+  String? deletedKey;
 
   @override
-  Future<File?> findCache(String key) async => file.existsSync() ? file : null;
+  Future<File?> findCache(String key, {Duration retain = const Duration(days: 7)}) async =>
+      file.existsSync() ? file : null;
+
+  @override
+  Future<void> replaceFile(File file, List<int> bytes) async {
+    if (file.existsSync()) await file.writeAsBytes(bytes);
+  }
 
   @override
   Future<void> delete(String key) async {
+    deletedKey = key;
     await file.delete();
   }
 
   @override
   Future<void> writeCache(String key, List<int> data, [int duration = 0]) async {
     writes.add(data);
+    await file.writeAsBytes(data);
   }
 }
 
@@ -91,6 +104,7 @@ rhttp.HttpStreamResponse _okStream(
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
     appdata.settings['proxy'] = 'direct';
     appdata.settings['ignoreBadCertificate'] = false;
@@ -103,6 +117,118 @@ void main() {
     RHttpAdapter.clientFactoryOverride = null;
   });
 
+  group('history thumbnails', () {
+    final gif = base64Decode(
+      'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
+    );
+    final invalid = utf8.encode('<html>not an image</html>');
+    late _ImageCache cache;
+    late Completer<Uint8List> response;
+    late int requests;
+    late bool offline;
+    Future<Uint8List> load() async {
+      final provider = HistoryImageProvider(
+        History.fromMap({
+          'id': '1',
+          'type': 0,
+          'time': 0,
+          'title': 'Fixture',
+          'subtitle': '',
+          'cover': 'https://example.com/history.gif',
+          'ep': 1,
+          'page': 1,
+        }),
+      );
+      final events = StreamController<ImageChunkEvent>();
+      try {
+        return await provider.load(events, () {});
+      } finally {
+        unawaited(events.close());
+      }
+    }
+
+    setUp(() async {
+      final dir = await Directory.systemTemp.createTemp('history-image-');
+      cache = _ImageCache(File('${dir.path}/image'));
+      CacheManager.instance = cache;
+      addTearDown(() async {
+        CacheManager.instance = null;
+        await dir.delete(recursive: true);
+      });
+      requests = 0;
+      offline = false;
+      response = Completer<Uint8List>();
+      RHttpAdapter.clientFactoryOverride = (settings) async {
+        late final _FakeRhttpClient fake;
+        fake = _FakeRhttpClient(settings, (url) async {
+          requests++;
+          if (offline) {
+            return _okStream(
+              fake,
+              url,
+              Stream.error(const SocketException('offline')),
+            );
+          }
+          return _okStream(fake, url, Stream.fromFuture(response.future));
+        });
+        return fake;
+      };
+    });
+
+    test('cold loads reuse the disk copy without another request', () async {
+      response.complete(gif);
+      expect(await load(), gif);
+      expect(await load(), gif);
+      expect(requests, 1);
+    });
+
+    test('corrupt cached bytes are discarded and fetched again', () async {
+      await cache.file.writeAsBytes(invalid);
+      response.complete(gif);
+      expect(await load(), gif);
+      expect(cache.deletedKey, 'https://example.com/history.gif@local@1');
+      expect(requests, 1);
+      expect(await cache.file.readAsBytes(), gif);
+    });
+
+    test('an invalid response never enters the cache', () async {
+      response.complete(invalid);
+      await expectLater(load(), throwsFormatException);
+      expect(cache.writes, isEmpty);
+    });
+
+    test('a failed network refresh preserves the last good image', () async {
+      offline = true;
+      await cache.file.writeAsBytes(gif);
+      await cache.file.setLastModified(
+        DateTime.now().subtract(const Duration(days: 8)),
+      );
+      expect(await load(), gif);
+      await HistoryImageProvider.waitForRefreshes();
+      expect(requests, 1);
+      expect(await cache.file.readAsBytes(), gif);
+      expect(cache.writes, isEmpty);
+    });
+
+    for (final valid in [true, false]) {
+      test(
+        'stale cover stays visible during shared refresh, valid=$valid',
+        () async {
+          await cache.file.writeAsBytes(gif);
+          await cache.file.setLastModified(
+            DateTime.now().subtract(const Duration(days: 8)),
+          );
+          expect(await load().timeout(const Duration(seconds: 2)), gif);
+          expect(await load().timeout(const Duration(seconds: 2)), gif);
+          final next = Uint8List.fromList(gif)..[13] = 99;
+          response.complete(valid ? next : invalid);
+          await HistoryImageProvider.waitForRefreshes();
+          expect(requests, 1);
+          expect(await cache.file.readAsBytes(), valid ? next : gif);
+        },
+      );
+    }
+  });
   for (final thumbnail in [false, true]) {
     test('empty cache and HTTP 200 body, thumbnail=$thumbnail', () async {
       final dir = await Directory.systemTemp.createTemp('empty-image-');
