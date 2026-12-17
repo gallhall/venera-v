@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
@@ -87,6 +89,11 @@ class _StorageCachePageState extends State<StorageCachePage> {
     }
   }
 
+  Future<void> _trimPlaybackCache() async {
+    await caches.trimPlaybackCache();
+    if (mounted) await measure();
+  }
+
   Future<void> editCacheLimit(int limitMb, ValueChanged<int> update) {
     return showInputDialog(
       context: context,
@@ -122,6 +129,7 @@ class _StorageCachePageState extends State<StorageCachePage> {
         value: settings.btCacheLimitMb,
         update: (int size) {
           settings.btCacheLimitMb = size;
+          unawaited(_trimPlaybackCache());
         },
       ),
     };

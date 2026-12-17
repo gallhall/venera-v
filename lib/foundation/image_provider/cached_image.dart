@@ -97,5 +97,10 @@ class CachedImageProvider
   }
 
   @override
+  String? get thumbnailDiskKey => localImageFile(url) == null
+      ? ImageDownloader.thumbnailKey(url, sourceKey, cid)
+      : null;
+
+  @override
   String get key => url + (sourceKey ?? "") + (cid ?? "");
 }

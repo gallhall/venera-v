@@ -2,6 +2,7 @@ import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/cache_manager.dart';
 import 'package:venera/foundation/danmaku/danmaku_cache.dart';
 import 'package:venera/foundation/log.dart';
+import 'package:venera/foundation/torrent/torrent_cache.dart';
 import 'package:venera/foundation/torrent/torrent_streamer.dart';
 import 'package:venera/network/download_queue.dart';
 import 'package:venera/utils/data_sync.dart';
@@ -40,18 +41,29 @@ class AppCaches {
     Future<int> Function()? imageSize,
     Future<void> Function()? clearImages,
     Future<void> Function()? clearTorrents,
+    Future<void> Function()? trimTorrents,
     bool Function()? downloading,
     bool Function()? syncing,
   }) : root = root ?? App.cachePath,
        _imageSize = imageSize ?? (() async => CacheManager().currentSize),
        _clearImages = clearImages ?? (() => CacheManager().clear()),
-       _clearTorrents = clearTorrents ?? _clearIdleTorrents,
+       _clearTorrents = clearTorrents ?? (() => TorrentStreamer.instance.clearIdleCache()),
+       trimPlaybackCache = trimTorrents ?? (() => TorrentStreamer.instance.maintainCache()),
+       _torrentSize = root == null
+           ? (() => TorrentStreamer.instance.cacheSize())
+           : (() async {
+               final cache = TorrentCache(Directory('$root/torrent'));
+               await cache.scan();
+               return cache.used;
+             }),
        _downloading = downloading ?? (() => DownloadQueue().tasks.isNotEmpty),
        _syncing = syncing ?? (() =>
            DataSync.instance?.isUploading == true ||
            DataSync.instance?.isDownloading == true);
 
   final String root;
+  final Future<int> Function() _torrentSize;
+  final Future<void> Function() trimPlaybackCache;
   final Future<int> Function() _imageSize;
   final Future<void> Function() _clearImages;
   final Future<void> Function() _clearTorrents;
@@ -110,13 +122,6 @@ class AppCaches {
     }
   }
 
-  static Future<void> _clearIdleTorrents() async {
-    var streamer = TorrentStreamer.instance;
-    if (streamer is DartTorrentStreamer) {
-      await streamer.clearIdleCache();
-    }
-  }
-
   /// What exports, imports and archive downloads leave in [root] when they
   /// are interrupted. Named one by one: the system and the webview keep
   /// files of their own there.
@@ -142,7 +147,7 @@ class AppCaches {
   late final btPlaybackCache = AppCache(
     name: 'BT playback cache',
     description: 'Video data of BT streams; what is playing is kept',
-    size: () => _sizeOf(['torrent']),
+    size: _torrentSize,
     clear: _clearTorrents,
   );
 

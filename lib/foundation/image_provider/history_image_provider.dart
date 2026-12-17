@@ -235,5 +235,12 @@ class HistoryImageProvider
   }
 
   @override
+  String? get thumbnailDiskKey {
+    final url = history.cover;
+    if (!url.contains('/') || localImageFile(url) != null) return null;
+    return ImageDownloader.thumbnailKey(url, history.sourceKey, history.id);
+  }
+
+  @override
   String get key => "history:${history.type.value}:${history.id}";
 }

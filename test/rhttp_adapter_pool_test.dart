@@ -10,6 +10,7 @@ import 'package:rhttp/rhttp.dart' as rhttp;
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/cache_manager.dart';
 import 'package:venera/foundation/history.dart';
+import 'package:venera/foundation/image_provider/cached_image.dart';
 import 'package:venera/foundation/image_provider/history_image_provider.dart';
 import 'package:venera/network/app_dio.dart';
 import 'package:venera/network/images.dart';
@@ -126,19 +127,20 @@ void main() {
     late Completer<Uint8List> response;
     late int requests;
     late bool offline;
+    HistoryImageProvider historyProvider() => HistoryImageProvider(
+      History.fromMap({
+        'id': '1',
+        'type': 0,
+        'time': 0,
+        'title': 'Fixture',
+        'subtitle': '',
+        'cover': 'https://example.com/history.gif',
+        'ep': 1,
+        'page': 1,
+      }),
+    );
     Future<Uint8List> load() async {
-      final provider = HistoryImageProvider(
-        History.fromMap({
-          'id': '1',
-          'type': 0,
-          'time': 0,
-          'title': 'Fixture',
-          'subtitle': '',
-          'cover': 'https://example.com/history.gif',
-          'ep': 1,
-          'page': 1,
-        }),
-      );
+      final provider = historyProvider();
       final events = StreamController<ImageChunkEvent>();
       try {
         return await provider.load(events, () {});
@@ -181,6 +183,69 @@ void main() {
       expect(await load(), gif);
       expect(requests, 1);
     });
+
+    Future<void> render(ImageStreamCompleter stream) {
+      final done = Completer<void>();
+      final listener = ImageStreamListener((image, _) {
+        image.dispose();
+        done.complete();
+      }, onError: (error, stack) => done.completeError(error, stack));
+      stream.addListener(listener);
+      return done.future.whenComplete(() => stream.removeListener(listener));
+    }
+
+    test(
+      'full decode failure after a valid preview repairs the history key',
+      () async {
+        await cache.file.writeAsBytes(gif);
+        response.complete(gif);
+        final provider = historyProvider();
+        var attempts = 0;
+        await render(
+          provider.loadImage(provider, (buffer, {getTargetSize}) async {
+            if (++attempts == 1) {
+              buffer.dispose();
+              throw const FormatException('full size decode failed');
+            }
+            return PaintingBinding.instance.instantiateImageCodecWithSize(
+              buffer,
+            );
+          }),
+        );
+        expect(attempts, 2);
+        expect(cache.deletedKey, 'https://example.com/history.gif@local@1');
+        expect(requests, 1);
+        offline = true;
+        expect(await load(), gif);
+        expect(requests, 1);
+      },
+    );
+
+    for (final valid in [true, false]) {
+      test(
+        'bound cover repairs corrupt disk data once, valid=$valid',
+        () async {
+          await cache.file.writeAsBytes(invalid);
+          response.complete(valid ? gif : invalid);
+          const provider = CachedImageProvider('https://example.com/bound.gif');
+          final result = render(
+            provider.loadImage(
+              provider,
+              PaintingBinding.instance.instantiateImageCodecWithSize,
+            ),
+          );
+          if (valid) {
+            await result;
+            expect(await cache.file.readAsBytes(), gif);
+          } else {
+            await expectLater(result, throwsA(anything));
+            expect(cache.file.existsSync(), isFalse);
+          }
+          expect(cache.deletedKey, 'https://example.com/bound.gif@null');
+          expect(requests, 1);
+        },
+      );
+    }
 
     test('corrupt cached bytes are discarded and fetched again', () async {
       await cache.file.writeAsBytes(invalid);

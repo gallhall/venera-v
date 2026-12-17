@@ -8,6 +8,7 @@ import 'package:flutter_saf/flutter_saf.dart';
 import 'package:rhttp/rhttp.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/cache_manager.dart';
+import 'package:venera/foundation/torrent/torrent_streamer.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/js_engine.dart';
 import 'package:venera/foundation/log.dart';
@@ -79,6 +80,7 @@ Future<void> init() async {
   // After the databases and the sources: finishes a sync a crash stopped.
   await _step("Sync", SyncService.init).wait();
   CacheManager().setLimitSize(appdata.settings['cacheSize']);
+  unawaited(TorrentStreamer.instance.maintainCache());
   _checkOldConfigs();
   await _step('Synced video search', AppVaultLocal.migrateSyncedVideoSearch)
       .wait();
