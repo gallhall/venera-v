@@ -118,7 +118,8 @@ class PlaybackSession extends ChangeNotifier {
   bool get hasRecovery => _recovery != null;
   int? get nextUntriedStream => _playInfo == null ? null
       : Iterable.generate(_playInfo!.sources.length)
-          .where((i) => !_failedSources.contains(i)).firstOrNull;
+          .where((i) => i != _streamIndex && !_failedSources.contains(i))
+          .firstOrNull;
 
   final _failedSources = <int>{};
   final _retriedSources = <int>{};
