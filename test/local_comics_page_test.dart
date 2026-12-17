@@ -45,6 +45,28 @@ void main() {
     });
   });
 
+  test('offline episode discovery preserves numbering and ignores partial files', () {
+    final root = Directory.systemTemp.createTempSync();
+    addTearDown(() => root.deleteSync(recursive: true));
+    final comic = LocalComic(
+      id: 'offline', title: 'Offline', subtitle: '', tags: const [],
+      directory: root.path, chapters: const ComicChapters({'a': 'A', 'b': 'B'}),
+      cover: '', comicType: ComicType.local, downloadedChapters: ['b'],
+      createdAt: DateTime.now(),
+    );
+    void manifest(String? id) {
+      final dir = LocalManager.episodeDirectory(root.path, id);
+      File('$dir/episode.json').createSync(recursive: true);
+    }
+    manifest('a');
+    expect(comic.isVideo, isFalse);
+    manifest('b');
+    expect(comic.isVideo, isTrue);
+    expect(comic.videoEpisodes.single.number, 2);
+    manifest(null);
+    expect(comic.videoEpisodes.single.title, isNull);
+  });
+
   testWidgets('import stays before downloads when library changes', (
     tester,
   ) async {

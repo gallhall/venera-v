@@ -2,6 +2,50 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/foundation/platform/desktop_download_policy.dart';
 
 void main() {
+  test('close serializes requests, honors veto and retries after save fails', () async {
+    final coordinator = DesktopCloseCoordinator();
+    final events = <String>[];
+    var veto = true, failSave = true, tray = false;
+    var choice = DesktopCloseDecision.quit;
+    Future<void> run() => coordinator.request(
+      quit: false,
+      active: () => true,
+      preference: () => null,
+      ensureTray: () async => tray,
+      showWindow: () async => events.add('show'),
+      minimize: () async => events.add('hide'),
+      ask: (available) async {
+        expect(available, tray);
+        return (choice, true);
+      },
+      listeners: [() => !veto, () { events.add('allow'); return true; }],
+      pauseAndSave: () async {
+        events.add('save');
+        if (failSave) throw StateError('disk');
+      },
+      remember: (value) async => events.add(value),
+      exitApp: () => events.add('exit'),
+    );
+    await Future.wait([run(), run()]);
+    expect(events, ['show']);
+    veto = false;
+    events.clear();
+    await expectLater(run(), throwsStateError);
+    expect(events, ['show', 'allow', 'save']);
+    failSave = false;
+    events.clear();
+    await run();
+    expect(events, ['show', 'allow', 'save', 'quit', 'exit']);
+    choice = DesktopCloseDecision.minimize;
+    events.clear();
+    await run();
+    expect(events, ['show']);
+    tray = true;
+    events.clear();
+    await run();
+    expect(events, ['show', 'hide', 'minimize']);
+  });
+
   test('idle close preserves ordinary closing regardless of preference', () {
     for (final preference in [null, 'ask', 'minimize', 'quit']) {
       expect(desktopCloseDecision(

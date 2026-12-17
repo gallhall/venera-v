@@ -49,10 +49,12 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
 
   void goPhotoView(ImageFavorite imageFavorite) {
     Navigator.of(App.rootContext).push(
-      MaterialPageRoute(
-        builder: (context) => ImageFavoritesPhotoView(
-          comic: widget.imageFavoritesComic,
-          imageFavorite: imageFavorite,
+      AppPageRoute<void>(
+        builder: (context) => NoBackSwipe(
+          child: ImageFavoritesPhotoView(
+            comic: widget.imageFavoritesComic,
+            imageFavorite: imageFavorite,
+          ),
         ),
       ),
     );
@@ -173,15 +175,12 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
       onLongPress: () {
         goPhotoView(image);
       },
-      child: Hero(
-        tag: "${image.sourceKey}${image.ep}${image.page}",
-        child: AnimatedImage(
-          image: ImageFavoritesProvider(image),
-          width: 96,
-          height: 128,
-          fit: BoxFit.cover,
-          filterQuality: FilterQuality.medium,
-        ),
+      child: AnimatedImage(
+        image: ImageFavoritesProvider(image),
+        width: 96,
+        height: 128,
+        fit: BoxFit.cover,
+        filterQuality: FilterQuality.medium,
       ),
     ).paddingHorizontal(AppSpacing.xs);
   }

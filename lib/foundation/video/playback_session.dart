@@ -116,10 +116,22 @@ class PlaybackSession extends ChangeNotifier {
   Duration get openedAt => _openedAt;
   bool get recovering => _recovery != null && !_started;
   bool get hasRecovery => _recovery != null;
+  int get openAttempt => _openToken;
   int? get nextUntriedStream => _playInfo == null ? null
       : Iterable.generate(_playInfo!.sources.length)
           .where((i) => i != _streamIndex && !_failedSources.contains(i))
           .firstOrNull;
+
+  int? _failCurrentStream({required bool opening}) {
+    final info = _playInfo!;
+    _failedSources.add(_streamIndex);
+    // A magnet can rescue a failed torrent file download. Once opened,
+    // all links for the same swarm would repeat a playback failure.
+    if (!opening && info.isTorrent) {
+      _failedSources.addAll(Iterable.generate(info.sources.length));
+    }
+    return nextUntriedStream;
+  }
 
   final _failedSources = <int>{};
   final _retriedSources = <int>{};
@@ -391,10 +403,7 @@ class PlaybackSession extends ChangeNotifier {
         // A torrent file that failed to download may still work as a
         // magnet. Otherwise retrying the same release would wait as long
         // again, so go on to the next line or source.
-        _failedSources.add(index);
-        var next = Iterable.generate(info.sources.length)
-            .where((i) => !_failedSources.contains(i))
-            .firstOrNull;
+        final next = _failCurrentStream(opening: true);
         if (next != null) {
           Log.warning('Video', 'Torrent failed, trying $next: $e');
           unawaited(_openSource(next, start: start));
@@ -475,15 +484,7 @@ class PlaybackSession extends ChangeNotifier {
       });
       return;
     }
-    _failedSources.add(_streamIndex);
-    if (info.isTorrent) {
-      // The magnet fallback is the same release and swarm: it is only for
-      // a torrent file that could not be downloaded.
-      _failedSources.addAll(Iterable.generate(info.sources.length));
-    }
-    var next = Iterable.generate(
-      info.sources.length,
-    ).where((i) => !_failedSources.contains(i)).firstOrNull;
+    final next = _failCurrentStream(opening: false);
     if (next != null) {
       _emit(PlaybackSwitched(info.sources[next].name));
       _openSource(next, start: _openedAt);
@@ -562,14 +563,7 @@ class PlaybackSession extends ChangeNotifier {
       );
       info = _playInfo!;
     }
-    _failedSources.add(_streamIndex);
-    if (info.isTorrent) {
-      // The magnet fallback is the same release and swarm.
-      _failedSources.addAll(Iterable.generate(info.sources.length));
-    }
-    var next = Iterable.generate(
-      info.sources.length,
-    ).where((i) => !_failedSources.contains(i)).firstOrNull;
+    final next = _failCurrentStream(opening: false);
     if (next == null) {
       await _exhaust(r.reason, r.position);
       return;

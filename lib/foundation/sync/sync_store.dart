@@ -318,7 +318,7 @@ class SyncStore {
   }
 
   /// The imported tables are a new local projection of the existing state.
-  /// Commit this before replacement so an interrupted restore is safe too.
+  /// After reopening restored databases, before the restore journal commits.
   void prepareBackupRejoin() {
     batch(() {
       setMeta(SyncMeta.needsRejoin, '1');

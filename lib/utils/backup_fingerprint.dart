@@ -7,8 +7,8 @@ import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
-import 'package:venera/foundation/sync/source_vault/login_cookies.dart';
 
+import 'backup_inputs.dart';
 import 'backup_restore.dart';
 
 /// Hash logical backup inputs, not ZIP timestamps, SQLite page layout or the
@@ -72,24 +72,11 @@ String _digest(String root, Map<String, dynamic> data) {
       db.dispose();
     }
   }
-  final sources = Directory(p.join(root, 'comic_source'));
-  if (sources.existsSync()) {
-    final files =
-        sources
-            .listSync()
-            .whereType<File>()
-            .where((file) => !file.path.endsWith('.tmp'))
-            .toList()
-          ..sort((a, b) => a.path.compareTo(b.path));
-    for (final file in files) {
-      final filtered = file.path.endsWith('.data')
-          ? legacySourceData(file.readAsStringSync())
-          : null;
-      final bytes = filtered == null
-          ? file.readAsBytesSync()
-          : utf8.encode(filtered);
-      add([p.basename(file.path), sha256.convert(bytes).toString()]);
-    }
+  for (final source in backupSources(root)) {
+    final bytes = source.filtered == null
+        ? source.file.readAsBytesSync()
+        : utf8.encode(source.filtered!);
+    add([source.name, sha256.convert(bytes).toString()]);
   }
   sink.close();
   return digest.toString();

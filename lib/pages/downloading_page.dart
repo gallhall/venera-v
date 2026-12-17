@@ -24,7 +24,7 @@ class DownloadingPage extends StatefulWidget {
 }
 
 class _DownloadingPageState extends State<DownloadingPage> {
-  DownloadTask? firstTask;
+  late final VoidCallback stopWatching;
   late final VideoCacheController cache;
   late bool anime;
   final collapsed = <String>{};
@@ -32,8 +32,7 @@ class _DownloadingPageState extends State<DownloadingPage> {
   final episodeKeys = <String, GlobalKey>{};
   bool positioned = false;
 
-  List<DownloadTask> get comics => DownloadQueue().tasks
-      .where((t) => t is! VideoDownloadTask).toList();
+  List<DownloadTask> get comics => DownloadQueue().serialTasks.toList();
   String? get targetGroup => widget.initialGroupKey ??
       (widget.initialSubjectId == null ? null : 'bangumi:${widget.initialSubjectId}');
 
@@ -42,29 +41,20 @@ class _DownloadingPageState extends State<DownloadingPage> {
     super.initState();
     var tasks = DownloadQueue().tasks;
     anime = targetGroup != null || (tasks.any((t) => t is VideoDownloadTask) &&
-      !tasks.any((t) => t is! VideoDownloadTask && !t.isPaused));
-    firstTask = comics.firstOrNull;
-    firstTask?.addListener(update);
-    DownloadQueue().addListener(update);
+      !DownloadQueue().serialTasks.any((t) => !t.isPaused));
+    stopWatching = DownloadQueue().watchTasks(update, serialOnly: true);
     cache = VideoCacheController()..addListener(update);
   }
 
   @override
   void dispose() {
-    DownloadQueue().removeListener(update);
-    firstTask?.removeListener(update);
+    stopWatching();
     cache.removeListener(update);
     cache.dispose();
     super.dispose();
   }
 
   void update() {
-    var current = comics.firstOrNull;
-    if (current != firstTask) {
-      firstTask?.removeListener(update);
-      firstTask = current;
-      firstTask?.addListener(update);
-    }
     if (mounted) {
       setState(() {});
     }
@@ -249,7 +239,7 @@ class _DownloadingPageState extends State<DownloadingPage> {
   }
 
   Widget buildTop() {
-    var first = firstTask;
+    var first = DownloadQueue().firstInLine;
     final paused = first?.isPaused == true;
     final error = first?.isError == true;
     return AppCard(padding: const EdgeInsets.all(16), child: Row(children: [

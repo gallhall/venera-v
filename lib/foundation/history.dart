@@ -16,7 +16,6 @@ import 'package:venera/foundation/image_provider/image_favorites_provider.dart';
 import 'package:venera/foundation/local.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/sync/local/sync_hooks.dart';
-import 'package:venera/pages/video/video_export.dart';
 import 'package:venera/utils/channel.dart';
 import 'package:venera/utils/database.dart';
 import 'package:venera/utils/ext.dart';
@@ -149,7 +148,7 @@ class History implements Comic {
   bool _findLocalVideo() {
     try {
       var comic = LocalManager().find(id, ComicType.local);
-      return comic != null && isLocalVideo(comic);
+      return comic != null && comic.isVideo;
     } catch (e) {
       return false;
     }

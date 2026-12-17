@@ -7,36 +7,9 @@ import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/local.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/platform/app_channel.dart';
-import 'package:venera/network/download.dart';
 import 'package:venera/utils/io.dart';
 import 'package:venera/utils/translations.dart';
 import 'package:venera/utils/video_export.dart';
-
-/// Whether [comic] is a downloaded video.
-bool isLocalVideo(LocalComic comic) {
-  if (comic.comicType.comicSource?.isVideoSource ?? false) return true;
-  // The source may have been removed: look at the files.
-  return _episodes(comic).isNotEmpty;
-}
-
-/// Downloaded episodes of [comic] in their order, as (name, directory).
-/// The name is null for a video without episodes.
-List<(String?, String)> _episodes(LocalComic comic) {
-  if (VideoExporter.isEpisode(comic.baseDir)) return [(null, comic.baseDir)];
-  var chapters = comic.chapters?.allChapters ?? const {};
-  var result = <(String?, String)>[];
-  for (var (i, MapEntry(key: id, value: title)) in chapters.entries.indexed) {
-    if (!comic.downloadedChapters.contains(id)) continue;
-    var dir = VideoDownloadTask.episodeDirectory(comic.baseDir, id);
-    if (!VideoExporter.isEpisode(dir)) continue;
-    var number = (i + 1).toString().padLeft(
-      chapters.length.toString().length,
-      '0',
-    );
-    result.add(("$number $title", dir));
-  }
-  return result;
-}
 
 /// Exports the downloaded episodes of [videos] into a directory the user
 /// picks: a video without episodes as `<title>.<ext>`, the episodes of a
@@ -62,15 +35,16 @@ Future<void> exportVideos(BuildContext context, List<LocalComic> videos) async {
   }
   for (var video in videos) {
     var title = sanitizeFileName(video.title, maxLength: 100);
-    var episodes = _episodes(video);
-    for (var (name, dir) in episodes) {
-      if (name == null) {
+    final width = (video.chapters?.allChapters.length ?? 0).toString().length;
+    for (final episode in video.videoEpisodes) {
+      final dir = episode.directory;
+      if (episode.title == null) {
         jobs.add((dir, target.path, title));
       } else {
         jobs.add((
           dir,
           FilePath.join(target.path, title),
-          sanitizeFileName(name, maxLength: 120),
+          sanitizeFileName("${episode.number.toString().padLeft(width, '0')} ${episode.title}", maxLength: 120),
         ));
       }
     }

@@ -160,7 +160,7 @@ abstract final class SyncService {
     }
   }
 
-  /// Called once a backup is accepted, before replacing either database.
+  /// After reopening restored databases, before the restore journal commits.
   static void prepareBackupRestore() {
     final current = store;
     if (current != null) {

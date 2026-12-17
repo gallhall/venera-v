@@ -12,13 +12,14 @@ import 'package:venera/foundation/favorites.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/sync/source_vault/app_local.dart';
-import 'package:venera/foundation/sync/source_vault/login_cookies.dart';
 import 'package:venera/foundation/sync/sync_service.dart';
 import 'package:venera/network/cookie_jar.dart';
 import 'package:venera/utils/ext.dart';
 import 'package:zip_flutter/zip_flutter.dart';
 
+import 'backup_inputs.dart';
 import 'backup_restore.dart';
+import 'backup_restore_transaction.dart';
 import 'data_sync.dart';
 import 'io.dart';
 
@@ -52,20 +53,14 @@ Future<void> _writeArchive(
       FilePath.join(dataPath, sync ? 'syncdata.json' : 'appdata.json'),
     );
     zip.addDirectory('comic_source');
-    for (final file in Directory(
-      FilePath.join(dataPath, 'comic_source'),
-    ).listSync()) {
-      if (file is! File || file.name.endsWith('.tmp')) continue;
-      final legacy = file.name.endsWith('.data')
-          ? legacySourceData(file.readAsStringSync())
-          : null;
-      var sourcePath = file.path;
-      if (legacy != null) {
+    for (final source in backupSources(dataPath)) {
+      var sourcePath = source.file.path;
+      if (source.filtered case final legacy?) {
         filtered ??= Directory(cachePath).createTempSync('legacy-sources-');
-        sourcePath = FilePath.join(filtered.path, file.name);
+        sourcePath = FilePath.join(filtered.path, source.name);
         File(sourcePath).writeAsStringSync(legacy);
       }
-      zip.addFile('comic_source/${file.name}', sourcePath);
+      zip.addFile('comic_source/${source.name}', sourcePath);
     }
   } finally {
     zip.close();
@@ -107,12 +102,6 @@ Future<bool> importAppData(
   });
 });
 
-typedef _RestoreOwner = ({
-  String name,
-  void Function() close,
-  FutureOr<void> Function() open,
-});
-
 Future<void> _restoreFullBackup(
   BackupRestoreFiles files,
   Directory stage,
@@ -127,7 +116,7 @@ Future<void> _restoreFullBackup(
     // Journal history too, even if the archive omitted it.
     history.database.execute('VACUUM INTO ?', [stagedHistory.path]);
   }
-  final owners = <_RestoreOwner>[
+  final owners = <RestoreOwner>[
     if (stagedHistory.existsSync())
       (name: 'history.db', close: history.close, open: history.init),
     if (stagedFavorites.existsSync())
@@ -152,11 +141,6 @@ Future<void> _restoreFullBackup(
       ? null
       : appdata.prepareBackupSettings(incoming);
   final sources = Directory(FilePath.join(stage.path, 'comic_source'));
-  final names = [
-    for (final owner in owners) owner.name,
-    if (newSettings != null) ...['appdata.json', 'syncdata.json'],
-    if (sources.existsSync()) 'comic_source',
-  ];
   if (newSettings != null) {
     stage
         .joinFile('appdata.json')
@@ -168,54 +152,23 @@ Future<void> _restoreFullBackup(
     }
   }
 
-  final closed = <_RestoreOwner>[];
-  final reopening = <_RestoreOwner>[];
-  var reloadSources = false;
-  try {
-    for (final owner in owners) {
-      owner.close();
-      closed.add(owner);
-    }
-    files.apply(names);
-    if (newSettings != null) appdata.applyBackupSettings(newSettings);
-    for (final owner in closed) {
-      reopening.add(owner);
-      await owner.open();
-    }
-    if (names.contains('comic_source')) {
-      reloadSources = true;
-      await ComicSourceManager().reload();
-    }
-    // Reopen/migration may have adjusted settings, e.g. a missing follow folder.
-    if (newSettings != null) {
-      await appdata.persistCurrentSettings();
-    }
-    AppVaultLocal.markBackupRestore();
-    if (owners.any((owner) => owner.name != 'cookie.db')) {
-      SyncService.prepareBackupRestore();
-    }
-    files.commit();
-  } catch (error, stack) {
-    try {
-      for (final owner in reopening.reversed) {
-        owner.close();
-      }
-      files.rollback();
-      appdata.applyBackupSettings(oldSettings);
-      for (final owner in closed) {
-        await owner.open();
-      }
-      if (reloadSources) await ComicSourceManager().reload();
-    } catch (rollbackError, rollbackStack) {
-      Log.error('Backup restore', rollbackError, rollbackStack);
-      throw StateError(
-        'Could not complete backup rollback. Restart the app to retry recovery.',
-      );
-    }
-    Error.throwWithStackTrace(error, stack);
-  } finally {
-    if (newSettings != null) appdata.notifyBackupSettingsChanged();
-  }
+  await restoreBackupTransaction(
+    files: files,
+    owners: owners,
+    applySettings: newSettings == null
+        ? null
+        : () => appdata.applyBackupSettings(newSettings),
+    restoreSettings: () => appdata.applyBackupSettings(oldSettings),
+    persistSettings: appdata.persistCurrentSettings,
+    notifySettings: appdata.notifyBackupSettingsChanged,
+    reload: sources.existsSync()
+        ? () async {
+            await ComicSourceManager().reload();
+          }
+        : null,
+    markRestore: AppVaultLocal.markBackupRestore,
+    prepareRejoin: SyncService.prepareBackupRestore,
+  );
 }
 
 Future<void> importPicaData(File file) => AppCaches().withTemporaryDirectory((

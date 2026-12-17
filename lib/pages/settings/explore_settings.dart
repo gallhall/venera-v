@@ -15,8 +15,8 @@ class _ExploreSettingsState extends State<ExploreSettings> {
         SliverAppbar(title: Text("Explore and home".tl)),
         _SettingsGroup(
           children: [
-            SelectSetting(
-              title: "Display mode of comic tile".tl,
+            _SelectSetting(
+              item: _Item.displayModeOfComicTile,
               settingKey: "comicDisplayMode",
               optionTranslation: {
                 "detailed": "Detailed".tl,
@@ -24,50 +24,50 @@ class _ExploreSettingsState extends State<ExploreSettings> {
               },
             ),
             _SliderSetting(
-              title: "Size of comic tile".tl,
+              item: _Item.sizeOfComicTile,
               settingsIndex: "comicTileScale",
               interval: 0.05,
               min: 0.5,
               max: 1.5,
             ),
             _PopupWindowSetting(
-              title: "Explore Pages".tl,
+              item: _Item.explorePages,
               builder: setExplorePagesWidget,
             ),
             _PopupWindowSetting(
-              title: "Category Pages".tl,
+              item: _Item.categoryPages,
               builder: setCategoryPagesWidget,
             ),
             _PopupWindowSetting(
-              title: "Network Favorite Pages".tl,
+              item: _Item.networkFavoritePages,
               builder: setFavoritesPagesWidget,
             ),
             _PopupWindowSetting(
-              title: "Search Sources".tl,
+              item: _Item.searchSources,
               builder: setSearchSourcesWidget,
             ),
             _SwitchSetting(
-              title: "Show favorite status on comic tile".tl,
+              item: _Item.showFavoriteStatusOnComicTile,
               settingKey: "showFavoriteStatusOnTile",
             ),
             _SwitchSetting(
-              title: "Show history on comic tile".tl,
+              item: _Item.showHistoryOnComicTile,
               settingKey: "showHistoryStatusOnTile",
             ),
             _SwitchSetting(
-              title: "Reverse default chapter order".tl,
+              item: _Item.reverseDefaultChapterOrder,
               settingKey: "reverseChapterOrder",
             ),
             _PopupWindowSetting(
-              title: "Keyword blocking".tl,
+              item: _Item.keywordBlocking,
               builder: () => const _ManageBlockingWordView(),
             ),
             _PopupWindowSetting(
-              title: "Comment keyword blocking".tl,
+              item: _Item.commentKeywordBlocking,
               builder: () => const _ManageBlockingCommentWordView(),
             ),
-            SelectSetting(
-              title: "Default Search Target".tl,
+            _SelectSetting(
+              item: _Item.defaultSearchTarget,
               settingKey: "defaultSearchTarget",
               optionTranslation: {
                 '_aggregated_': "Aggregated".tl,
@@ -83,8 +83,8 @@ class _ExploreSettingsState extends State<ExploreSettings> {
                 }()),
               },
             ),
-            SelectSetting(
-              title: "Auto Language Filters".tl,
+            _SelectSetting(
+              item: _Item.autoLanguageFilters,
               settingKey: "autoAddLanguageFilter",
               optionTranslation: {
                 'none': "None".tl,
@@ -93,8 +93,8 @@ class _ExploreSettingsState extends State<ExploreSettings> {
                 'japanese': "Japanese",
               },
             ),
-            SelectSetting(
-              title: "Initial Page".tl,
+            _SelectSetting(
+              item: _Item.initialPage,
               settingKey: "initialPage",
               optionTranslation: {
                 '0': "Home Page".tl,
@@ -103,8 +103,8 @@ class _ExploreSettingsState extends State<ExploreSettings> {
                 '3': "Categories Page".tl,
               },
             ),
-            SelectSetting(
-              title: "Display mode of comic list".tl,
+            _SelectSetting(
+              item: _Item.displayModeOfComicList,
               settingKey: "comicListDisplayMode",
               optionTranslation: {
                 "paging": "Paging".tl,

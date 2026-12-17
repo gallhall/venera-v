@@ -68,7 +68,7 @@ class _WindowFrameState extends State<WindowFrame> with WindowListener {
   bool useDarkTheme = false;
   var closeListeners = <WindowCloseListener>[];
   static const _closeChannel = MethodChannel('venera/desktop_close');
-  bool _closing = false;
+  final _closeCoordinator = DesktopCloseCoordinator();
 
   DesktopDownloadPresence? get _desktop {
     final service = PlatformCapabilities.instance.downloads;
@@ -80,10 +80,7 @@ class _WindowFrameState extends State<WindowFrame> with WindowListener {
     super.initState();
     if (App.isDesktop) {
       windowManager.addListener(this);
-      _desktop?.onQuit = () async {
-        await _desktop?.showWindow();
-        await _onClose(quit: true);
-      };
+      _desktop?.onQuit = () => _onClose(quit: true);
       if (App.isMacOS) {
         _closeChannel.setMethodCallHandler((call) async {
           if (call.method == 'requestClose') {
@@ -134,94 +131,69 @@ class _WindowFrameState extends State<WindowFrame> with WindowListener {
     closeListeners.remove(listener);
   }
 
-  Future<void> _onClose({bool quit = false}) async {
-    if (_closing) {
-      return;
-    }
-    _closing = true;
-    try {
-      final queue = DownloadQueue();
-      final desktop = _desktop;
-      var trayAvailable = false;
-      if (!quit && queue.hasActiveDownloads && desktop != null) {
-        trayAvailable = await desktop.ensureTray();
-      }
-      var decision = desktopCloseDecision(
-        hasActiveDownloads: queue.hasActiveDownloads,
-        trayAvailable: trayAvailable,
-        preference: quit ? 'quit' : appdata.settings['desktopDownloadClose'] as String?,
-      );
-      var remember = false;
-      if (decision == DesktopCloseDecision.ask) {
-        // A native close request can also arrive while the window is hidden.
-        await desktop?.showWindow();
-        if (!mounted) {
-          return;
-        }
-        decision = await showDialog<DesktopCloseDecision>(
-          context: App.rootContext,
-          animationStyle: AppMotion.dialogStyle(App.rootContext),
-          builder: (dialogContext) => StatefulBuilder(
-            builder: (context, setDialogState) => ContentDialog(
-              title: 'Downloads are in progress'.tl,
-              icon: PhosphorIconsRegular.downloadSimple,
-              showCloseButton: false,
-              content: CheckboxListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-                title: Text('Remember my choice'.tl),
-                value: remember,
-                onChanged: (value) {
-                  setDialogState(() {
-                    remember = value ?? false;
-                  });
-                },
-              ),
-              actions: [
-                for (final option in desktopCloseOptions(trayAvailable))
-                  TextButton(
-                    onPressed: () => Navigator.pop(dialogContext, option),
-                    child: Text(switch (option) {
-                      DesktopCloseDecision.minimize => 'Minimize to tray'.tl,
-                      DesktopCloseDecision.quit => 'Quit (pause downloads)'.tl,
-                      _ => 'Cancel'.tl,
-                    }),
-                  ),
-              ],
-            ),
+  Future<DesktopCloseChoice> _askClose(bool trayAvailable) async {
+    if (!mounted) return (DesktopCloseDecision.cancel, false);
+    var remember = false;
+    final decision = await showDialog<DesktopCloseDecision>(
+      context: App.rootContext,
+      animationStyle: AppMotion.dialogStyle(App.rootContext),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => ContentDialog(
+          title: 'Downloads are in progress'.tl,
+          icon: PhosphorIconsRegular.downloadSimple,
+          showCloseButton: false,
+          content: CheckboxListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+            title: Text('Remember my choice'.tl),
+            value: remember,
+            onChanged: (value) {
+              setDialogState(() {
+                remember = value ?? false;
+              });
+            },
           ),
-        ) ?? DesktopCloseDecision.cancel;
-      }
-      if (decision == DesktopCloseDecision.cancel) {
-        return;
-      }
-      if (decision == DesktopCloseDecision.minimize) {
-        await desktop!.moveToBackground();
-      } else {
-        // Preserve the existing listener order and veto (e.g. the reader).
-        for (final listener in List<WindowCloseListener>.of(closeListeners)) {
-          if (!listener()) {
-            return;
-          }
-        }
-        if (decision == DesktopCloseDecision.quit || quit) {
+          actions: [
+            for (final option in desktopCloseOptions(trayAvailable))
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, option),
+                child: Text(switch (option) {
+                  DesktopCloseDecision.minimize => 'Minimize to tray'.tl,
+                  DesktopCloseDecision.quit => 'Quit (pause downloads)'.tl,
+                  _ => 'Cancel'.tl,
+                }),
+              ),
+          ],
+        ),
+      ),
+    ) ?? DesktopCloseDecision.cancel;
+    return (decision, remember);
+  }
+
+  Future<void> _onClose({bool quit = false}) async {
+    final queue = DownloadQueue();
+    final desktop = _desktop;
+    try {
+      await _closeCoordinator.request(
+        quit: quit,
+        active: () => queue.hasActiveDownloads,
+        preference: () => appdata.settings['desktopDownloadClose'] as String?,
+        ensureTray: desktop?.ensureTray,
+        showWindow: desktop?.showWindow,
+        minimize: desktop?.moveToBackground,
+        ask: _askClose,
+        listeners: closeListeners,
+        pauseAndSave: () async {
           queue.pauseAll();
           await queue.save();
-        }
-      }
-      final preference = rememberedDesktopCloseChoice(
-        decision, remember: remember, trayAvailable: trayAvailable,
+        },
+        remember: (choice) async {
+          appdata.settings['desktopDownloadClose'] = choice;
+          await appdata.saveData();
+        },
+        exitApp: () => exit(0),
       );
-      if (preference != null) {
-        appdata.settings['desktopDownloadClose'] = preference;
-        await appdata.saveData();
-      }
-      if (decision != DesktopCloseDecision.minimize) {
-        exit(0);
-      }
     } catch (e, stack) {
       Log.error('Window', 'Cannot complete close request: $e', stack);
-    } finally {
-      _closing = false;
     }
   }
 

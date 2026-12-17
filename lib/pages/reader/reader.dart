@@ -39,7 +39,7 @@ import 'package:venera/network/images.dart';
 import 'package:venera/network/network_error.dart';
 import 'package:venera/pages/comments/comments.dart';
 import 'package:venera/pages/settings/settings_page.dart';
-import 'package:venera/pages/video/video_export.dart';
+import 'package:venera/pages/open_local_comic.dart';
 import 'package:venera/pages/video/video_player_page.dart';
 import 'package:venera/utils/clipboard_image.dart';
 import 'package:venera/utils/data_sync.dart';

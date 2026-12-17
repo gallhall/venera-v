@@ -7,19 +7,14 @@ import 'package:flutter/widgets.dart' show ChangeNotifier;
 import 'package:flutter_saf/flutter_saf.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:sqlite3/sqlite3.dart';
-import 'package:venera/foundation/bangumi/bangumi.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/favorites.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/network/download_queue.dart';
-import 'package:venera/foundation/video/subject_downloads.dart';
-import 'package:venera/pages/bangumi/bangumi_play.dart';
-import 'package:venera/pages/reader/reader.dart';
-import 'package:venera/pages/video/video_export.dart';
-import 'package:venera/pages/video/video_player_page.dart';
 import 'package:venera/utils/io.dart';
 
+import 'package:venera/foundation/video/local_episode.dart';
 import 'app.dart';
 import 'history.dart';
 
@@ -114,27 +109,26 @@ class LocalComic with HistoryMixin implements Comic {
   @override
   int? get maxPage => null;
 
-  /// The first downloaded chapter, 1-based, and its group, 1-based too.
-  (int?, int?) _firstDownloadedChapter() {
-    final chapters = this.chapters;
-    if (downloadedChapters.isEmpty || chapters == null) return (null, null);
-    if (chapters.isGrouped) {
-      for (int i=0; i<chapters.groupCount; i++) {
-        var group = chapters.getGroupByIndex(i);
-        var keys = group.keys.toList();
-        for (int j=0; j<keys.length; j++) {
-          if (downloadedChapters.contains(keys[j])) return (j + 1, i + 1);
-        }
-      }
-    } else {
-      var keys = chapters.allChapters.keys;
-      for (int i = 0; i < keys.length; i++) {
-        if (downloadedChapters.contains(keys.elementAt(i))) {
-          return (i + 1, null);
-        }
+  /// Imported works and downloads whose source was removed rely on disk.
+  bool get isVideo => (comicType.comicSource?.isVideoSource ?? false) ||
+      videoEpisodes.isNotEmpty;
+
+  Iterable<({int number, String? title, String directory})> get videoEpisodes sync* {
+    final root = baseDir;
+    if (LocalEpisode.exists(root)) {
+      yield (number: 1, title: null, directory: root);
+      return;
+    }
+    final downloaded = downloadedChapters.toSet();
+    final entries = chapters?.allChapters.entries;
+    if (entries == null) return;
+    for (final (index, entry) in entries.indexed) {
+      if (!downloaded.contains(entry.key)) continue;
+      final dir = LocalManager.episodeDirectory(root, entry.key);
+      if (LocalEpisode.exists(dir)) {
+        yield (number: index + 1, title: entry.value, directory: dir);
       }
     }
-    return (null, null);
   }
 
   /// This video as the details the player shows.
@@ -147,72 +141,6 @@ class LocalComic with HistoryMixin implements Comic {
     "sourceKey": sourceKey,
     "comicId": id,
   });
-
-  /// The player for this video, downloaded from the source [sourceKey]
-  /// or imported (`local`). Starts where the history is, or else with the
-  /// first downloaded episode.
-  VideoPlayerPage videoPlayer(String sourceKey) {
-    var history = HistoryManager().find(id, comicType);
-    // A download of a Bangumi subject continues from the subject's history.
-    var subjectId = bangumiSubjectIdFromHistory(id) ??
-        switch (BangumiManager().bindingOf(sourceKey, id)) {
-          var b? when !b.isBook => b.subjectId,
-          _ => null,
-        };
-    history ??= subjectId == null ? null : HistoryManager().find(
-        bangumiHistoryId(subjectId), ComicType.bangumi);
-    var (ep, group) = _firstDownloadedChapter();
-    return VideoPlayerPage(
-      sourceKey: sourceKey,
-      details: videoDetails(sourceKey),
-      initialEp: history == null ? ep : null,
-      initialGroup: history == null ? group : null,
-      history: history ?? History.fromModel(model: this, ep: 0, page: 0),
-    );
-  }
-
-  void read() {
-    // Also once the source of a downloaded video is gone: the player plays
-    // the episodes downloaded without it.
-    if (isLocalVideo(this)) {
-      // A download of a Bangumi subject plays as the subject does: the
-      // other episodes from their downloads or the sources.
-      var subjectId = SubjectDownloads.subjectOf(this);
-      if (subjectId != null) {
-        openDownloadedSubject(subjectId, title: title,
-            cover: 'file://${coverFile.path}').then((opened) {
-          if (!opened) {
-            App.rootContext.to(() => videoPlayer(sourceKey));
-          }
-        });
-        return;
-      }
-      App.rootContext.to(() => videoPlayer(sourceKey));
-      return;
-    }
-    var history = HistoryManager().find(id, comicType);
-    var (firstDownloadedChapter, firstDownloadedChapterGroup) =
-        _firstDownloadedChapter();
-    App.rootContext.to(
-      () => Reader(
-        type: comicType,
-        cid: id,
-        name: title,
-        chapters: chapters,
-        initialChapter: history?.ep ?? firstDownloadedChapter,
-        initialPage: history?.page,
-        initialChapterGroup: history?.group ?? firstDownloadedChapterGroup,
-        history: history ??
-            History.fromModel(
-              model: this,
-              ep: 0,
-              page: 0,
-            ),
-        author: subtitle,
-        tags: tags,
-      )
-    );
-  }
 
   @override
   HistoryType get historyType => comicType;
@@ -666,6 +594,10 @@ class LocalManager with ChangeNotifier {
       }
     });
   }
+
+  static String episodeDirectory(String root, String? id) => id == null
+      ? root
+      : FilePath.join(root, getChapterDirectoryName(id));
 
   static String getChapterDirectoryName(String name) {
     var builder = StringBuffer();

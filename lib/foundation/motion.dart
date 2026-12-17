@@ -9,6 +9,8 @@ abstract final class AppDuration {
   static const standard = Duration(milliseconds: 200);
   static const layout = Duration(milliseconds: 250);
   static const page = Duration(milliseconds: 300);
+  static const tabExit = Duration(milliseconds: 60);
+  static const tabEnter = Duration(milliseconds: 100);
   static const bottomSelection = Duration(milliseconds: 400);
   static const readerTurn = Duration(milliseconds: 200);
   static const photoTurn = Duration(milliseconds: 180);
@@ -27,6 +29,8 @@ abstract final class AppCurves {
   static const menuScale = Curves.easeOutCubic;
   static const fade = Curves.easeOut;
   static const page = Curves.easeOutCubic;
+  static const tabExit = Duration(milliseconds: 60);
+  static const tabEnter = Duration(milliseconds: 100);
   static const bottomSelection = Curves.easeInOutCubic;
   static const pageTurn = Curves.ease;
 }

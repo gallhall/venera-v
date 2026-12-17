@@ -135,6 +135,7 @@ class _Lookups extends EpisodeLookups {
   final asked = <String>[];
 
   /// Answers held back, by what was asked.
+  bool alternative = false;
   final held = <String, Completer<void>>{};
 
   @override
@@ -164,6 +165,8 @@ class _Lookups extends EpisodeLookups {
     asked.add(name);
     await held[name]?.future;
     return Res(VideoPlayInfo(sources: [
+      if (alternative)
+        VideoPlaySource(url: 'https://example.com/other', name: 'other', filterAds: false),
       VideoPlaySource(url: 'https://example.com/$name', name: name,
           filterAds: false),
     ]));
@@ -326,6 +329,21 @@ void main() {
       events.whereType<EpisodeSessionEvent>().map((event) => event.event),
       [isA<PlaybackStarted>(), isA<PlaybackAdvanced>()],
     );
+  });
+
+  test('a stale next-stream button cannot switch a new episode', () async {
+    create();
+    lookups.alternative = true;
+    await load(0);
+    final stale = playback.nextStreamAction!;
+    await load(1);
+    stale();
+    await _flush();
+    expect(playback.streamIndex, 0);
+    playback.nextStreamAction!();
+    await _flush();
+    expect(playback.streamIndex, 1);
+    expect(playback.retryPeersAction, isNull);
   });
 
   test('the next episode saves the progress of the one playing', () async {

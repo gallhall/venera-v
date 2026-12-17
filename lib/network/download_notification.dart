@@ -21,13 +21,11 @@ abstract final class DownloadNotification {
   static DownloadPresence get _service =>
       PlatformCapabilities.instance.downloads;
 
-  static final _tasks = <DownloadTask>{};
+  static VoidCallback? _stopWatching;
+  static StreamSubscription<DownloadTask>? _completion;
   static final _failedTasks = <DownloadTask>{};
 
-  static DownloadTask? get _currentTask {
-    var tasks = DownloadQueue().tasks;
-    return tasks.where((task) => !task.isPaused).firstOrNull ?? tasks.firstOrNull;
-  }
+  static DownloadTask? get _currentTask => DownloadQueue().notificationTask;
 
   /// "none", "running", "paused" or "error", as last sent to the service.
   static String _state = "none";
@@ -61,12 +59,14 @@ abstract final class DownloadNotification {
   @visibleForTesting
   static Future<void> attach() async {
     _service.setActionHandler(_onAction);
-    DownloadQueue().completed.listen((task) {
+    _stopWatching?.call();
+    unawaited(_completion?.cancel());
+    _completion = DownloadQueue().completed.listen((task) {
       _completed++;
       _lastCompleted = task.title;
     });
-    DownloadQueue().addListener(_onTasksChanged);
-    _onTasksChanged();
+    _stopWatching = DownloadQueue().watchTasks(_schedule);
+    _schedule();
     try {
       if (await _service.takeResumeRequest()) {
         _currentTask?.resume();
@@ -84,18 +84,6 @@ abstract final class DownloadNotification {
   /// Moves the app to the background, where the downloads go on.
   static void moveToBackground() =>
       _invoke("moveTaskToBack", _service.moveToBackground());
-
-  static void _onTasksChanged() {
-    var current = DownloadQueue().tasks.toSet();
-    for (var task in _tasks.difference(current)) {
-      task.removeListener(_schedule);
-    }
-    for (var task in current.difference(_tasks)) {
-      task.addListener(_schedule);
-    }
-    _tasks..clear()..addAll(current);
-    _schedule();
-  }
 
   /// Waits a moment before acting on a change: a completed task is removed
   /// before the next one starts, and the service must not stop between them,

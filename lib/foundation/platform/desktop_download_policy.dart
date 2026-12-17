@@ -58,3 +58,70 @@ class TrayUpdateLimiter {
     _lastUpdate = now;
   }
 }
+
+typedef DesktopCloseChoice = (DesktopCloseDecision, bool remember);
+
+/// Serializes native, tray and title-bar requests through the same veto
+/// and persistence sequence. A failed operation leaves the app running.
+class DesktopCloseCoordinator {
+  bool _closing = false;
+
+  Future<void> request({
+    required bool quit,
+    required bool Function() active,
+    required String? Function() preference,
+    required Future<bool> Function()? ensureTray,
+    required Future<void> Function()? showWindow,
+    required Future<void> Function()? minimize,
+    required Future<DesktopCloseChoice> Function(bool trayAvailable) ask,
+    required Iterable<bool Function()> listeners,
+    required Future<void> Function() pauseAndSave,
+    required Future<void> Function(String) remember,
+    required void Function() exitApp,
+  }) async {
+    if (_closing) return;
+    _closing = true;
+    try {
+      if (quit) await showWindow?.call();
+      final tray =
+          !quit &&
+          active() &&
+          minimize != null &&
+          ensureTray != null &&
+          await ensureTray();
+      // Downloads can finish while the tray is being installed.
+      var decision = desktopCloseDecision(
+        hasActiveDownloads: active(),
+        trayAvailable: tray,
+        preference: quit ? 'quit' : preference(),
+      );
+      var saveChoice = false;
+      if (decision == DesktopCloseDecision.ask) {
+        await showWindow?.call();
+        (decision, saveChoice) = await ask(tray);
+      }
+      if (decision == DesktopCloseDecision.cancel ||
+          decision == DesktopCloseDecision.ask) {
+        return;
+      }
+      if (decision == DesktopCloseDecision.minimize) {
+        if (!tray) return;
+        await minimize();
+      } else {
+        for (final allow in listeners.toList()) {
+          if (!allow()) return;
+        }
+        if (quit || decision == DesktopCloseDecision.quit) await pauseAndSave();
+      }
+      final choice = rememberedDesktopCloseChoice(
+        decision,
+        remember: saveChoice,
+        trayAvailable: tray,
+      );
+      if (choice != null) await remember(choice);
+      if (decision != DesktopCloseDecision.minimize) exitApp();
+    } finally {
+      _closing = false;
+    }
+  }
+}

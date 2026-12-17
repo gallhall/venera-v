@@ -679,9 +679,10 @@ class _CommentTileState extends State<CommentTile> {
       content: widget.compact
           ? RichCommentContent(
               text: widget.comment.content,
+              emotes: widget.comment.emotes,
               showImages: false,
             ).fixWidth(324)
-          : _CommentContent(text: widget.comment.content),
+          : _CommentContent(comment: widget.comment),
       actions: buildActions(),
     );
   }
@@ -893,18 +894,19 @@ class _CommentTileState extends State<CommentTile> {
 }
 
 class _CommentContent extends StatelessWidget {
-  const _CommentContent({required this.text});
+  const _CommentContent({required this.comment});
 
-  final String text;
+  final Comment comment;
 
   @override
   Widget build(BuildContext context) {
-    if (!text.contains('<') && !text.contains('http')) {
+    final text = comment.content;
+    if (comment.emotes.isEmpty && !text.contains('<') && !text.contains('http')) {
       return SelectableText(text, style: ts.s14);
     } else {
       return DefaultTextStyle.merge(
         style: ts.s14,
-        child: RichCommentContent(text: text),
+        child: RichCommentContent(text: text, emotes: comment.emotes),
       );
     }
   }

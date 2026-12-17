@@ -532,7 +532,10 @@ If `load` function is implemented, `loadNext` function will be ignored.
          * Since app version 1.0.6, rich text is supported in comments.
          * Following html tags are supported: ['a', 'b', 'i', 'u', 's', 'br', 'span', 'img'].
          * span tag supports style attribute, but only support font-weight, font-style, text-decoration.
-         * All images will be placed at the end of the comment.
+         * Ordinary images appear below the text. For inline emotes see
+         * "Inline comment emotes" in js_api.md. Return the original text and
+         * an optional emotes map, e.g. {"[wave]": "https://example.org/wave.gif"}.
+         * The same format works in chapter comments and replies.
          * Auto link detection is enabled, but only http/https links are supported.
          * @param comicId {string}
          * @param subId {string?} - ComicDetails.subId

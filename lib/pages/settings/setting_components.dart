@@ -25,15 +25,15 @@ void _writeSetting(String key, dynamic value, String? comicId,
 
 
 class _SwitchSetting extends StatefulWidget {
-  const _SwitchSetting({
-    required this.title,
+  _SwitchSetting({
+    required _Item item,
     required this.settingKey,
     this.onChanged,
     this.subtitle,
     this.comicId,
     this.comicSource,
     this.useDeviceSettings = false,
-  });
+  }) : title = item.label, super(key: item.key);
 
   final String title;
 
@@ -78,10 +78,9 @@ class _SwitchSettingState extends State<_SwitchSetting> {
   }
 }
 
-class SelectSetting extends StatefulWidget {
-  const SelectSetting({
-    super.key,
-    required this.title,
+class _SelectSetting extends StatefulWidget {
+  _SelectSetting({
+    required _Item item,
     required this.settingKey,
     required this.optionTranslation,
     this.onChanged,
@@ -89,7 +88,7 @@ class SelectSetting extends StatefulWidget {
     this.comicId,
     this.comicSource,
     this.useDeviceSettings = false,
-  });
+  }) : title = item.label, super(key: item.key);
 
   final String title;
 
@@ -108,10 +107,10 @@ class SelectSetting extends StatefulWidget {
   final bool useDeviceSettings;
 
   @override
-  State<SelectSetting> createState() => _SelectSettingState();
+  State<_SelectSetting> createState() => _SelectSettingState();
 }
 
-class _SelectSettingState extends State<SelectSetting> {
+class _SelectSettingState extends State<_SelectSetting> {
   @override
   Widget build(BuildContext context) {
     var value = _readSetting(widget.settingKey, widget.comicId, widget.comicSource, widget.useDeviceSettings);
@@ -166,8 +165,8 @@ class _SelectSettingState extends State<SelectSetting> {
 }
 
 class _SliderSetting extends StatefulWidget {
-  const _SliderSetting({
-    required this.title,
+  _SliderSetting({
+    required _Item item,
     required this.settingsIndex,
     required this.interval,
     required this.min,
@@ -176,7 +175,7 @@ class _SliderSetting extends StatefulWidget {
     this.comicId,
     this.comicSource,
     this.useDeviceSettings = false,
-  });
+  }) : title = item.label, super(key: item.key);
 
   final String title;
 
@@ -234,7 +233,7 @@ class _SliderSettingState extends State<_SliderSetting> {
 }
 
 class _PopupWindowSetting extends StatelessWidget {
-  const _PopupWindowSetting({required this.title, required this.builder});
+  _PopupWindowSetting({required _Item item, required this.builder}) : title = item.label, super(key: item.key);
 
   final Widget Function() builder;
 
@@ -476,12 +475,12 @@ class _MultiPagesFilterState extends State<_MultiPagesFilter> {
 }
 
 class _CallbackSetting extends StatelessWidget {
-  const _CallbackSetting({
-    required this.title,
+  _CallbackSetting({
+    required _Item item,
     required this.callback,
     required this.actionTitle,
     this.subtitle,
-  });
+  }) : title = item.label, super(key: item.key);
 
   final String title;
 
@@ -521,11 +520,11 @@ class _SettingsVisibility extends StatelessWidget {
 
 /// Reveal a matching row once, without moving the page on later edits.
 class _SearchTarget extends InheritedWidget {
-  const _SearchTarget({required this.label, required super.child});
-  final String? label;
+  const _SearchTarget({required this.item, required super.child});
+  final _Item? item;
 
   @override
-  bool updateShouldNotify(_SearchTarget oldWidget) => label != oldWidget.label;
+  bool updateShouldNotify(_SearchTarget oldWidget) => item != oldWidget.item;
 }
 
 class _MatchedSetting extends StatefulWidget {
@@ -562,20 +561,10 @@ class _SettingsGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final target = context.dependOnInheritedWidgetOfExactType<_SearchTarget>()?.label;
-    Widget highlight(Widget row) {
-      if (target == null) return row;
-      final title = switch (row) {
-        _SwitchSetting(:final title) ||
-        SelectSetting(:final title) ||
-        _SliderSetting(:final title) ||
-        _PopupWindowSetting(:final title) ||
-        _CallbackSetting(:final title) => title,
-        ListTile(title: Text(:final data)) => data,
-        _ => null,
-      };
-      return title == target ? _MatchedSetting(row) : row;
-    }
+    final target = context.dependOnInheritedWidgetOfExactType<_SearchTarget>()?.item;
+    Widget highlight(Widget row) => target != null && row.key == target.key
+        ? _MatchedSetting(row)
+        : row;
 
     final rows = <Widget>[];
     var hasPrevious = false;

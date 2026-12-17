@@ -20,28 +20,28 @@ class DebugPageState extends State<DebugPage> {
         _SettingsGroup(
           children: [
             _CallbackSetting(
-              title: "Reload Configs".tl,
+              item: _Item.reloadConfigs,
               actionTitle: "Reload".tl,
               callback: () {
                 ComicSourceManager().reload();
               },
             ),
             _CallbackSetting(
-              title: "Open Log".tl,
+              item: _Item.openLog,
               callback: () {
                 context.to(() => const LogsPage());
               },
               actionTitle: 'Open'.tl,
             ),
             _CallbackSetting(
-              title: "Video Player Test".tl,
+              item: _Item.videoPlayerTest,
               callback: () {
                 context.to(() => const VideoTestPage());
               },
               actionTitle: 'Open'.tl,
             ),
             _SwitchSetting(
-              title: "Ignore Certificate Errors".tl,
+              item: _Item.ignoreCertificateErrors,
               settingKey: "ignoreBadCertificate",
             ),
             Column(

@@ -79,7 +79,7 @@ class _ReaderWithLoadingState
               ),
           author: localComic.subtitle,
           tags: localComic.tags,
-          localVideo: isLocalVideo(localComic) ? localComic : null,
+          localVideo: localComic.isVideo ? localComic : null,
         ),
       );
     } else {

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
 
-import 'package:flutter/widgets.dart' show ChangeNotifier, visibleForTesting;
+import 'package:flutter/widgets.dart' show ChangeNotifier, VoidCallback, visibleForTesting;
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/local.dart';
@@ -131,7 +131,7 @@ class DownloadQueue with ChangeNotifier {
 
   void resumeAll() {
     for (final task in tasks) {
-      if (_parallel(task) || identical(task, _firstInLine)) {
+      if (_parallel(task) || identical(task, firstInLine)) {
         _queued.remove(task);
         task.resume();
       } else {
@@ -145,7 +145,43 @@ class DownloadQueue with ChangeNotifier {
   List<DownloadTask> get tasks => UnmodifiableListView(_tasks);
 
   /// The comic task downloading now, or next.
-  DownloadTask? get _firstInLine => _tasks.where((t) => !_parallel(t)).firstOrNull;
+  DownloadTask? get firstInLine => serialTasks.firstOrNull;
+
+  Iterable<DownloadTask> get serialTasks => _tasks.where((t) => !_parallel(t));
+
+  DownloadTask? get notificationTask =>
+      _tasks.where((task) => !task.isPaused).firstOrNull ?? _tasks.firstOrNull;
+
+  /// Observe membership and task progress. Serial views only need progress
+  /// from the head of the line. Call the returned function to detach both.
+  VoidCallback watchTasks(VoidCallback changed, {bool serialOnly = false}) {
+    var observed = <DownloadTask>{};
+    void refresh() {
+      final current = serialOnly ? serialTasks.take(1).toSet() : _tasks.toSet();
+      for (final task in observed.difference(current)) {
+        task.removeListener(changed);
+      }
+      for (final task in current.difference(observed)) {
+        task.addListener(changed);
+      }
+      observed = current;
+    }
+
+    void membershipChanged() {
+      refresh();
+      changed();
+    }
+
+    refresh();
+    addListener(membershipChanged);
+    return () {
+      removeListener(membershipChanged);
+      for (final task in observed) {
+        task.removeListener(changed);
+      }
+      observed.clear();
+    };
+  }
 
   bool isDownloading(String id, ComicType type) =>
       _tasks.any((t) => t.id == id && t.comicType == type);
@@ -158,14 +194,14 @@ class DownloadQueue with ChangeNotifier {
   /// Queues [task] and starts the queue.
   void add(DownloadTask task) {
     _tasks.add(task);
-    if (!_parallel(task) && !identical(task, _firstInLine)) {
+    if (!_parallel(task) && !identical(task, firstInLine)) {
       _queued.add(task);
     }
     _changed();
     if (_parallel(task)) {
       task.resume();
     } else {
-      _firstInLine!.resume();
+      firstInLine!.resume();
     }
   }
 
@@ -182,13 +218,13 @@ class DownloadQueue with ChangeNotifier {
   void remove(DownloadTask task) => _leave(task);
 
   void _leave(DownloadTask task) {
-    var wasFirst = identical(_firstInLine, task);
+    var wasFirst = identical(firstInLine, task);
     _tasks.remove(task);
     _queued.remove(task);
     _changed();
     if (wasFirst) {
-      _queued.remove(_firstInLine);
-      _firstInLine?.resume();
+      _queued.remove(firstInLine);
+      firstInLine?.resume();
     }
   }
 
@@ -198,7 +234,7 @@ class DownloadQueue with ChangeNotifier {
     if (_tasks.isEmpty || identical(_tasks.first, task)) {
       return;
     }
-    var first = _firstInLine;
+    var first = firstInLine;
     var serial = !_parallel(task);
     var shouldResume = serial && first?.isPaused == false;
     if (serial && !identical(first, task)) {

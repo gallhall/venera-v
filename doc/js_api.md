@@ -379,6 +379,7 @@ function ComicDetails({title, subtitle, subTitle, cover, description, tags, chap
  * @param userName {string}
  * @param avatar {string?}
  * @param content {string}
+ * @param emotes {Object<string, (string|{url: string, size: number})>?} - Inline codes mapped to image URLs or descriptors. Size defaults to 22.
  * @param time {string?}
  * @param replyCount {number?}
  * @param id {string?}
@@ -387,10 +388,11 @@ function ComicDetails({title, subtitle, subTitle, cover, description, tags, chap
  * @param voteStatus {number?} - 1: upvote, -1: downvote, 0: none
  * @constructor
  */
-function Comment({userName, avatar, content, time, replyCount, id, isLiked, score, voteStatus}) {
+function Comment({userName, avatar, content, time, replyCount, id, isLiked, score, voteStatus, emotes}) {
     this.userName = userName;
     this.avatar = avatar;
     this.content = content;
+    if (emotes != null) this.emotes = emotes;
     this.time = time;
     this.replyCount = replyCount;
     this.id = id;
@@ -399,6 +401,42 @@ function Comment({userName, avatar, content, time, replyCount, id, isLiked, scor
     this.voteStatus = voteStatus;
 }
 ```
+
+#### Inline comment emotes
+
+A source can return an optional `emotes` map in a plain comment object or
+pass it to `new Comment`. This works in detail previews, work and chapter
+comments, and replies. The keys are literal, case-sensitive codes in the
+comment text. Include the delimiters used by the site.
+
+```js
+new Comment({
+    userName: "Reader",
+    content: "Nice [wave] <b>[cat]</b>!",
+    emotes: {
+        "[wave]": "https://example.org/emotes/wave.gif",
+        "[cat]": {url: "https://example.org/emotes/cat.png", size: 30}
+    }
+})
+```
+
+Use direct HTTP or HTTPS image URLs. Size is the square edge in logical
+pixels before text scaling. It defaults to 22 and is limited to 16–48.
+Only the first 128 valid codes present in a comment are retained. Each code
+can contain up to 80 UTF-16 code units. Longer matching codes take priority.
+Codes in links are left alone. Missing or broken images fall back to the
+code, which also keeps the text readable in clients without emote support.
+
+For sources already generating HTML, an explicit marker also works.
+
+```html
+Hello <img data-emote="[wave]" src="https://example.org/emotes/wave.gif" size="24">!
+```
+
+Use a nonempty code without spaces in `data-emote` and double-quoted
+attributes. Ordinary `<img>` attachments stay below the text and are hidden
+in compact previews. The app does not fetch the site's emote dictionary.
+Resolve codes in the source and keep them in the original comment text.
 
 ### `ImageLoadingConfig`
 ```javascript

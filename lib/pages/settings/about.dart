@@ -54,7 +54,8 @@ class _AboutSettingsState extends State<AboutSettings> {
           _SettingsGroup(
             children: [
               ListTile(
-                title: Text("Check for updates".tl),
+                key: _Item.checkForUpdates.key,
+                title: Text(_Item.checkForUpdates.label),
                 trailing: FilledButton(
                   onPressed: isCheckingUpdate
                       ? null
@@ -78,7 +79,7 @@ class _AboutSettingsState extends State<AboutSettings> {
                 ).minimumHeight(32),
               ),
               _SwitchSetting(
-                title: "Check for updates on startup".tl,
+                item: _Item.checkForUpdatesOnStartup,
                 settingKey: "checkUpdateOnStart",
               ),
               ListTile(

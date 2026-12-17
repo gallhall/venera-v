@@ -23,14 +23,6 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
   /// Setting [key] as the layer being edited sees it.
   dynamic shown(String key) => settings.valueAt(settings.editing, key);
 
-  bool _isChapterCommentsAtEndSupported() {
-    // Must have showChapterComments enabled and be in gallery mode
-    if (shown('showChapterComments') != true) return false;
-    var readerMode = shown('readerMode') as String?;
-    return readerMode == 'galleryLeftToRight' ||
-        readerMode == 'galleryRightToLeft';
-  }
-
   void _onShowChapterCommentsChanged() {
     // When showChapterComments is turned off, also turn off showChapterCommentsAtEnd
     if (shown('showChapterComments') != true) {
@@ -81,7 +73,8 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
             ],
             if (comicId == null) ...[
               SwitchListTile(
-                title: Text("Enable device specific settings".tl),
+                key: _Item.enableDeviceSpecificSettings.key,
+                title: Text(_Item.enableDeviceSpecificSettings.label),
                 value: useDeviceSpecificSettings,
                 onChanged: (b) {
                   setState(() {
@@ -106,7 +99,7 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
                 ),
             ],
             _SwitchSetting(
-              title: "Tap to turn Pages".tl,
+              item: _Item.tapToTurnPages,
               settingKey: "enableTapToTurnPages",
               onChanged: () {
                 widget.onChanged?.call("enableTapToTurnPages");
@@ -116,7 +109,7 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               useDeviceSettings: useDeviceSpecificSettings,
             ),
             _SwitchSetting(
-              title: "Reverse tap to turn Pages".tl,
+              item: _Item.reverseTapToTurnPages,
               settingKey: "reverseTapToTurnPages",
               onChanged: () {
                 widget.onChanged?.call("reverseTapToTurnPages");
@@ -126,7 +119,7 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               useDeviceSettings: useDeviceSpecificSettings,
             ),
             _SwitchSetting(
-              title: "Page animation".tl,
+              item: _Item.pageAnimation,
               settingKey: "enablePageAnimation",
               onChanged: () {
                 widget.onChanged?.call("enablePageAnimation");
@@ -135,8 +128,8 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               comicSource: isEnabledSpecificSettings ? widget.comicSource : null,
               useDeviceSettings: useDeviceSpecificSettings,
             ),
-            SelectSetting(
-              title: "Reading mode".tl,
+            _SelectSetting(
+              item: _Item.readingMode,
               settingKey: "readerMode",
               optionTranslation: {
                 "galleryLeftToRight": "Gallery (Left to Right)".tl,
@@ -162,9 +155,9 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               useDeviceSettings: useDeviceSpecificSettings,
             ),
             _SettingsVisibility(
-              visible: (shown('readerMode') as String).startsWith('continuous'),
+              visible: _Item.seamlessChapterTransition.visible(settings),
               child: _SwitchSetting(
-                title: 'Seamless chapter transition'.tl,
+                item: _Item.seamlessChapterTransition,
                 settingKey: 'seamlessChapters',
                 onChanged: () {
                   widget.onChanged?.call('seamlessChapters');
@@ -175,7 +168,7 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               ),
             ),
             _SliderSetting(
-              title: "Auto page turning interval".tl,
+              item: _Item.autoPageTurningInterval,
               settingsIndex: "autoPageTurningInterval",
               interval: 1,
               min: 1,
@@ -189,11 +182,9 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               useDeviceSettings: useDeviceSpecificSettings,
             ),
             _SettingsVisibility(
-              visible: (shown('readerMode') as String).startsWith('gallery'),
+              visible: _Item.landscapeCount.visible(settings),
               child: _SliderSetting(
-                title:
-                    "The number of pic in screen for landscape (Only Gallery Mode)"
-                        .tl,
+                item: _Item.landscapeCount,
                 settingsIndex: "readerScreenPicNumberForLandscape",
                 interval: 1,
                 min: 1,
@@ -208,11 +199,9 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               ),
             ),
             _SettingsVisibility(
-              visible: (shown('readerMode') as String).startsWith('gallery'),
+              visible: _Item.portraitCount.visible(settings),
               child: _SliderSetting(
-                title:
-                    "The number of pic in screen for portrait (Only Gallery Mode)"
-                        .tl,
+                item: _Item.portraitCount,
                 settingsIndex: "readerScreenPicNumberForPortrait",
                 interval: 1,
                 min: 1,
@@ -226,12 +215,9 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               ),
             ),
             _SettingsVisibility(
-              visible:
-                  (shown('readerMode') as String).startsWith('gallery') &&
-                  (shown('readerScreenPicNumberForLandscape') > 1 ||
-                      shown('readerScreenPicNumberForPortrait') > 1),
+              visible: _Item.showSingleImageOnFirstPage.visible(settings),
               child: _SwitchSetting(
-                title: "Show single image on first page".tl,
+                item: _Item.showSingleImageOnFirstPage,
                 settingKey: "showSingleImageOnFirstPage",
                 onChanged: () {
                   widget.onChanged?.call("showSingleImageOnFirstPage");
@@ -242,9 +228,9 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               ),
             ),
             _SettingsVisibility(
-              visible: (shown('readerMode') as String).startsWith('continuous'),
+              visible: _Item.mouseScrollSpeed.visible(settings),
               child: _SliderSetting(
-                title: "Mouse scroll speed".tl,
+                item: _Item.mouseScrollSpeed,
                 settingsIndex: "readerScrollSpeed",
                 interval: 0.1,
                 min: 0.5,
@@ -258,7 +244,7 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               ),
             ),
             _SwitchSetting(
-              title: 'Double tap to zoom'.tl,
+              item: _Item.doubleTapToZoom,
               settingKey: 'enableDoubleTapToZoom',
               onChanged: () {
                 setState(() {});
@@ -269,7 +255,7 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               useDeviceSettings: useDeviceSpecificSettings,
             ),
             _SwitchSetting(
-              title: 'Long press to zoom'.tl,
+              item: _Item.longPressToZoom,
               settingKey: 'enableLongPressToZoom',
               onChanged: () {
                 setState(() {});
@@ -280,9 +266,9 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               useDeviceSettings: useDeviceSpecificSettings,
             ),
             _SettingsVisibility(
-              visible: shown('enableLongPressToZoom') == true,
-              child: SelectSetting(
-                title: "Long press zoom position".tl,
+              visible: _Item.longPressZoomPosition.visible(settings),
+              child: _SelectSetting(
+                item: _Item.longPressZoomPosition,
                 settingKey: "longPressZoomPosition",
                 optionTranslation: {
                   "press": "Press position".tl,
@@ -294,7 +280,7 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               ),
             ),
             _SwitchSetting(
-              title: 'Limit image width'.tl,
+              item: _Item.limitImageWidth,
               subtitle: 'When using Continuous(Top to Bottom) mode'.tl,
               settingKey: 'limitImageWidth',
               onChanged: () {
@@ -304,9 +290,9 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               comicSource: isEnabledSpecificSettings ? widget.comicSource : null,
               useDeviceSettings: useDeviceSpecificSettings,
             ),
-            if (PlatformCapabilities.instance.volumeKeys.isSupported)
+            if (_Item.turnPageByVolumeKeys.visible())
               _SwitchSetting(
-                title: 'Turn page by volume keys'.tl,
+                item: _Item.turnPageByVolumeKeys,
                 settingKey: 'enableTurnPageByVolumeKey',
                 onChanged: () {
                   widget.onChanged?.call('enableTurnPageByVolumeKey');
@@ -316,7 +302,7 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
                 useDeviceSettings: useDeviceSpecificSettings,
               ),
             _SwitchSetting(
-              title: "Display time & battery info in reader".tl,
+              item: _Item.displayTimeBatteryInfoInReader,
               settingKey: "enableClockAndBatteryInfoInReader",
               onChanged: () {
                 widget.onChanged?.call("enableClockAndBatteryInfoInReader");
@@ -326,7 +312,7 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               useDeviceSettings: useDeviceSpecificSettings,
             ),
             _SwitchSetting(
-              title: "Show system status bar".tl,
+              item: _Item.showSystemStatusBar,
               settingKey: "showSystemStatusBar",
               onChanged: () {
                 widget.onChanged?.call("showSystemStatusBar");
@@ -335,8 +321,8 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               comicSource: isEnabledSpecificSettings ? widget.comicSource : null,
               useDeviceSettings: useDeviceSpecificSettings,
             ),
-            SelectSetting(
-              title: "Quick collect image".tl,
+            _SelectSetting(
+              item: _Item.quickCollectImage,
               settingKey: "quickCollectImage",
               optionTranslation: {
                 "No": "Not enable".tl,
@@ -354,12 +340,12 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               useDeviceSettings: useDeviceSpecificSettings,
             ),
             _CallbackSetting(
-              title: "Custom Image Processing".tl,
+              item: _Item.customImageProcessing,
               callback: () => context.to(() => _CustomImageProcessing()),
               actionTitle: "Edit".tl,
             ),
             _SliderSetting(
-              title: "Number of images preloaded".tl,
+              item: _Item.numberOfImagesPreloaded,
               settingsIndex: "preloadImageCount",
               interval: 1,
               min: 1,
@@ -369,7 +355,7 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               useDeviceSettings: useDeviceSpecificSettings,
             ),
             _SwitchSetting(
-              title: "Show Page Number".tl,
+              item: _Item.showPageNumber,
               settingKey: "showPageNumberInReader",
               onChanged: () {
                 widget.onChanged?.call("showPageNumberInReader");
@@ -379,7 +365,7 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               useDeviceSettings: useDeviceSpecificSettings,
             ),
             _SwitchSetting(
-              title: "Show Chapter Comments".tl,
+              item: _Item.showChapterComments,
               settingKey: "showChapterComments",
               onChanged: _onShowChapterCommentsChanged,
               comicId: isEnabledSpecificSettings ? widget.comicId : null,
@@ -387,9 +373,9 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
               useDeviceSettings: useDeviceSpecificSettings,
             ),
             _SettingsVisibility(
-              visible: _isChapterCommentsAtEndSupported(),
+              visible: _Item.showCommentsAtChapterEnd.visible(settings),
               child: _SwitchSetting(
-                title: "Show Comments at Chapter End".tl,
+                item: _Item.showCommentsAtChapterEnd,
                 settingKey: "showChapterCommentsAtEnd",
                 onChanged: () {
                   widget.onChanged?.call("showChapterCommentsAtEnd");
@@ -454,7 +440,7 @@ class __CustomImageProcessingState extends State<_CustomImageProcessing> {
       body: Column(
         children: [
           _SwitchSetting(
-            title: "Enable".tl,
+            item: _Item.enable,
             settingKey: "enableCustomImageProcessing",
           ),
           Expanded(

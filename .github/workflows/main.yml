@@ -7,6 +7,7 @@ on:
     paths:
       - '.github/workflows/main.yml'
       - '.github/actions/rhttp-cache/**'
+      - '.github/scripts/macos_rhttp.dart'
       - 'packages/rhttp/android/**'
       - 'packages/rhttp/ios/**'
       - 'ios/Podfile'
@@ -46,6 +47,7 @@ on:
     paths:
       - '.github/workflows/main.yml'
       - '.github/actions/rhttp-cache/**'
+      - '.github/scripts/macos_rhttp.dart'
       - '.github/scripts/check_release_assets.sh'
       - '.github/scripts/dart_defines.py'
       - '.github/scripts/set_version.sh'
@@ -97,8 +99,8 @@ jobs:
       - name: Restore universal rhttp library
         uses: actions/cache@v5
         with:
-          path: ${{ runner.temp }}/rhttp/librhttp.a
-          key: rhttp-macos-universal-v1-${{ steps.apple.outputs.xcode }}-${{ steps.apple.outputs.sdk }}-${{ hashFiles('packages/rhttp/rust/src/**', 'packages/rhttp/rust/Cargo.*', 'packages/rhttp/cargokit/**', 'packages/rhttp/macos/**', 'rust-toolchain.toml', 'macos/Podfile', 'macos/Runner.xcodeproj/project.pbxproj') }}
+          path: ${{ runner.temp }}/rhttp/
+          key: rhttp-macos-universal-v2-${{ steps.apple.outputs.xcode }}-${{ steps.apple.outputs.sdk }}-${{ hashFiles('.github/scripts/macos_rhttp.dart', 'packages/rhttp/rust/src/**', 'packages/rhttp/rust/Cargo.*', 'packages/rhttp/cargokit/**', 'packages/rhttp/macos/**', 'rust-toolchain.toml', 'macos/Podfile', 'macos/Runner.xcodeproj/project.pbxproj') }}
         # Step 1: Decode and install the certificate, if there is one;
         # without it the app is signed ad hoc.
       - name: Decode and install certificate
@@ -116,7 +118,8 @@ jobs:
         run: |
           set -euo pipefail
           archive="$RUNNER_TEMP/rhttp/librhttp.a"
-          if [[ -s "$archive" ]] && lipo "$archive" -verify_arch arm64 x86_64; then
+          cache=(dart --packages=.dart_tool/package_config.json .github/scripts/macos_rhttp.dart)
+          if "${cache[@]}" verify "$archive"; then
             export VENERA_MACOS_RHTTP="$archive"
             echo "Reusing universal rhttp"
           else
@@ -136,8 +139,7 @@ jobs:
             lipo "$file" -verify_arch arm64 x86_64
           done
           if [[ -z "${VENERA_MACOS_RHTTP:-}" ]]; then
-            mkdir -p "$(dirname "$archive")"
-            cp "$products/rhttp/librhttp.a" "$archive"
+            "${cache[@]}" store "$archive" "$products/rhttp/librhttp.a" || echo "::warning::Could not cache rhttp"
           fi
       - name: Keep original compiler warnings
         uses: actions/upload-artifact@v7

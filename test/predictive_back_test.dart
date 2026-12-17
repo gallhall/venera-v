@@ -28,6 +28,16 @@ void main() {
     );
     final details = _AndroidRoute('details');
     inner.currentState!.push(details);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    final page = find.text('details');
+    final x = tester.getTopLeft(page).dx;
+    expect(x, inExclusiveRange(0, tester.getSize(find.byKey(inner)).width));
+    for (final fade in tester.widgetList<FadeTransition>(
+      find.ancestor(of: page, matching: find.byType(FadeTransition)),
+    )) {
+      expect(fade.opacity.value, 1);
+    }
     await tester.pumpAndSettle();
     Future<void> send(String method, [double progress = 0]) async {
       const channel = SystemChannels.backGesture;

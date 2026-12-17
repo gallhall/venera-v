@@ -15,8 +15,8 @@ class _AppearanceSettingsState extends State<AppearanceSettings> {
         SliverAppbar(title: Text("Appearance".tl)),
         _SettingsGroup(
           children: [
-            SelectSetting(
-              title: "Theme Mode".tl,
+            _SelectSetting(
+              item: _Item.themeMode,
               settingKey: "theme_mode",
               optionTranslation: {
                 "system": "Follow system".tl,
@@ -28,12 +28,12 @@ class _AppearanceSettingsState extends State<AppearanceSettings> {
               },
             ),
             _SwitchSetting(
-              title: "Pure black dark mode".tl,
+              item: _Item.pureBlackDarkMode,
               settingKey: 'pureBlackDarkMode',
               onChanged: App.forceRebuild,
             ),
-            SelectSetting(
-              title: "Theme Color".tl,
+            _SelectSetting(
+              item: _Item.themeColor,
               settingKey: "color",
               optionTranslation: {
                 "system": "Follow system".tl,

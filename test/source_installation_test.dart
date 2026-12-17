@@ -70,6 +70,40 @@ class Fixture extends ComicSource {
 ''';
 
   test(
+    'JS comments retain source emotes for works and chapters',
+    () async {
+      JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());
+      await JsEngine().init();
+      await SourceInstallation.installFile(
+        js(
+          '1.0.0',
+          extra: '''
+      comic = {
+        loadComments: async () => ({ comments: [
+          new Comment({userName: 'A', content: 'hello [ok]',
+            emotes: {'[ok]': {url: 'https://example.org/ok.gif', size: 28}}})
+        ] }),
+        loadChapterComments: async () => ({ comments: [
+          {userName: 'B', content: '[cat]', emotes: {'[cat]': 'https://example.org/cat.png'}}
+        ] })
+      };
+    ''',
+        ),
+        'fixture.js',
+      );
+      final source = manager.find('fixture')!;
+      final work = await source.commentsLoader!('1', null, 1, null);
+      final chapter = await source.chapterCommentsLoader!('1', '2', 1, null);
+      expect(work.data.single.emotes['[ok]']?.size, 28);
+      expect(
+        chapter.data.single.emotes['[cat]']?.url,
+        'https://example.org/cat.png',
+      );
+    },
+    skip: !_jsAvailable(),
+  );
+
+  test(
     'invalid or cancelled script updates preserve the running source',
     () async {
       JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());

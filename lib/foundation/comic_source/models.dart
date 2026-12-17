@@ -1,9 +1,47 @@
 part of 'comic_source.dart';
 
+/// A source may map its own literal comment codes to remote images.
+class CommentEmote {
+  final String url;
+  final double size;
+
+  const CommentEmote._(this.url, this.size);
+
+  static CommentEmote? parse(Object? value) {
+    final url = value is Map ? value['url'] : value;
+    if (url is! String) return null;
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.hasAuthority || uri.host.isEmpty ||
+        (uri.scheme != 'https' && uri.scheme != 'http')) {
+      return null;
+    }
+    final size = value is Map ? value['size'] : null;
+    return CommentEmote._(url, size is num && size.isFinite
+        ? size.clamp(16, 48).toDouble() : 22);
+  }
+
+  static Map<String, CommentEmote> fromMap(Object? values, String content) {
+    if (values is! Map) return const {};
+    final result = <String, CommentEmote>{};
+    for (final entry in values.entries) {
+      final code = entry.key;
+      if (code is! String || code.isEmpty || code.length > 80 ||
+          !content.contains(code)) {
+        continue;
+      }
+      final emote = parse(entry.value);
+      if (emote != null) result[code] = emote;
+      if (result.length == 128) break;
+    }
+    return Map.unmodifiable(result);
+  }
+}
+
 class Comment {
   final String userName;
   final String? avatar;
   final String content;
+  final Map<String, CommentEmote> emotes;
   final String? time;
   final int? replyCount;
   final String? id;
@@ -31,6 +69,7 @@ class Comment {
       : userName = json["userName"],
         avatar = json["avatar"],
         content = json["content"],
+        emotes = CommentEmote.fromMap(json["emotes"], json["content"]),
         time = parseTime(json["time"]),
         replyCount = json["replyCount"],
         id = json["id"]?.toString(),
