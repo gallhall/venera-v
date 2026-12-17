@@ -21,6 +21,7 @@ import 'package:venera/main.dart' as app;
 import 'package:window_manager/window_manager.dart';
 import 'package:venera/network/download.dart';
 import 'package:venera/pages/main_page.dart';
+import 'package:venera/pages/open_local_comic.dart';
 import 'package:venera/pages/video/video_export.dart';
 import 'package:venera/pages/video/video_player_page.dart';
 import 'package:venera/utils/import_video.dart';
