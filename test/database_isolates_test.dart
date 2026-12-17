@@ -115,4 +115,42 @@ void main() {
     await _waitFor(() => !stray.existsSync());
     expect(await cache.findCache('key'), isNotNull);
   }, skip: skip);
+
+  test(
+    'refresh replaces a retained cover but cannot undo clearing it',
+    () async {
+      final cache = CacheManager();
+      await cache.writeCache('cover', [1, 2]);
+      final file = (await cache.findCache(
+        'cover',
+        retain: const Duration(days: 30),
+      ))!;
+      final before = cache.currentSize;
+      await cache.replaceFile(file, [3, 4, 5]);
+      expect(cache.currentSize, before + 1);
+      expect(await (await cache.findCache('cover'))!.readAsBytes(), [3, 4, 5]);
+      final db = sqlite3.open('${App.dataPath}/cache.db');
+      try {
+        final expires =
+            db
+                    .select("SELECT expires FROM cache WHERE key='cover'")
+                    .single['expires']
+                as int;
+        expect(
+          expires,
+          greaterThan(
+            DateTime.now().add(const Duration(days: 29)).millisecondsSinceEpoch,
+          ),
+        );
+      } finally {
+        db.dispose();
+      }
+      await cache.delete('cover');
+      await cache.replaceFile(file, [6]);
+      expect(await cache.findCache('cover'), isNull);
+      expect(await file.exists(), isFalse);
+      expect(await File('${file.path}.refresh').exists(), isFalse);
+    },
+    skip: skip,
+  );
 }

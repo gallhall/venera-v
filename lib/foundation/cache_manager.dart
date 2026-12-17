@@ -23,8 +23,9 @@ class CacheManager {
   int dir = 0;
 
   int _limitSize = 2 * 1024 * 1024 * 1024;
+  final _writing = <String>{};
 
-  static Future<int> _scanDir(String dbPath, String dir) async {
+  Future<int> _scanDir(String dbPath, String dir) async {
     var res = await Isolate.run(() async {
       int totalSize = 0;
       List<String> unmanagedFiles = [];
@@ -32,7 +33,8 @@ class CacheManager {
       try {
         await for (var file in Directory(dir).list(recursive: true)) {
           if (file is File) {
-            var size = await file.length();
+            final stat = await file.stat();
+            if (stat.type != FileSystemEntityType.file) continue;
             var segments = file.uri.pathSegments;
             var name = segments.last;
             var dir = segments.elementAtOrNull(segments.length - 2) ?? "*";
@@ -43,7 +45,7 @@ class CacheManager {
             if (res.isEmpty) {
               unmanagedFiles.add(file.path);
             } else {
-              totalSize += size;
+              totalSize += stat.size;
             }
           }
         }
@@ -55,20 +57,19 @@ class CacheManager {
         'unmanagedFiles': unmanagedFiles,
       };
     });
-    // delete unmanaged files
-    // Only modify the database in the main isolate to avoid deadlock
+    // A startup download may have finished since the isolate saw its file.
     for (var filePath in res['unmanagedFiles'] as List<String>) {
       var file = File(filePath);
-      if (await file.exists()) {
-        await file.delete();
-      }
       var segments = file.uri.pathSegments;
       var name = segments.last;
       var dir = segments.elementAtOrNull(segments.length - 2) ?? "*";
-      CacheManager()._db.execute('''
-        DELETE FROM cache
-        WHERE dir = ? AND name = ?
-      ''', [dir, name]);
+      if (!await file.exists() || _writing.contains(file.absolute.uri.path)) {
+        continue;
+      }
+      if (_db.select('SELECT 1 FROM cache WHERE dir = ? AND name = ?',
+          [dir, name]).isEmpty) {
+        await file.delete();
+      }
     }
     return res['totalSize'] as int;
   }
@@ -110,12 +111,17 @@ class CacheManager {
     var dir = this.dir;
     var name = md5.convert(key.codeUnits).toString();
     var file = File('$cachePath/$dir/$name');
-    await file.create(recursive: true);
-    await file.writeAsBytes(data);
-    var expires = DateTime.now().millisecondsSinceEpoch + duration;
-    _db.execute('''
-      INSERT OR REPLACE INTO cache (key, dir, name, expires) VALUES (?, ?, ?, ?)
-    ''', [key, dir.toString(), name, expires]);
+    _writing.add(file.absolute.uri.path);
+    try {
+      await file.create(recursive: true);
+      await file.writeAsBytes(data);
+      var expires = DateTime.now().millisecondsSinceEpoch + duration;
+      _db.execute('''
+        INSERT OR REPLACE INTO cache (key, dir, name, expires) VALUES (?, ?, ?, ?)
+      ''', [key, dir.toString(), name, expires]);
+    } finally {
+      _writing.remove(file.absolute.uri.path);
+    }
     if (_currentSize != null) {
       _currentSize = _currentSize! + data.length;
     }
@@ -126,7 +132,10 @@ class CacheManager {
   /// If cache is expired, it will be deleted and return null.
   /// If cache is not found, it will return null.
   /// If cache is found, it will return the file, and update the expires time.
-  Future<File?> findCache(String key) async {
+  Future<File?> findCache(
+    String key, {
+    Duration retain = const Duration(days: 7),
+  }) async {
     var res = _db.select('''
       SELECT * FROM cache
       WHERE key = ?
@@ -153,10 +162,10 @@ class CacheManager {
     }
     if (await file.exists()) {
       // update time
-      var expires = now + 7 * 24 * 60 * 60 * 1000;
+      var expires = now + retain.inMilliseconds;
       _db.execute('''
         UPDATE cache
-        SET expires = ?
+        SET expires = MAX(expires, ?)
         WHERE key = ?
       ''', [expires, key]);
       return file;
@@ -170,6 +179,26 @@ class CacheManager {
   }
 
   bool _isChecking = false;
+
+  /// Replace a still-cached file without losing it on a failed write or
+  /// recreating it after the user has cleared the cache.
+  Future<void> replaceFile(File file, List<int> bytes) async {
+    final temp = File('${file.path}.refresh');
+    _writing.add(temp.absolute.uri.path);
+    try {
+      await temp.writeAsBytes(bytes);
+      if (!file.existsSync()) return;
+      final oldSize = file.lengthSync();
+      temp.renameSync(file.path);
+      if (_currentSize != null) {
+        _currentSize = _currentSize! + bytes.length - oldSize;
+      }
+      checkCacheIfRequired();
+    } finally {
+      _writing.remove(temp.absolute.uri.path);
+      if (await temp.exists()) await temp.delete();
+    }
+  }
 
   /// Check cache size and delete expired cache.
   /// Only check cache if current size is greater than limit size.

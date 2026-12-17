@@ -1,10 +1,14 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:venera/foundation/cache_manager.dart';
 import 'package:venera/foundation/local.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/network/images.dart';
+import 'package:venera/utils/ugoira.dart';
 import '../history.dart';
 import 'base_image_provider.dart';
 import 'history_image_provider.dart' as image_provider;
@@ -20,6 +24,13 @@ class HistoryImageProvider
 
   static final _recoveries =
       <(int, String, String), Future<(String, Uint8List)?>>{};
+
+  static const _retention = Duration(days: 30);
+  static const _refreshAge = Duration(days: 7);
+  static final _refreshes = <String, Future<void>>{};
+
+  @visibleForTesting
+  static Future<void> waitForRefreshes() => Future.wait(_refreshes.values);
 
   @override
   Future<Uint8List> loadForDecode(
@@ -101,18 +112,118 @@ class HistoryImageProvider
     StreamController<ImageChunkEvent>? chunkEvents,
     void Function()? checkStop,
   ]) async {
-    await for (var progress in ImageDownloader.loadThumbnail(
+    final local = localImageFile(url);
+    if (local != null) return local.readAsBytes();
+    final cache = CacheManager();
+    final diskKey = ImageDownloader.thumbnailKey(
+      url,
+      history.sourceKey,
+      history.id,
+    );
+    try {
+      final file = await cache.findCache(diskKey, retain: _retention);
+      if (file != null) {
+        final bytes = await file.readAsBytes();
+        if (await _valid(bytes)) {
+          if (DateTime.now().difference(await file.lastModified()) >=
+              _refreshAge) {
+            _refreshes.putIfAbsent(
+              diskKey,
+              () => _refresh(url, file).whenComplete(() {
+                _refreshes.remove(diskKey);
+              }),
+            );
+          }
+          return bytes;
+        }
+        await cache.delete(diskKey);
+      }
+    } on FileSystemException catch (e) {
+      Log.warning('History cover', 'Cache read failed: $e');
+    }
+    checkStop?.call();
+    final bytes = await _fetch(url, chunkEvents, checkStop);
+    try {
+      await cache.writeCache(diskKey, bytes, _retention.inMilliseconds);
+    } on FileSystemException catch (e) {
+      Log.warning('History cover', 'Cache write failed: $e');
+    }
+    return bytes;
+  }
+
+  Future<void> _refresh(String url, File file) async {
+    try {
+      try {
+        final bytes = await _fetch(url, null, null);
+        await CacheManager().replaceFile(file, bytes);
+      } on DioException catch (e) {
+        if (e.response?.statusCode != 410 ||
+            history.type.isBangumi ||
+            history.sourceKey == 'local' ||
+            history.cover != url) {
+          return;
+        }
+        // A successful cache hit must not prevent recovery of a retired URL.
+        final replacement = await _recover(url);
+        if (replacement == null) return;
+        HistoryManager().replaceExpiredCover(history, url, replacement.$1);
+      }
+      // Keep already visible images mounted. New resolves can use fresh bytes.
+      PaintingBinding.instance.imageCache.evict(this, includeLive: false);
+    } catch (e) {
+      Log.warning(
+        'History cover',
+        'Background refresh failed: ${e.runtimeType}',
+      );
+    }
+  }
+
+  // A non-empty HTTP 200 response can be an error page or a truncated image.
+  // Check the first frame at thumbnail size before trusting it on disk.
+  static Future<bool> _valid(Uint8List bytes) async {
+    if (bytes.isEmpty) return false;
+    try {
+      final codec = isUgoiraData(bytes)
+          ? await UgoiraCodec.create(bytes)
+          : await ui.instantiateImageCodec(
+              bytes,
+              targetWidth: 1,
+              targetHeight: 1,
+            );
+      try {
+        (await codec.getNextFrame()).image.dispose();
+        return true;
+      } finally {
+        codec.dispose();
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<Uint8List> _fetch(
+    String url,
+    StreamController<ImageChunkEvent>? chunkEvents,
+    void Function()? checkStop,
+  ) async {
+    await for (var progress in ImageDownloader.fetchThumbnail(
       url,
       history.type.sourceKey,
       history.id,
     )) {
       checkStop?.call();
-      chunkEvents?.add(ImageChunkEvent(
-        cumulativeBytesLoaded: progress.currentBytes,
-        expectedTotalBytes: progress.totalBytes,
-      ));
-      if (progress.imageBytes != null) {
-        return progress.imageBytes!;
+      chunkEvents?.add(
+        ImageChunkEvent(
+          cumulativeBytesLoaded: progress.currentBytes,
+          expectedTotalBytes: progress.totalBytes,
+        ),
+      );
+      final bytes = progress.imageBytes;
+      if (bytes != null) {
+        if (!await _valid(bytes)) {
+          throw const FormatException('Invalid cover image');
+        }
+        return bytes;
       }
     }
     throw "Error: Empty response body.";
@@ -124,5 +235,5 @@ class HistoryImageProvider
   }
 
   @override
-  String get key => "history${history.id}${history.type.value}";
+  String get key => "history:${history.type.value}:${history.id}";
 }
