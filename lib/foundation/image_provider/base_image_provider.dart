@@ -1,5 +1,4 @@
 import 'dart:async' show Future, StreamController, scheduleMicrotask;
-import 'dart:convert';
 import 'dart:math';
 import 'dart:ui' as ui show Codec;
 import 'dart:ui';
@@ -70,10 +69,11 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
         stop = true;
       };
 
-      Uint8List? data;
-      VoidCallback? onDecoded;
-
-      while (data == null && !stop) {
+      var retriedThumbnail = false;
+      while (!stop) {
+        VoidCallback? onDecoded;
+        final diskKey = thumbnailDiskKey;
+        final Uint8List data;
         try {
           final bytes = await loadForDecode(chunkEvents, () {
             if (stop) {
@@ -87,7 +87,8 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
         } on _ImageLoadingStopException {
           rethrow;
         } catch (e) {
-          if (!retryLoadingErrors ||
+          if (retriedThumbnail ||
+              !retryLoadingErrors ||
               e is DioException && e.response?.statusCode == 410) {
             rethrow;
           }
@@ -107,43 +108,36 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
             rethrow;
           }
           await Future.delayed(Duration(seconds: retryTime));
+          continue;
         }
-      }
 
-      if (stop || data == null) {
-        throw const _ImageLoadingStopException();
-      }
-
-      try {
+        if (stop) break;
         final ui.Codec codec;
-        if (isUgoiraData(data)) {
-          codec = await UgoiraCodec.create(
-            data,
-            getTargetSize: enableResize ? _getTargetSize : null,
-          );
-        } else {
-          final buffer = await ImmutableBuffer.fromUint8List(data);
-          codec = await decode(
-            buffer,
-            getTargetSize: enableResize ? _getTargetSize : null,
-          );
+        try {
+          if (isUgoiraData(data)) {
+            codec = await UgoiraCodec.create(
+              data,
+              getTargetSize: enableResize ? _getTargetSize : null,
+            );
+          } else {
+            final buffer = await ImmutableBuffer.fromUint8List(data);
+            codec = await decode(
+              buffer,
+              getTargetSize: enableResize ? _getTargetSize : null,
+            );
+          }
+        } catch (_) {
+          // A deferred history replacement belongs to a different URL.
+          if (onDecoded != null || stop) rethrow;
+          await CacheManager().delete(diskKey ?? this.key);
+          if (diskKey == null || retriedThumbnail) rethrow;
+          retriedThumbnail = true;
+          continue;
         }
         if (!stop) onDecoded?.call();
         return codec;
-      } catch (e) {
-        await CacheManager().delete(this.key);
-        if (data.length < 2 * 1024) {
-          // data is too short, it's likely that the data is text, not image
-          try {
-            var text =
-                const Utf8Codec(allowMalformed: false).decoder.convert(data);
-            throw Exception("Expected image data, but got text: $text");
-          } catch (e) {
-            // ignore
-          }
-        }
-        rethrow;
       }
+      throw const _ImageLoadingStopException();
     } on _ImageLoadingStopException {
       rethrow;
     } catch (e, s) {
@@ -171,6 +165,10 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
   );
 
   String get key;
+
+  /// Flutter's image identity can differ from the on-disk thumbnail key.
+  @protected
+  String? get thumbnailDiskKey => null;
 
   @override
   bool operator ==(Object other) {

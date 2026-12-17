@@ -46,10 +46,15 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    final trims = <int>[];
     await tester.pumpWidget(
       MaterialApp(
         home: StorageCachePage(
-          caches: AppCaches(root: root.path, imageSize: () async => 128),
+          caches: AppCaches(
+            root: root.path,
+            imageSize: () async => 128,
+            trimTorrents: () async => trims.add(settings.btCacheLimitMb),
+          ),
         ),
       ),
     );
@@ -77,6 +82,7 @@ void main() {
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     await tester.tap(inCard(btCard, 'Cache Limit · 2 GB'));
+    expect(trims, isEmpty);
     await tester.pumpAndSettle();
     expect(find.text('Set Cache Limit (GB)'), findsOneWidget);
     expect(
@@ -88,6 +94,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(settings['btMaxCacheGB'], '3.1');
     expect(settings.btCacheLimitMb, 3174);
+    expect(trims, [3174]);
     expect(settings['cacheSize'], 2048);
     expect(inCard(btCard, 'Cache Limit · 3.1 GB'), findsOneWidget);
 

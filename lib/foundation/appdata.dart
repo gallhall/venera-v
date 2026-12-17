@@ -14,6 +14,15 @@ import 'animeko/rss_preferences.dart';
 
 export 'package:venera/foundation/reader_settings.dart';
 
+// Older releases persisted the default false even when the switch was untouched.
+// Inspect the saved map before merging defaults. Save both values atomically.
+bool migrateStartupUpdateCheck(Map<String, dynamic> saved) {
+  if (saved['startupUpdateCheckMigrated'] == true) return false;
+  saved['checkUpdateOnStart'] = true;
+  saved['startupUpdateCheckMigrated'] = true;
+  return true;
+}
+
 class Appdata with Init {
   Appdata._create();
 
@@ -112,6 +121,7 @@ class Appdata with Init {
     "deviceId",
     "readingStatisticsEnabled",
     "syncedVideoSearchMigrated",
+    "startupUpdateCheckMigrated",
   ];
 
   Map<String, dynamic> backupSettingsSnapshot() => {
@@ -186,11 +196,14 @@ class Appdata with Init {
       writeImplicitData();
       return;
     }
+    var needsSave = false;
     try {
       var json = jsonDecode(await file.readAsString());
-      for (var key in (json['settings'] as Map<String, dynamic>).keys) {
-        if (json['settings'][key] != null) {
-          settings[key] = json['settings'][key];
+      final saved = json['settings'] as Map<String, dynamic>;
+      needsSave = migrateStartupUpdateCheck(saved);
+      for (var key in saved.keys) {
+        if (saved[key] != null) {
+          settings[key] = saved[key];
         }
       }
       searchHistory = List.from(json['searchHistory'] ?? const []);
@@ -201,7 +214,7 @@ class Appdata with Init {
     }
     if ((settings["deviceId"] as String).isEmpty) {
       settings._data["deviceId"] = const Uuid().v4();
-      await saveData(false);
+      needsSave = true;
     }
     try {
       var implicitDataFile = File(FilePath.join(dataPath, 'implicitData.json'));
@@ -218,8 +231,10 @@ class Appdata with Init {
         implicitData, (key, value) => settings[key] = value);
     var kept = migrateKeptTorrents(
         implicitData, (key, value) => settings[key] = value);
-    if (rss || kept) {
+    if (needsSave || rss || kept) {
       await saveData(false);
+    }
+    if (rss || kept) {
       writeImplicitData();
     }
   }
@@ -288,6 +303,7 @@ class Settings with ChangeNotifier {
     'enableLongPressToZoom': true,
     'longPressZoomPosition': "press", // press, center
     'checkUpdateOnStart': true,
+    'startupUpdateCheckMigrated': true,
     'limitImageWidth': true,
     'webdav': [], // empty means not configured
     "disableSyncFields": "", // "field1, field2, ..."

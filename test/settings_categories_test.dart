@@ -10,6 +10,31 @@ import 'package:venera/utils/translations.dart';
 void main() {
   setUpAll(AppTranslation.init);
 
+  test('legacy startup checks migrate once and preserve later opt-outs', () {
+    for (final previous in [null, false, true]) {
+      final saved = <String, dynamic>{
+        if (previous != null) 'checkUpdateOnStart': previous,
+      };
+      expect(migrateStartupUpdateCheck(saved), isTrue);
+      expect(saved['checkUpdateOnStart'], isTrue);
+      saved['checkUpdateOnStart'] = false;
+      expect(migrateStartupUpdateCheck(saved), isFalse);
+      expect(saved['checkUpdateOnStart'], isFalse);
+    }
+  });
+
+  test('fresh installs and restored settings keep the local marker', () {
+    final fresh = appdata.toJson()['settings'] as Map<String, dynamic>;
+    final restored = appdata.prepareBackupSettings({
+      'settings': {'startupUpdateCheckMigrated': false},
+    })['settings'] as Map<String, dynamic>;
+    for (final settings in [fresh, restored]) {
+      final saved = {...settings, 'checkUpdateOnStart': false};
+      expect(migrateStartupUpdateCheck(saved), isFalse);
+      expect(saved['checkUpdateOnStart'], isFalse);
+    }
+  });
+
   testWidgets('startup update checks default on and honor a saved opt-out', (
     tester,
   ) async {

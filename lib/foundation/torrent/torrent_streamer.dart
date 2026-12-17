@@ -17,6 +17,7 @@ import 'package:venera/utils/translations.dart';
 
 import 'legacy_names.dart';
 import 'loopback_server.dart';
+import 'torrent_cache.dart';
 import 'torrent_metadata.dart';
 export 'torrent_metadata.dart' show publicTorrentTrackers;
 
@@ -49,7 +50,7 @@ class TorrentStatus {
 /// The player owns one lease, released on stream changes and disposal.
 /// Keep engine-specific models and peer management out of the player.
 abstract interface class TorrentStreamer {
-  static final TorrentStreamer instance = DartTorrentStreamer();
+  static final instance = DartTorrentStreamer();
 
   /// Opens episode [episode] of a torrent. Opened again while it is open (the
   /// player and a download), the same stream is shared: each [open] is
@@ -268,6 +269,10 @@ class DartTorrentStreamer implements TorrentStreamer {
         );
         if (++elapsed % 30 == 0) {
           unawaited(_refreshLimits(session));
+          if (!session.download && elapsed % 60 == 0 && !_checkingCache) {
+            _checkingCache = true;
+            unawaited(maintainCache().whenComplete(() => _checkingCache = false));
+          }
         }
         if (elapsed % 15 == 0) {
           Log.info('Torrent', '${status.peers} peers, '
@@ -432,20 +437,8 @@ class DartTorrentStreamer implements TorrentStreamer {
   /// none, and the files count at their length.
   static File _record(Directory directory) => File('${directory.path}/.kept');
 
-  static Future<Map<String, int>?> keptRecord(Directory directory) async {
-    try {
-      var record = _record(directory);
-      if (!await record.exists()) {
-        return null;
-      }
-      var json = jsonDecode(await record.readAsString());
-      return {
-        for (var e in (json as Map).entries) '${e.key}': e.value as int,
-      };
-    } catch (_) {
-      return null;
-    }
-  }
+  static Future<Map<String, int>?> keptRecord(Directory directory) =>
+      TorrentCache.record(directory);
 
   static Future<void> writeKeptRecord(
           Directory directory, Map<String, int> fetched) =>
@@ -572,7 +565,7 @@ class DartTorrentStreamer implements TorrentStreamer {
             // The session's own directory is of no use to a later one.
             var directory = session.directory;
             if (directory != null && await directory.exists()) {
-              await directory.delete(recursive: true);
+              await _discardSession(directory);
             }
             // What was fetched of the torrent is kept for the next time it
             // is opened. A download's file is copied out: no need to keep
@@ -581,7 +574,7 @@ class DartTorrentStreamer implements TorrentStreamer {
             if (data != null && _kept(data) &&
                 await data.exists() &&
                 (session.download || appdata.settings['btKeepFiles'] != true)) {
-              await data.delete(recursive: true);
+              await _discardSession(data);
             } else if (data != null && _kept(data) && fetched != null &&
                 await data.exists()) {
               try {
@@ -594,7 +587,8 @@ class DartTorrentStreamer implements TorrentStreamer {
             session.reserved = 0;
             // From here on its directory is another stream's to take.
             session.closed = true;
-            await _trimCache(0);
+            // Cancellation at the foreground gate has no cache to release.
+            if (directory != null || data != null) await _maintain();
           });
           session.closed = true;
         }
@@ -737,7 +731,7 @@ class DartTorrentStreamer implements TorrentStreamer {
   /// Whether [entry] is a torrent's own directory of the cache, not one of
   /// a session.
   static bool _kept(FileSystemEntity entry) =>
-      _name(entry).startsWith('torrent-');
+      TorrentCache.kept(entry);
 
   Future<T> _cacheOperation<T>(Future<T> Function() action) {
     var next = _cacheTail.then((_) => action());
@@ -745,65 +739,89 @@ class DartTorrentStreamer implements TorrentStreamer {
     return next;
   }
 
-  /// The name of an entry of the cache directory.
-  static String _name(FileSystemEntity entry) => entry.uri.pathSegments
-      .lastWhere((e) => e.isNotEmpty, orElse: () => '');
+  static String _name(FileSystemEntity entry) => TorrentCache.name(entry);
 
-  Future<int> _size(FileSystemEntity entry) async {
-    if (entry is File) {
-      return entry.length();
-    }
-    var size = 0;
-    if (entry is Directory) {
-      await for (var child in entry.list(followLinks: false)) {
-        size += await _size(child);
-      }
-    }
-    return size;
+  bool _checkingCache = false;
+  Timer? _retry;
+
+  void _retryLater() {
+    _retry ??= Timer(const Duration(seconds: 30), () {
+      _retry = null;
+      unawaited(_cacheOperation(() => _maintain(retry: false)));
+    });
   }
 
-  /// Frees cache for [needed] bytes more. Throws if it does not fit, unless
-  /// not [limited] (a download).
-  Future<void> _trimCache(int needed, {bool limited = true}) async {
-    if (!await _cache.exists()) {
-      return;
+  Future<void> _discardSession(Directory directory) async {
+    try {
+      await directory.delete(recursive: true);
+    } on FileSystemException catch (e) {
+      Log.warning('Torrent', 'Failed to discard session: $e');
+      _retryLater();
     }
-    var sessions = _sessions.values.toSet();
-    // By name: on Windows a listing spells the separator before the name
-    // another way than the session's path does, and an open stream's
-    // directory was taken for one to remove.
-    var active = {for (var s in sessions) if (s.reserved > 0) ...[
-      if (s.directory != null) _name(s.directory!),
-      if (s.data != null && _kept(s.data!)) _name(s.data!),
-    ]};
-    // Downloads are outside the limit, so they do not take from playback.
-    var used = sessions.fold<int>(
-        0, (n, s) => s.download ? n : n + s.reserved);
-    var removable = <({FileSystemEntity entry, int size, DateTime time})>[];
-    var sparse = await _sparse();
-    await for (var entry in _cache.list(followLinks: false)) {
-      if (!active.contains(_name(entry))) {
-        var record = sparse && _kept(entry) && entry is Directory
-            ? await keptRecord(entry)
-            : null;
-        var size = record?.values.fold<int>(0, (n, v) => n + v) ??
-            await _size(entry);
-        removable.add((entry: entry, size: size,
-          time: (await entry.stat()).modified));
-        used += size;
-      }
-    }
-    removable.sort((a, b) => a.time.compareTo(b.time));
-    for (var item in removable) {
-      // What a session left of its own is never opened again.
-      if (_kept(item.entry) && used + needed <= _maxCache &&
-          appdata.settings['btKeepFiles'] == true) {
+  }
+
+  Future<TorrentCache> _scan({int? reservation}) async {
+    final sessions = _sessions.values.where((s) => s.reserved > 0).toSet();
+    final active = {
+      for (final s in sessions) ...[
+        if (s.directory != null) _name(s.directory!),
+        if (s.data != null && _kept(s.data!)) _name(s.data!),
+      ],
+    };
+    final sparse = await _sparse();
+    var bytes = reservation ?? 0;
+    for (final session in sessions) {
+      if (session.download) continue;
+      if (reservation != null) {
+        // Admission must leave room for the rest of the selected episode.
+        bytes += session.reserved;
         continue;
       }
-      await item.entry.delete(recursive: true);
-      used -= item.size;
+      final model = session.model;
+      final pieces = session.task?.pieceManager;
+      final data = session.data;
+      if (model == null || pieces == null || data == null) continue;
+      final fetched = fetchedBytes(model, (i) => pieces[i]?.isCompleted ?? false);
+      final sizes = await onDisk(data, model, fetched);
+      bytes += sizes.values.fold<int>(0, (a, b) => a + b);
     }
-    if (limited && used + needed > _maxCache) {
+    final cache = TorrentCache(_cache, sparse: sparse);
+    await cache.scan(active: active, activeBytes: bytes);
+    return cache;
+  }
+
+  Future<int> cacheSize() => _cacheOperation(() async {
+    if (!await _cache.exists()) return 0;
+    return (await _scan()).used;
+  });
+
+  /// Cold start, a changed setting and the periodic playback check all
+  /// share the same queue as opening, releasing and clearing streams.
+  Future<void> maintainCache() => _cacheOperation(_maintain);
+
+  Future<void> _maintain({bool retry = true}) async {
+    try {
+      if (!await _cache.exists()) return;
+      await _enforceBudget(retry: retry);
+    } catch (e) {
+      Log.warning('Torrent', 'Cache maintenance failed: $e');
+      if (retry && e is FileSystemException) _retryLater();
+    }
+  }
+
+  Future<int> _enforceBudget({int? reservation, bool retry = true}) async {
+    final cache = await _scan(reservation: reservation);
+    await cache.trim(
+      limit: _maxCache,
+      keep: appdata.settings['btKeepFiles'] == true,
+    );
+    if (cache.failed && retry) _retryLater();
+    return cache.used;
+  }
+
+  Future<void> _trimCache(int needed, {bool limited = true}) async {
+    final used = await _enforceBudget(reservation: limited ? needed : null);
+    if (limited && used > _maxCache) {
       throw StateError('Torrent exceeds BT cache limit'.tl);
     }
   }
