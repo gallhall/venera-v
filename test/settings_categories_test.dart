@@ -10,6 +10,29 @@ import 'package:venera/utils/translations.dart';
 void main() {
   setUpAll(AppTranslation.init);
 
+  testWidgets('startup update checks default on and honor a saved opt-out', (
+    tester,
+  ) async {
+    const key = 'checkUpdateOnStart';
+    final original = appdata.backupSettingsSnapshot();
+    addTearDown(() => appdata.applyBackupSettings(original));
+    Future<bool> showSwitch() async {
+      await tester.pumpWidget(
+        MaterialApp(home: AboutSettings(key: UniqueKey())),
+      );
+      await tester.pumpAndSettle();
+      return tester.widget<Switch>(find.byType(Switch)).value;
+    }
+
+    expect(await showSwitch(), isTrue);
+    appdata.applyBackupSettings(
+      appdata.prepareBackupSettings({
+        'settings': {key: false},
+      }),
+    );
+    expect(await showSwitch(), isFalse);
+  });
+
   testWidgets(
     'desktop settings switch the active section and open the Bilibili account',
     (tester) async {

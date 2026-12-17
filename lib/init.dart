@@ -139,21 +139,26 @@ void _checkOldConfigs() {
   }
 }
 
-Future<void> _checkAppUpdates() async {
-  var lastCheck = appdata.implicitData['lastCheckUpdate'] ?? 0;
-  var now = DateTime.now().millisecondsSinceEpoch;
-  if (now - lastCheck < 24 * 60 * 60 * 1000) {
-    return;
-  }
-  appdata.implicitData['lastCheckUpdate'] = now;
-  appdata.writeImplicitData();
-  SourceInstallation.checkUpdates();
-  if (appdata.settings['checkUpdateOnStart']) {
-    await checkUpdateUi(false, true);
-  }
+({bool app, bool sources}) startupUpdateChecks(int now) {
+  // Keep the existing timestamp so upgrading preserves the source cooldown.
+  final lastCheck = appdata.implicitData['lastCheckUpdate'];
+  return (
+    app: appdata.settings['checkUpdateOnStart'] == true,
+    sources: lastCheck is! int || now - lastCheck >= Duration.millisecondsPerDay,
+  );
 }
 
+/// Called once by MyApp.initState. Resuming the app does not run these checks.
 void checkUpdates() {
-  _checkAppUpdates();
+  final now = DateTime.now().millisecondsSinceEpoch;
+  final checks = startupUpdateChecks(now);
+  if (checks.app) {
+    unawaited(checkUpdateUi(false, true));
+  }
+  if (checks.sources) {
+    appdata.implicitData['lastCheckUpdate'] = now;
+    appdata.writeImplicitData();
+    unawaited(SourceInstallation.checkUpdates());
+  }
   FollowUpdatesService.initChecker();
 }
