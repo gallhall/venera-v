@@ -6,14 +6,13 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
-import 'package:screen_brightness/screen_brightness.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/history.dart';
-import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/platform/platform_capabilities.dart';
 import 'package:venera/foundation/video/player_service.dart';
 import 'package:venera/pages/video/danmaku_icon.dart';
+import 'package:venera/pages/video/playback_levels.dart';
 import 'package:venera/utils/translations.dart';
 import 'package:volume_controller/volume_controller.dart';
 
@@ -28,7 +27,7 @@ import 'package:volume_controller/volume_controller.dart';
 /// - horizontal swipe: seek, applied on release
 /// - vertical swipe: brightness on the left half, system volume on the right
 ///   half. The brightness only applies to the app and is reset when the
-///   controls are disposed.
+///   playback page is disposed.
 ///
 /// On desktop: a click plays or pauses, a double click toggles fullscreen,
 /// the wheel sets the player volume, the controls show while the mouse
@@ -37,6 +36,7 @@ class VideoControls extends StatefulWidget {
   const VideoControls({
     super.key,
     required this.player,
+    required this.levels,
     required this.controls,
     required this.child,
     this.loadingOverlay,
@@ -45,6 +45,7 @@ class VideoControls extends StatefulWidget {
 
   /// Playback state and controls from media_kit.
   final VideoPlayback player;
+  final PlaybackLevels levels;
 
   final ValueListenable<PlayerControls> controls;
 
@@ -158,8 +159,6 @@ class _VideoControlsState extends State<VideoControls> {
 
   _Level shownLevel = _Level.volume;
 
-  double brightness = 0.5;
-
   /// The system volume on phones, the player volume on desktop.
   double volume = 0.5;
 
@@ -168,8 +167,6 @@ class _VideoControlsState extends State<VideoControls> {
 
   /// Restored when unmuting.
   double volumeBeforeMute = 1.0;
-
-  bool brightnessChanged = false;
 
   bool showLevel = false;
 
@@ -200,13 +197,7 @@ class _VideoControlsState extends State<VideoControls> {
     if (listensVolumeKeys) {
       startVolumeListener();
     }
-    ScreenBrightness.instance.application
-        .then((v) {
-          if (mounted && swipeLevel == null) brightness = v;
-        })
-        .catchError((Object e) {
-          Log.warning('Video', 'Failed to read the brightness: $e');
-        });
+    unawaited(widget.levels.refreshBrightness());
   }
 
   @override
@@ -220,11 +211,6 @@ class _VideoControlsState extends State<VideoControls> {
     levelTimer?.cancel();
     focusNode.dispose();
     if (listensVolumeKeys) stopVolumeListener();
-    if (brightnessChanged) {
-      ScreenBrightness.instance.resetApplicationScreenBrightness().catchError(
-        (Object e) => Log.warning('Video', 'Failed to reset brightness: $e'),
-      );
-    }
     super.dispose();
   }
 
@@ -273,7 +259,7 @@ class _VideoControlsState extends State<VideoControls> {
     if (desktop) {
       mediaKit?.setVolume(value * 100);
     } else {
-      VolumeController.instance.setVolume(value).catchError((Object e) {});
+      widget.levels.setVolume(value);
     }
   }
 
@@ -473,7 +459,12 @@ class _VideoControlsState extends State<VideoControls> {
       swipeLevel = shownLevel = level;
       showLevel = true;
     });
-    if (level == _Level.volume && !listensVolumeKeys) {
+    if (level == _Level.brightness) {
+      widget.levels.refreshBrightness().then((_) {
+        if (mounted && shownLevel == _Level.brightness) setState(() {});
+      });
+    } else if (!listensVolumeKeys) {
+      widget.levels.prepareVolume();
       // The volume keys may have changed it since.
       VolumeController.instance
           .getVolume()
@@ -497,13 +488,7 @@ class _VideoControlsState extends State<VideoControls> {
       setVolume(volume + delta);
       return;
     }
-    setState(() {
-      brightness = (brightness + delta).clamp(0.0, 1.0);
-      brightnessChanged = true;
-    });
-    ScreenBrightness.instance
-        .setApplicationScreenBrightness(brightness)
-        .catchError((Object e) {});
+    setState(() => widget.levels.adjustBrightness(delta));
   }
 
   void onVerticalEnd() {
@@ -1098,7 +1083,7 @@ class _VideoControlsState extends State<VideoControls> {
 
   Widget buildLevel() {
     var isBrightness = shownLevel == _Level.brightness;
-    var value = isBrightness ? brightness : volume;
+    var value = isBrightness ? widget.levels.brightness : volume;
     IconData icon;
     if (isBrightness) {
       icon = PhosphorIconsBold.sunDim;

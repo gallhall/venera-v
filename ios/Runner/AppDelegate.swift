@@ -28,6 +28,37 @@ import UserNotifications
 
     backgroundDownloads = IosBackgroundDownloads(messenger: controller.binaryMessenger)
 
+    // Keep the system slider in the view hierarchy only during playback.
+    // Listening for volume keys would also reconfigure the audio session.
+    let volumeChannel = FlutterMethodChannel(name: "venera/player_volume", binaryMessenger: controller.binaryMessenger)
+    var volumeView: MPVolumeView?
+    volumeChannel.setMethodCallHandler { [weak controller] call, result in
+      switch call.method {
+      case "attach":
+        if volumeView == nil, let host = controller?.view {
+          let view = MPVolumeView(frame: CGRect(x: -200, y: -100, width: 160, height: 32))
+          host.addSubview(view)
+          view.layoutIfNeeded()
+          volumeView = view
+        }
+      case "set":
+        guard let value = call.arguments as? NSNumber,
+              let slider = volumeView?.subviews.compactMap({ $0 as? UISlider }).first else {
+          result(FlutterError(code: "volume_unavailable", message: "No system volume slider", details: nil))
+          return
+        }
+        slider.setValue(value.floatValue, animated: false)
+        slider.sendActions(for: .valueChanged)
+      case "detach":
+        volumeView?.removeFromSuperview()
+        volumeView = nil
+      default:
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(nil)
+    }
+
     let methodChannel = FlutterMethodChannel(name: "venera/method_channel", binaryMessenger: controller.binaryMessenger)
     let thermalChannel = FlutterMethodChannel(name: "venera/thermal", binaryMessenger: controller.binaryMessenger)
     thermalChannel.setMethodCallHandler { call, result in

@@ -51,6 +51,7 @@ import 'package:venera/pages/video/danmaku_sheet.dart';
 import 'package:venera/pages/comments/comments.dart';
 import 'package:venera/pages/video/episode_comments.dart';
 import 'package:venera/pages/video/bilibili_episode_comments.dart';
+import 'package:venera/pages/video/playback_levels.dart';
 import 'package:venera/pages/video/video_controls.dart';
 import 'package:venera/pages/video/anime4k_picker.dart';
 import 'package:venera/pages/video/bt_episode_list.dart';
@@ -585,6 +586,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   /// Fullscreen is done by the page rather than by the engine's own route,
   /// so that gestures, the lock and the skip button also work in it.
   bool isFullscreen = false;
+  final levels = PlaybackLevels(isIOS: App.isIOS);
 
   Size? videoSize;
 
@@ -824,6 +826,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
   @override
   void dispose() {
+    levels.dispose();
     nowPlayingDisposed = true;
     ++nowPlayingToken;
     nowPlayingTimer?.cancel();
@@ -1767,6 +1770,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       );
       view = VideoControls(
         key: ObjectKey(p),
+        levels: levels,
         player: p,
         controls: controls,
         danmakuTapAt: (point) => _canUseAirborne
