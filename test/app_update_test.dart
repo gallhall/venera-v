@@ -2,6 +2,8 @@ import 'dart:ffi';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:venera/foundation/appdata.dart';
+import 'package:venera/init.dart' show startupUpdateChecks;
 import 'package:venera/utils/app_update.dart';
 
 String pubspec(String version) =>
@@ -16,6 +18,27 @@ environment:
 ''';
 
 void main() {
+  test('only source checks wait 24 hours between cold starts', () {
+    final data = appdata.implicitData;
+    final enabled = appdata.settings['checkUpdateOnStart'];
+    addTearDown(() {
+      appdata.implicitData = data;
+      appdata.settings['checkUpdateOnStart'] = enabled;
+    });
+    const now = 1800000000000;
+    appdata.implicitData = {};
+    appdata.settings['checkUpdateOnStart'] = true;
+    expect(startupUpdateChecks(now), (app: true, sources: true));
+    appdata.implicitData['lastCheckUpdate'] = now;
+    expect(startupUpdateChecks(now + 1000), (app: true, sources: false));
+    appdata.settings['checkUpdateOnStart'] = false;
+    expect(startupUpdateChecks(now + 1000), (app: false, sources: false));
+    expect(
+      startupUpdateChecks(now + Duration.millisecondsPerDay),
+      (app: false, sources: true),
+    );
+  });
+
   test('notes only come from the matching published version', () {
     final update = AppUpdate.fromPubspec(pubspec('3.4.5+345'), '3.4.4')!;
     final release = <String, dynamic>{
