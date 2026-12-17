@@ -133,7 +133,8 @@ class ReaderInfoRow extends StatelessWidget {
                   );
                   final fontSize = MediaQuery.textScalerOf(context).scale(14);
                   if (chapter?.isNotEmpty != true ||
-                      constraints.maxWidth < fontSize * pages!.length + AppSpacing.sm) {
+                      constraints.maxWidth <
+                          fontSize * pages!.length + AppSpacing.sm) {
                     return FittedBox(fit: BoxFit.scaleDown, child: number);
                   }
                   return Row(
@@ -161,7 +162,10 @@ class ReaderInfoRow extends StatelessWidget {
           if (pages != null) const SizedBox(width: AppSpacing.sm),
           Flexible(
             flex: 2,
-            child: FittedBox(fit: BoxFit.scaleDown, child: MediaPill(child: status)),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: MediaPill(child: status),
+            ),
           ),
         ],
       ],
@@ -200,9 +204,118 @@ class MediaRoundButton extends StatelessWidget {
         foregroundColor: MediaOverlayColors.content,
         disabledForegroundColor: MediaOverlayColors.content,
         backgroundColor: MediaOverlayColors.background(context, light: light),
-        disabledBackgroundColor: MediaOverlayColors.background(context, light: light),
+        disabledBackgroundColor: MediaOverlayColors.background(
+          context,
+          light: light,
+        ),
         shape: const CircleBorder(),
       ),
+    );
+  }
+}
+
+ButtonStyle _mediaActionStyle({bool primary = false}) => FilledButton.styleFrom(
+  backgroundColor: primary ? Colors.white : Colors.white.withValues(alpha: .16),
+  foregroundColor: primary ? Colors.black : Colors.white,
+  shape: const StadiumBorder(),
+  minimumSize: const Size(64, 38),
+  padding: const EdgeInsets.symmetric(horizontal: 16),
+);
+
+/// Outgoing actions must stop accepting taps as soon as playback changes.
+class MediaLoadingTransition extends StatelessWidget {
+  const MediaLoadingTransition({super.key, required this.child});
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) => AnimatedSwitcher(
+    duration: AppDuration.motion(context, AppDuration.overlay),
+    layoutBuilder: (current, previous) => Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final old in previous) IgnorePointer(child: old),
+        if (current != null) current,
+      ],
+    ),
+    child: child,
+  );
+}
+
+class MediaLoadingView extends StatelessWidget {
+  const MediaLoadingView({super.key, this.label, this.onSearch, this.onNext});
+  final String? label;
+  final VoidCallback? onSearch;
+  final VoidCallback? onNext;
+
+  @override
+  Widget build(BuildContext context) {
+    final spinner = SizedBox.square(
+      dimension: 26,
+      child: CircularProgressIndicator(
+        value: MediaQuery.disableAnimationsOf(context) ? .7 : null,
+        strokeWidth: 2.5,
+        strokeCap: StrokeCap.round,
+        color: MediaOverlayColors.content,
+        backgroundColor: Colors.white12,
+      ),
+    );
+    if (label == null) {
+      return IgnorePointer(child: Center(child: spinner));
+    }
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const IgnorePointer(child: ColoredBox(color: MediaOverlayColors.dim)),
+        Center(
+          child: SingleChildScrollView(
+            primary: false,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                spinner,
+                const SizedBox(height: 12),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    label!,
+                    textAlign: TextAlign.center,
+                    style: ts.s16.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+                if (onSearch != null || onNext != null) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    children: [
+                      if (onSearch != null)
+                        FilledButton.icon(
+                          style: _mediaActionStyle(),
+                          onPressed: onSearch,
+                          icon: const Icon(
+                            PhosphorIconsRegular.arrowClockwise,
+                            size: 17,
+                          ),
+                          label: Text('Search again'.tl),
+                        ),
+                      if (onNext != null)
+                        FilledButton(
+                          style: _mediaActionStyle(),
+                          onPressed: onNext,
+                          child: Text('Next source'.tl),
+                        ),
+                    ],
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -248,6 +361,14 @@ class MediaErrorView extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
+                      if (!compact) ...[
+                        const Icon(
+                          PhosphorIconsRegular.warningCircle,
+                          size: 34,
+                          color: MediaOverlayColors.contentMuted,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       Text(
                         title ?? error.title,
                         textAlign: TextAlign.center,
@@ -273,19 +394,19 @@ class MediaErrorView extends StatelessWidget {
                         alignment: WrapAlignment.center,
                         children: [
                           if (retry != null)
-                            FilledButton(
+                            FilledButton.icon(
+                              style: _mediaActionStyle(primary: true),
                               onPressed: retry,
-                              child: Text('Retry'.tl),
+                              icon: const Icon(
+                                PhosphorIconsRegular.arrowClockwise,
+                                size: 18,
+                              ),
+                              label: Text('Retry'.tl),
                             ),
                           if (onSecondary != null)
-                            OutlinedButton(
+                            FilledButton(
                               onPressed: onSecondary,
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: MediaOverlayColors.content,
-                                side: const BorderSide(
-                                  color: MediaOverlayColors.content,
-                                ),
-                              ),
+                              style: _mediaActionStyle(),
                               child: Text(secondaryLabel!),
                             ),
                           TextButton(

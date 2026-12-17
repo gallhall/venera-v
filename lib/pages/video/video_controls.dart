@@ -553,14 +553,12 @@ class _VideoControlsState extends State<VideoControls> {
           children: [
             widget.child,
             gestures,
-            if (buffering && swipeSeekTarget == null &&
-                widget.loadingOverlay == null)
-              const IgnorePointer(
-                child: Center(
-                  child: CircularProgressIndicator(color: MediaOverlayColors.content),
-                ),
-              ),
-            if (widget.loadingOverlay != null) widget.loadingOverlay!,
+            MediaLoadingTransition(
+              child: widget.loadingOverlay ??
+                  (buffering && swipeSeekTarget == null
+                      ? const MediaLoadingView()
+                      : null),
+            ),
             IgnorePointer(
               ignoring: !visible,
               child: AnimatedOpacity(

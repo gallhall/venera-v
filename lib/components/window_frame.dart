@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:venera/components/components.dart' show AppMotion, ContentDialog;
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/log.dart';
@@ -158,11 +160,14 @@ class _WindowFrameState extends State<WindowFrame> with WindowListener {
         }
         decision = await showDialog<DesktopCloseDecision>(
           context: App.rootContext,
+          animationStyle: AppMotion.dialogStyle(App.rootContext),
           builder: (dialogContext) => StatefulBuilder(
-            builder: (context, setDialogState) => AlertDialog(
-              title: Text('Downloads are in progress'.tl),
+            builder: (context, setDialogState) => ContentDialog(
+              title: 'Downloads are in progress'.tl,
+              icon: PhosphorIconsRegular.downloadSimple,
+              showCloseButton: false,
               content: CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 24),
                 title: Text('Remember my choice'.tl),
                 value: remember,
                 onChanged: (value) {

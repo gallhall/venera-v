@@ -1787,14 +1787,15 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         fit: StackFit.expand,
         children: [
           view,
-          if ((isLoading || lease?.isOpening == true) &&
-              peerHint == PeerHint.none)
-            const IgnorePointer(
-              child: Center(child: CircularProgressIndicator(
-                color: MediaOverlayColors.content)),
-            ),
-          if (p == null && peerHint != PeerHint.none && error == null)
-            buildPeerHint(peerHint),
+          MediaLoadingTransition(
+            child: error != null
+                ? null
+                : p == null && peerHint != PeerHint.none
+                    ? buildPeerHint(peerHint)
+                    : peerHint == PeerHint.none && (isLoading || lease?.isOpening == true)
+                        ? const MediaLoadingView()
+                        : null,
+          ),
           if (p == null && lease?.isTorrent == true && error == null)
             buildOpeningControls(),
           if (lease?.status != null && error == null &&
@@ -1839,44 +1840,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   }
 
   Widget buildPeerHint(PeerHint hint) {
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 320),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const IgnorePointer(
-              child: SizedBox(width: 24, height: 24,
-                child: CircularProgressIndicator(
-                  color: MediaOverlayColors.content)),
-            ),
-            AppCard(
-              margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IgnorePointer(
-                    child: Text(
-                      hint == PeerHint.searching
-                          ? 'No available peers yet, still searching…'.tl
-                          : 'Switching to the next resource…'.tl,
-                      textAlign: TextAlign.center,
-                      style: ts.s14.copyWith(
-                        color: context.colorScheme.onSurface),
-                    ),
-                  ),
-                  if (hint == PeerHint.searching)
-                    TextButton(
-                      onPressed: () => playback.retryPeers(),
-                      child: Text('Retry'.tl),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
+    final searching = hint == PeerHint.searching;
+    final next = playback.nextUntriedStream;
+    return MediaLoadingView(
+      key: ValueKey(hint),
+      label: (searching ? 'Searching for peers' : 'Switching resources').tl,
+      onSearch: searching ? playback.retryPeers : null,
+      onNext: searching && next != null ? () => playback.pickStream(next) : null,
     );
   }
 

@@ -247,12 +247,7 @@ class AppErrorView extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AppIconBox(
-                PhosphorIconsRegular.warningCircle,
-                size: 52,
-                color: colors.errorContainer,
-                iconColor: colors.onErrorContainer,
-              ),
+              _StateIcon(PhosphorIconsRegular.warningCircle, error: true),
               const SizedBox(height: AppSpacing.lg),
               Text(
                 error.title,
@@ -332,7 +327,7 @@ Future<void> showErrorDetails(BuildContext context, String message) async {
                 onPressed: () async {
                   await Clipboard.setData(ClipboardData(text: message));
                   if (context.mounted) {
-                    context.showMessage(message: 'Copied'.tl);
+                    context.showMessage(kind: ToastKind.success, message: 'Copied'.tl);
                   }
                 },
                 child: Text('Copy'.tl),
@@ -350,6 +345,30 @@ Future<void> showErrorDetails(BuildContext context, String message) async {
       ),
     ),
   );
+}
+
+class _StateIcon extends StatelessWidget {
+  const _StateIcon(this.icon, {this.error = false});
+
+  final IconData icon;
+  final bool error;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colorScheme;
+    final color = error ? colors.error : colors.primary;
+    return ExcludeSemantics(
+      child: Container(
+        width: 64,
+        height: 64,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: color.withValues(alpha: .09),
+        ),
+        child: Icon(icon, size: 30, color: color),
+      ),
+    );
+  }
 }
 
 class AppEmptyView extends StatelessWidget {
@@ -394,22 +413,17 @@ class AppEmptyView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            AppIconBox(
-              icon,
-              size: 52,
-              color: colors.primaryContainer,
-              iconColor: colors.onPrimaryContainer,
-            ),
+            _StateIcon(icon),
             const SizedBox(height: AppSpacing.md),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 420),
               child: Text(
                 text,
-                style: ts.s16.copyWith(color: colors.onSurfaceVariant),
+                style: ts.s16.copyWith(color: colors.onSurfaceVariant, height: 1.45),
                 textAlign: TextAlign.center,
               ),
             ),
-            if (action != null) ...[const SizedBox(height: 12), action!],
+            if (action != null) ...[const SizedBox(height: 20), action!],
           ],
         ),
       ),

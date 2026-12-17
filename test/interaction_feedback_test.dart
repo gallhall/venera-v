@@ -96,4 +96,16 @@ void main() {
     await tester.pump(const Duration(seconds: 4));
     await tester.pump();
   });
+
+  testWidgets('swiping a deletion notice never runs undo', (tester) async {
+    var calls = 0;
+    await tester.pumpWidget(frame(() => calls++));
+    await tester.tap(find.text('Remove'));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Item removed'), const Offset(350,0));
+    await tester.pumpAndSettle();
+    expect(find.text('Undo'),findsNothing);
+    await tester.pump(const Duration(seconds:5));
+    expect(calls,0);
+  });
 }

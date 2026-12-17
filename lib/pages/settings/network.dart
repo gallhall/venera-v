@@ -23,18 +23,6 @@ class _NetworkSettingsState extends State<NetworkSettings> {
               title: "DNS Overrides".tl,
               builder: () => const _DNSOverrides(),
             ),
-            if (PlatformCapabilities.instance.networkType.isSupported)
-              _SwitchSetting(
-                title: 'Download BT only on Wi-Fi'.tl,
-                settingKey: 'btDownloadWifiOnly',
-              ),
-            _SliderSetting(
-              title: "Download Threads".tl,
-              settingsIndex: 'downloadThreads',
-              interval: 1,
-              min: 1,
-              max: 16,
-            ),
           ],
         ),
         SliverToBoxAdapter(

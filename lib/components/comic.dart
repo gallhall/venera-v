@@ -143,7 +143,7 @@ class ComicTile extends StatelessWidget {
           text: 'Copy Title'.tl,
           onClick: () {
             Clipboard.setData(ClipboardData(text: comic.title));
-            App.rootContext.showMessage(message: 'Title copied'.tl);
+            App.rootContext.showMessage(kind: ToastKind.success, message: 'Title copied'.tl);
           },
         ),
         MenuEntry(
@@ -1133,13 +1133,14 @@ class ComicListState extends State<ComicList> {
                               Navigator.of(context).pop();
                               var page = int.tryParse(value);
                               if (page == null) {
-                                context.showMessage(message: "Invalid page".tl);
+                                context.showMessage(kind: ToastKind.warning, message: "Invalid page".tl);
                               } else {
                                 if (page > 0 &&
                                     (_maxPage == null || page <= _maxPage!)) {
                                   _goTo(page);
                                 } else {
                                   context.showMessage(
+                                      kind: ToastKind.warning,
                                       message: "Invalid page".tl);
                                 }
                               }
