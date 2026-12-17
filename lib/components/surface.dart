@@ -349,6 +349,7 @@ Future<T?> showOptionsSheet<T>(
   Map<T, Object>? icons,
   Widget? content,
   bool forceBottomSheet = false,
+  Rect? anchor,
 }) {
   final colors = context.colorScheme;
   final screen = MediaQuery.sizeOf(context);
@@ -365,7 +366,7 @@ Future<T?> showOptionsSheet<T>(
           children: [
             if (title != null)
               Padding(
-                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
                 child: Text(
                   title,
                   style: ts.s18.copyWith(fontWeight: FontWeight.w600),
@@ -382,6 +383,30 @@ Future<T?> showOptionsSheet<T>(
     );
   }
 
+  if (anchor != null && screen.width >= 600 && !forceBottomSheet) {
+    return showDialog<T>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: .12),
+      animationStyle: AppMotion.dialogStyle(context),
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+        child: CustomSingleChildLayout(
+          delegate: _PickerPlacement(anchor),
+          child: Material(
+            elevation: 6,
+            shadowColor: colors.shadow.withValues(alpha: .3),
+            color: colors.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            clipBehavior: Clip.antiAlias,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 18, bottom: 10),
+              child: buildContent(context),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
   if (screen.width < 600 || forceBottomSheet) {
     return showModalBottomSheet<T>(
       context: context,
@@ -839,7 +864,7 @@ class OptionRow extends StatelessWidget {
   final VoidCallback onTap;
   final double leftPadding;
 
-  /// Whether a radio mark leads the row; off for action menus.
+  /// Show a trailing check on the selected row, except in action menus.
   final bool radio;
 
   /// IconData, or a custom widget for player actions.
@@ -852,9 +877,14 @@ class OptionRow extends StatelessWidget {
     return Semantics(
       selected: radio ? selected : null,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 2),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: 2,
+        ),
         child: Material(
-          color: selected ? colors.secondaryContainer : Colors.transparent,
+          color: selected
+              ? colors.primary.withValues(alpha: .08)
+              : Colors.transparent,
           borderRadius: radius,
           child: InkWell(
             borderRadius: radius,
@@ -862,13 +892,25 @@ class OptionRow extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
-                padding: EdgeInsets.fromLTRB(math.max(0, leftPadding - AppSpacing.md), 10, 16, 10),
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  math.max(12, leftPadding - AppSpacing.md),
+                  10,
+                  14,
+                  10,
+                ),
                 child: Row(
                   children: [
                     if (icon != null) ...[
                       IconTheme(
-                        data: IconThemeData(size: 20, color: selected ? colors.onSecondaryContainer : colors.onSurfaceVariant),
-                        child: icon is IconData ? Icon(icon as IconData) : icon as Widget,
+                        data: IconThemeData(
+                          size: 20,
+                          color: selected
+                              ? colors.primary
+                              : colors.onSurfaceVariant,
+                        ),
+                        child: icon is IconData
+                            ? Icon(icon as IconData)
+                            : icon as Widget,
                       ),
                       const SizedBox(width: 16),
                     ],
@@ -876,14 +918,18 @@ class OptionRow extends StatelessWidget {
                       child: Text(
                         text,
                         style: ts.s14.copyWith(
-                          color: selected ? colors.onSecondaryContainer : colors.onSurface,
-                          fontWeight: selected ? FontWeight.w600 : null,
+                          color: selected ? colors.primary : colors.onSurface,
+                          fontWeight: selected ? FontWeight.w500 : null,
                         ),
                       ),
                     ),
                     if (radio && selected) ...[
                       const SizedBox(width: 12),
-                      Icon(PhosphorIconsRegular.check, size: 18, color: colors.onSecondaryContainer),
+                      Icon(
+                        PhosphorIconsRegular.check,
+                        size: 17,
+                        color: colors.primary,
+                      ),
                     ],
                   ],
                 ),
@@ -905,6 +951,7 @@ class InlineSelectTile<T> extends StatefulWidget {
     required this.onChanged,
     this.sheetTitle,
     this.inlineValue = false,
+    this.adaptive = false,
   });
 
   final Widget title;
@@ -913,6 +960,7 @@ class InlineSelectTile<T> extends StatefulWidget {
   final ValueChanged<T> onChanged;
   final String? sheetTitle;
   final bool inlineValue;
+  final bool adaptive;
 
   @override
   State<InlineSelectTile<T>> createState() => _InlineSelectTileState<T>();
@@ -923,6 +971,28 @@ class _InlineSelectTileState<T> extends State<InlineSelectTile<T>> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.adaptive) return _list(context, widget.options.length > 8);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final count = widget.options.length;
+        final width = constraints.maxWidth;
+        final longest = count > 6
+            ? 0.0
+            : _labelWidth(context, widget.options.values);
+        if (count >= 2 &&
+            count <= 3 &&
+            widget.options.containsKey(widget.selected) &&
+            width.isFinite &&
+            longest + 24 <= (width - 40) / count) {
+          return _SettingSegments<T>(tile: widget);
+        }
+        return _list(context, count > 6 || longest > width - 90);
+      },
+    );
+  }
+
+  Widget _list(BuildContext context, bool useSheet) {
+    final hideValue = widget.adaptive && expanded && !useSheet;
     final value = Text(
       widget.options[widget.selected] ?? 'None'.tl,
       style: ts.s14.copyWith(color: context.colorScheme.primary),
@@ -931,41 +1001,49 @@ class _InlineSelectTileState<T> extends State<InlineSelectTile<T>> {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        ListTile(
-          title: widget.inlineValue
-              ? Row(
-                  children: [
-                    Expanded(flex: 3, child: widget.title),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(flex: 2, child: value),
-                  ],
-                )
-              : widget.title,
-          subtitle: widget.inlineValue ? null : value,
-          // Long lists open a sheet instead of expanding.
-          trailing: widget.options.length > 8
-              ? const Icon(PhosphorIconsRegular.caretRight)
-              : AnimatedChevron(expanded: expanded),
-          onTap: () async {
-            if (widget.options.length > 8) {
-              final value = await showOptionsSheet<T>(
-                context,
-                title: widget.sheetTitle,
-                options: widget.options,
-                selected: widget.selected,
-              );
-              if (mounted && value != null) {
-                widget.onChanged(value);
+        AnimatedSize(
+          duration: AppDuration.motion(context, AppDuration.fast),
+          alignment: Alignment.topCenter,
+          child: ListTile(
+            title: widget.inlineValue && !hideValue
+                ? Row(
+                    children: [
+                      Expanded(flex: 3, child: widget.title),
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(flex: 2, child: value),
+                    ],
+                  )
+                : widget.title,
+            subtitle: widget.inlineValue || hideValue ? null : value,
+            // Long lists open a sheet instead of expanding.
+            trailing: useSheet
+                ? const Icon(PhosphorIconsRegular.caretRight)
+                : AnimatedChevron(expanded: expanded),
+            onTap: () async {
+              if (useSheet) {
+                final box = context.findRenderObject() as RenderBox;
+                final value = await showOptionsSheet<T>(
+                  context,
+                  anchor: widget.adaptive
+                      ? box.localToGlobal(Offset.zero) & box.size
+                      : null,
+                  title: widget.sheetTitle,
+                  options: widget.options,
+                  selected: widget.selected,
+                );
+                if (mounted && value != null) {
+                  widget.onChanged(value);
+                }
+              } else {
+                setState(() {
+                  expanded = !expanded;
+                });
               }
-            } else {
-              setState(() {
-                expanded = !expanded;
-              });
-            }
-          },
+            },
+          ),
         ),
         CollapsibleBody(
-          expanded: expanded,
+          expanded: expanded && !useSheet,
           builder: (context) => Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -973,7 +1051,7 @@ class _InlineSelectTileState<T> extends State<InlineSelectTile<T>> {
                 OptionRow(
                   text: option.value,
                   selected: option.key == widget.selected,
-                  leftPadding: 16,
+                  leftPadding: 28,
                   onTap: () {
                     setState(() {
                       expanded = false;
@@ -981,6 +1059,7 @@ class _InlineSelectTileState<T> extends State<InlineSelectTile<T>> {
                     widget.onChanged(option.key);
                   },
                 ),
+              const SizedBox(height: AppSpacing.sm),
             ],
           ),
         ),

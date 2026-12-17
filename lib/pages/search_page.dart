@@ -7,6 +7,7 @@ import 'package:sliver_tools/sliver_tools.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/bangumi/playback_context.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/global_state.dart';
 import 'package:venera/pages/aggregated_search_page.dart';
@@ -56,7 +57,7 @@ class _SearchPageState extends State<SearchPage> {
       return;
     }
     if (searchSources.isEmpty) {
-      if (!ComicSource.enabled().any((s) => s.isVideoSource)) {
+      if (appSubjectVideoSources(all: true).isEmpty) {
         return;
       }
       var keyword = text ?? controller.text;
@@ -257,7 +258,7 @@ class _SearchPageState extends State<SearchPage> {
   @override
   Widget build(BuildContext context) {
     if (searchSources.isEmpty &&
-        !ComicSource.enabled().any((s) => s.isVideoSource)) {
+        appSubjectVideoSources(all: true).isEmpty) {
       return buildEmpty();
     }
     return Scaffold(
@@ -286,7 +287,7 @@ class _SearchPageState extends State<SearchPage> {
       },
       focusNode: focusNode,
     );
-    if (ComicSource.enabled().any((s) => s.isVideoSource)) {
+    if (appSubjectVideoSources(all: true).isNotEmpty) {
       yield SliverToBoxAdapter(
         child: AppCard(
           child: ListTile(

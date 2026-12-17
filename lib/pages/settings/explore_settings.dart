@@ -74,7 +74,7 @@ class _ExploreSettingsState extends State<ExploreSettings> {
                 ...((){
                   var map = <String, String>{};
                   for (var c in ComicSource.all()) {
-                    if (!c.isEnabled || !c.supportsComicSearch) {
+                    if (!c.isEnabled || !c.supportsGeneralSearch) {
                       continue;
                     }
                     map[c.key] = c.name;
@@ -256,7 +256,7 @@ Widget setFavoritesPagesWidget() {
 Widget setSearchSourcesWidget({bool comicsOnly = false}) {
   var pages = <String, String>{};
   for (var c in ComicSource.all()) {
-    if (comicsOnly ? c.supportsComicSearch : c.searchPageData != null) {
+    if (comicsOnly ? c.supportsGeneralSearch : c.searchPageData != null) {
       pages[c.key] = c.name;
     }
   }

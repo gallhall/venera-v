@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:venera/foundation/theme_colors.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/sync/sync_controller.dart';
 import 'package:venera/network/app_dio.dart';
@@ -18,6 +19,7 @@ import 'components/components.dart';
 import 'components/window_frame.dart';
 import 'foundation/app.dart';
 import 'foundation/appdata.dart';
+import 'foundation/launcher_icon.dart';
 import 'headless.dart';
 import 'init.dart';
 
@@ -35,6 +37,7 @@ void main(List<String> args) {
         await windowManager.ensureInitialized();
         await windowManager.setPreventClose(true);
       }
+      await launcherIcons.initialize();
       runApp(const MyApp());
       WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
         Log.info("Startup", Log.startedMessage);
@@ -167,20 +170,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     setState(() {});
   }
 
-  Color translateColorSetting() {
-    return switch (appdata.settings['color']) {
-      'red' => Colors.red,
-      'pink' => Colors.pink,
-      'purple' => Colors.purple,
-      'green' => Colors.green,
-      'orange' => Colors.orange,
-      'blue' => Colors.blue,
-      'yellow' => Colors.yellow,
-      'cyan' => Colors.cyan,
-      _ => Colors.blue,
-    };
-  }
-
   ThemeData getTheme(
     Color primary,
     Color? secondary,
@@ -292,7 +281,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       if (appdata.settings['color'] != 'system' ||
           light == null ||
           dark == null) {
-        primary = translateColorSetting();
+        primary = themeSeeds[appdata.settings['color']] ?? Colors.blue;
       } else {
         primary = light.primary;
         secondary = light.secondary;

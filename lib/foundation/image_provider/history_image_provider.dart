@@ -22,8 +22,23 @@ class HistoryImageProvider
   @override
   bool get handleLoadingErrorsLocally => true;
 
+  @override
+  bool get validateFirstFrame => true;
+
   static final _recoveries =
       <(int, String, String), Future<(String, Uint8List)?>>{};
+
+  // A cold start may resolve a whole row of full-resolution covers together.
+  // Keep their aspect ratio and original disk bytes, including for offline use.
+  @override
+  ui.TargetImageSize Function(int, int) get decodeSize => (width, height) {
+    if (width <= 1024 && height <= 1024) {
+      return ui.TargetImageSize(width: width, height: height);
+    }
+    return width > height
+        ? const ui.TargetImageSize(width: 1024)
+        : const ui.TargetImageSize(height: 1024);
+  };
 
   static const _retention = Duration(days: 30);
   static const _refreshAge = Duration(days: 7);
@@ -187,12 +202,18 @@ class HistoryImageProvider
           ? await UgoiraCodec.create(bytes)
           : await ui.instantiateImageCodec(
               bytes,
-              targetWidth: 1,
-              targetHeight: 1,
+              targetWidth: 8,
+              targetHeight: 8,
+              allowUpscaling: false,
             );
       try {
-        (await codec.getNextFrame()).image.dispose();
-        return true;
+        final image = (await codec.getNextFrame()).image;
+        try {
+          // Some hosts return a decodable spacer in place of the cover.
+          return image.width > 1 || image.height > 1;
+        } finally {
+          image.dispose();
+        }
       } finally {
         codec.dispose();
       }

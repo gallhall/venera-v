@@ -106,6 +106,7 @@ enum _Item {
   themeMode(_SettingsCategory.appearance, 'Theme Mode'),
   pureBlackDarkMode(_SettingsCategory.appearance, 'Pure black dark mode'),
   themeColor(_SettingsCategory.appearance, 'Theme Color'),
+  launcherIcon(_SettingsCategory.appearance, 'App icon'),
   proxy(_SettingsCategory.network, 'Proxy'),
   dnsOverrides(_SettingsCategory.network, 'DNS Overrides'),
   enableDnsOverrides(null, 'Enable DNS Overrides'),

@@ -42,7 +42,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class UpdateFileProvider : FileProvider()
 
-class MainActivity : FlutterFragmentActivity() {
+open class MainActivity : FlutterFragmentActivity() {
     override fun createFlutterFragment(): FlutterFragment {
         val fragment = super.createFlutterFragment()
         if (Build.VERSION.SDK_INT < 34) return fragment
@@ -132,6 +132,7 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        launcherIcons.register(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "venera/app_update")
             .setMethodCallHandler { call, result ->
                 if (call.method != "installApk") {
@@ -346,6 +347,13 @@ class MainActivity : FlutterFragmentActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         super.cleanUpFlutterEngine(flutterEngine)
         DownloadService.engineGone(applicationContext)
+    }
+
+    private val launcherIcons by lazy { LauncherIcons(applicationContext) }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) launcherIcons.applyPending()
     }
 
     override fun onResume() {

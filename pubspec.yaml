@@ -147,6 +147,7 @@ flutter:
     - assets/init.js
     - assets/app_icon.png
     - assets/app_icon.ico
+    - assets/icons/
     - assets/tags.json
     - assets/tags_tw.json
     - assets/opencc.txt

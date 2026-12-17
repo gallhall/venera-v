@@ -112,19 +112,30 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
         }
 
         if (stop) break;
-        final ui.Codec codec;
+        ui.Codec codec;
         try {
           if (isUgoiraData(data)) {
             codec = await UgoiraCodec.create(
               data,
-              getTargetSize: enableResize ? _getTargetSize : null,
+              getTargetSize: decodeSize,
             );
           } else {
             final buffer = await ImmutableBuffer.fromUint8List(data);
             codec = await decode(
               buffer,
-              getTargetSize: enableResize ? _getTargetSize : null,
+              getTargetSize: decodeSize,
             );
+          }
+          // Flutter can create the codec successfully but fail on the first
+          // frame. Keep that failure inside the same bounded cache retry.
+          if (diskKey != null && validateFirstFrame) {
+            try {
+              final first = await codec.getNextFrame();
+              codec = _PrimedCodec(codec, first);
+            } catch (_) {
+              codec.dispose();
+              rethrow;
+            }
           }
         } catch (_) {
           // A deferred history replacement belongs to a different URL.
@@ -134,7 +145,11 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
           retriedThumbnail = true;
           continue;
         }
-        if (!stop) onDecoded?.call();
+        if (stop) {
+          codec.dispose();
+          throw const _ImageLoadingStopException();
+        }
+        onDecoded?.call();
         return codec;
       }
       throw const _ImageLoadingStopException();
@@ -182,6 +197,12 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
   String toString() {
     return "$runtimeType($key)";
   }
+
+  @protected
+  TargetImageSize Function(int, int)? get decodeSize =>
+      enableResize ? _getTargetSize : null;
+
+  bool get validateFirstFrame => false;
 
   bool get enableResize => false;
 
@@ -231,4 +252,30 @@ class _ImageLoadCompleter extends MultiFrameImageStreamCompleter {
 
 class _ImageLoadingStopException implements Exception {
   const _ImageLoadingStopException();
+}
+
+/// Deliver the validated frame exactly once, preserving animation timing.
+class _PrimedCodec implements ui.Codec {
+  _PrimedCodec(this._codec, this._first);
+  final ui.Codec _codec;
+  FrameInfo? _first;
+
+  @override
+  int get frameCount => _codec.frameCount;
+  @override
+  int get repetitionCount => _codec.repetitionCount;
+
+  @override
+  Future<FrameInfo> getNextFrame() {
+    final first = _first;
+    _first = null;
+    return first == null ? _codec.getNextFrame() : Future.value(first);
+  }
+
+  @override
+  void dispose() {
+    _first?.image.dispose();
+    _first = null;
+    _codec.dispose();
+  }
 }

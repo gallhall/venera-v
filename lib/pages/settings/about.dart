@@ -24,11 +24,14 @@ class _AboutSettingsState extends State<AboutSettings> {
                 children: [
                   ClipRRect(
                     borderRadius: BorderRadius.circular(AppRadius.lg),
-                    child: const Image(
-                      image: AssetImage('assets/app_icon.png'),
-                      width: 72,
-                      height: 72,
-                      filterQuality: FilterQuality.medium,
+                    child: ListenableBuilder(
+                      listenable: launcherIcons,
+                      builder: (_, _) => Image.asset(
+                        launcherIcons.current.preview,
+                        width: 72,
+                        height: 72,
+                        filterQuality: FilterQuality.medium,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 8),
