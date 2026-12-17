@@ -1841,12 +1841,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
   Widget buildPeerHint(PeerHint hint) {
     final searching = hint == PeerHint.searching;
-    final next = playback.nextUntriedStream;
     return MediaLoadingView(
       key: ValueKey(hint),
       label: (searching ? 'Searching for peers' : 'Switching resources').tl,
-      onSearch: searching ? playback.retryPeers : null,
-      onNext: searching && next != null ? () => playback.pickStream(next) : null,
+      onSearch: playback.retryPeersAction,
+      onNext: searching ? playback.nextStreamAction : null,
     );
   }
 
@@ -1952,7 +1951,6 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   }
 
   Widget buildError() {
-    var untried = playback.nextUntriedStream;
     return MediaErrorView(
       message: error!,
       title: (playback.exhausted
@@ -1962,7 +1960,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
               : 'Playback failed').tl,
       retry: playback.retry,
       secondaryLabel: 'Next source'.tl,
-      onSecondary: untried == null ? null : () => playback.pickStream(untried),
+      onSecondary: playback.nextStreamAction,
       onBack: showPlayerBack || isFullscreen
           ? () => isFullscreen ? setFullscreen(false) : context.pop()
           : null,

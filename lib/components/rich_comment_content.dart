@@ -8,6 +8,7 @@ import 'package:photo_view/photo_view.dart';
 import 'package:venera/components/components.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/comic_source/comic_source.dart' show CommentEmote;
 import 'package:venera/foundation/image_provider/cached_image.dart';
 import 'package:venera/utils/app_links.dart';
 import 'package:venera/utils/ext.dart';
@@ -120,6 +121,26 @@ class _Tag {
   }
 }
 
+class _InlineEmote extends StatelessWidget {
+  const _InlineEmote({required this.code, required this.emote});
+
+  final String code;
+  final CommentEmote emote;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.textScalerOf(context).scale(emote.size);
+    return Image(
+      image: CachedImageProvider(emote.url),
+      semanticLabel: code,
+      width: size,
+      height: size,
+      fit: BoxFit.contain,
+      errorBuilder: (_, _, _) => Text(code),
+    );
+  }
+}
+
 class _CommentImage {
   final String url;
   final String? link;
@@ -133,11 +154,13 @@ class RichCommentContent extends StatefulWidget {
     required this.text,
     this.showImages = true,
     this.bangumi = false,
+    this.emotes = const {},
   });
 
   final String text;
 
   final bool showImages;
+  final Map<String, CommentEmote> emotes;
 
   /// Episode discussions contain BBCode rather than HTML.
   final bool bangumi;
@@ -149,7 +172,7 @@ class RichCommentContent extends StatefulWidget {
 class _RichCommentContentState extends State<RichCommentContent> {
   var textSpan = <InlineSpan>[];
   var images = <_CommentImage>[];
-  bool isRendered = false;
+  StringBuffer? _copyText;
 
   /// A Bangumi comment as it was written: runs of text (a list of spans)
   /// and of pictures (a list of [_CommentImage]) in their order. Gathered
@@ -172,11 +195,18 @@ class _RichCommentContentState extends State<RichCommentContent> {
 
   @override
   void didChangeDependencies() {
-    if (!isRendered) {
-      render();
-      isRendered = true;
-    }
     super.didChangeDependencies();
+    render();
+  }
+
+  @override
+  void didUpdateWidget(RichCommentContent oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.text != oldWidget.text || widget.emotes != oldWidget.emotes ||
+        widget.bangumi != oldWidget.bangumi) {
+      revealed = false;
+      render();
+    }
   }
 
   bool isValidUrlChar(String char) {
@@ -199,6 +229,25 @@ class _RichCommentContentState extends State<RichCommentContent> {
     text = text.replaceAll('\r\n', '\n');
     text = text.replaceAll('&amp;', '&');
 
+    _copyText = null;
+    // Only match literal codes in text runs. Keep HTML attributes and
+    // autodetected URLs intact, and prefer the longest overlapping code.
+    final codes = widget.emotes.keys.toList()
+      ..sort((a, b) => b.length.compareTo(a.length));
+    final pattern = codes.isEmpty || widget.bangumi ? null :
+        RegExp(codes.map(RegExp.escape).join('|'));
+
+    void insertEmote(String code, CommentEmote emote) {
+      _copyText ??= StringBuffer(
+        TextSpan(children: textSpan).toPlainText(includePlaceholders: false),
+      );
+      _copyText!.write(code);
+      textSpan.add(WidgetSpan(
+        alignment: PlaceholderAlignment.middle,
+        child: _InlineEmote(code: code, emote: emote),
+      ));
+    }
+
     void writeBuffer() {
       if (buffer.isEmpty) return;
       var value = buffer.toString();
@@ -220,7 +269,22 @@ class _RichCommentContentState extends State<RichCommentContent> {
             }),
             made: _recognizers);
       }
-      textSpan.add(span);
+      void append(String part) {
+        if (part.isEmpty) return;
+        _copyText?.write(part);
+        textSpan.add(TextSpan(text: part, style: span.style, recognizer: span.recognizer));
+      }
+
+      var start = 0;
+      if (pattern != null && !s.any((tag) => tag.name == 'a')) {
+        for (final match in pattern.allMatches(value)) {
+          append(value.substring(start, match.start));
+          final code = match[0]!;
+          insertEmote(code, widget.emotes[code]!);
+          start = match.end;
+        }
+      }
+      append(value.substring(start));
       buffer.clear();
     }
 
@@ -288,6 +352,20 @@ class _RichCommentContentState extends State<RichCommentContent> {
                 ));
               } else if (tagName == 'img') {
                 var url = attributes['src'];
+                final marker = attributes['data-emote'];
+                if (!widget.bangumi && marker != null && marker.isNotEmpty) {
+                  final emote = CommentEmote.parse({
+                    'url': url,
+                    'size': double.tryParse(attributes['size'] ?? ''),
+                  });
+                  if (emote != null) {
+                    insertEmote(marker, emote);
+                  } else {
+                    buffer.write(marker);
+                  }
+                  i = j + 1;
+                  continue;
+                }
                 String? link;
                 for (var tag in s) {
                   if (tag.name == 'a') {
@@ -356,6 +434,7 @@ class _RichCommentContentState extends State<RichCommentContent> {
               _Tag.handleLink(url);
             };
           _recognizers.add(recognizer);
+          _copyText?.write(url);
           textSpan.add(
             TextSpan(
               text: url,
@@ -449,9 +528,10 @@ class _RichCommentContentState extends State<RichCommentContent> {
     if (widget.bangumi) {
       return _buildBangumi(context);
     }
-    Widget content = SelectableText.rich(
-      TextSpan(style: DefaultTextStyle.of(context).style, children: textSpan),
-    );
+    final span = TextSpan(style: DefaultTextStyle.of(context).style, children: textSpan);
+    Widget content = _copyText == null
+        ? SelectableText.rich(span)
+        : CopyableText(text: _copyText.toString(), child: Text.rich(span));
     if (images.isNotEmpty && widget.showImages) {
       content = Column(
         mainAxisSize: MainAxisSize.min,

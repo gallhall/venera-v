@@ -1082,6 +1082,7 @@ function ComicDetails({title, subtitle, subTitle, cover, description, tags, chap
  * @param userName {string}
  * @param avatar {string?}
  * @param content {string}
+ * @param emotes {Object<string, (string|{url: string, size: number})>?} - Inline codes mapped to image URLs or descriptors. Size defaults to 22.
  * @param time {string?}
  * @param replyCount {number?}
  * @param id {string?}
@@ -1090,10 +1091,11 @@ function ComicDetails({title, subtitle, subTitle, cover, description, tags, chap
  * @param voteStatus {number?} - 1: upvote, -1: downvote, 0: none
  * @constructor
  */
-function Comment({userName, avatar, content, time, replyCount, id, isLiked, score, voteStatus}) {
+function Comment({userName, avatar, content, time, replyCount, id, isLiked, score, voteStatus, emotes}) {
     this.userName = userName;
     this.avatar = avatar;
     this.content = content;
+    if (emotes != null) this.emotes = emotes;
     this.time = time;
     this.replyCount = replyCount;
     this.id = id;

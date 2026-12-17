@@ -27,8 +27,8 @@ class _DanmakuSettingsState extends State<DanmakuSettings> {
     return AppContentWidth(maxWidth: 800, child: SmoothCustomScrollView(slivers: [
       SliverAppbar(title: Text('Danmaku'.tl)),
       _SettingsGroup(children: [
-        SelectSetting(
-          title: 'Preferred danmaku source'.tl,
+        _SelectSetting(
+          item: _Item.preferredDanmakuSource,
           settingKey: 'danmakuSource',
           optionTranslation: {
             'bilibili': 'Bilibili first, DanDanPlay as fallback'.tl,

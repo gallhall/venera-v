@@ -36,6 +36,7 @@ import 'package:venera/utils/io.dart';
 import 'package:venera/utils/translations.dart';
 
 part 'reader.dart';
+part 'catalog.dart';
 part 'explore_settings.dart';
 part 'setting_components.dart';
 part 'appearance.dart';
@@ -47,140 +48,53 @@ part 'debug.dart';
 part 'danmaku.dart';
 
 enum _SettingsCategory {
-  explore('Explore and home', PhosphorIconsRegular.compass, [
-    'Explore Pages',
-    'Category Pages',
-    'Keyword blocking',
-    'Search Sources',
-    'Initial Page',
-    'Display mode of comic tile',
-    'Auto Language Filters',
-    'Default Search Target',
-    'Reverse default chapter order',
-    'Show history on comic tile',
-    'Comment keyword blocking',
-    'Network Favorite Pages',
-  ]),
-  reading('Comic reader', PhosphorIconsRegular.bookOpen, [
-    'Reader',
-    'Reading mode',
-    'Page animation',
-    'Tap to turn Pages',
-    'Double tap to zoom',
-    'Turn page by volume keys',
-    'Custom Image Processing',
-    'Auto page turning interval',
-    'Number of images preloaded',
-    'Show Page Number',
-    'Show Chapter Comments',
-    'Display time & battery info in reader',
-    'Mouse scroll speed',
-    'Long press to zoom',
-    'Long press zoom position',
-    'Show Comments at Chapter End',
-    'Show single image on first page',
-    'Reverse tap to turn Pages',
-    'Limit image width',
-    'Seamless chapter transition',
-    'Show system status bar',
-    'Quick collect image',
-  ]),
-  appearance('Appearance', PhosphorIconsRegular.palette, [
-    'Theme Mode',
-    'Theme Color',
-    'Pure black dark mode',
-  ]),
-  favorites('Local Favorites', PhosphorIconsRegular.books, [
-    'Quick Favorite',
-    'Add new favorite to',
-    'Show local favorites before network favorites',
-    'Delete all unavailable local favorite items',
-    'Move favorite after reading',
-    'Click favorite',
-    'Auto close favorite panel after operation',
-  ]),
+  explore('Explore and home', PhosphorIconsRegular.compass),
+  reading('Comic reader', PhosphorIconsRegular.bookOpen, ['Reader']),
+  appearance('Appearance', PhosphorIconsRegular.palette),
+  favorites('Local Favorites', PhosphorIconsRegular.books),
   storage('Storage and cache', PhosphorIconsRegular.hardDrives, [
-    'Storage Path for local comics',
-    'Set New Storage Path',
     'Clear cache',
+    'Clear all caches',
   ]),
   network('Network', PhosphorIconsRegular.globe, [
-    'Proxy',
-    'DNS Overrides',
     'Server Name Indication',
+    'Enable DNS Overrides',
   ]),
   danmaku('Danmaku', null, [
-    'Preferred danmaku source',
     'DanDanPlay credentials',
     'DanDanPlay App ID',
     'DanDanPlay App Secret',
   ]),
-  about('About', PhosphorIconsRegular.info, [
-    'Check for updates',
-    'GitHub',
-    'Telegram',
-  ]),
-  debug('Advanced settings', PhosphorIconsRegular.bug, [
-    'Debug',
-    'Open Log',
-    'Video Player Test',
-    'Ignore Certificate Errors',
-    'Reload Configs',
-  ]),
+  about('About', PhosphorIconsRegular.info, ['GitHub', 'Telegram']),
+  debug('Advanced settings', PhosphorIconsRegular.bug, ['Debug']),
   language('Language', PhosphorIconsRegular.translate, [
     'English',
     '简体中文',
     '繁體中文',
   ]),
-  video('Video playback', PhosphorIconsRegular.videoCamera, [
-    'BT playback',
-    'BT preferred release groups',
-    'BT preferred resolution',
-    'BT preferred subtitles',
-    'BT download limit',
-    'BT upload limit',
-    'BT metered upload limit',
-    'Show releases without Chinese subtitles',
-    'Keep downloaded torrents',
-    'Block uploads to leeching clients',
-  ]),
+  video('Video playback', PhosphorIconsRegular.videoCamera, ['BT playback']),
   bangumi('Bangumi', PhosphorIconsRegular.televisionSimple, [
     'Bangumi Account',
-    'Sync progress automatically',
-    'Show airing schedule on home page',
     '番组计划',
   ]),
-  bangumiNetwork('Advanced network settings', PhosphorIconsRegular.globe, [
-    'Bangumi ECH mode',
-    'Bangumi manual ECH config',
-    'Bangumi next API address',
-    'Bangumi ECH DoH URL',
-    'Bangumi image reverse proxy',
-    'Bangumi API address',
-  ]),
+  bangumiNetwork('Advanced network settings', PhosphorIconsRegular.globe),
   bilibili('Bilibili', PhosphorIconsRegular.monitorPlay, [
     'Bilibili Account',
     'B站',
     '哔哩哔哩',
   ]),
-  downloads('Download settings', PhosphorIconsRegular.downloadSimple, [
-    'Download Threads',
-    'Download BT only on Wi-Fi',
-    'Closing window during downloads',
-  ]),
+  downloads('Download settings', PhosphorIconsRegular.downloadSimple),
   sync('Sync and backup', PhosphorIconsRegular.cloudArrowUp, [
     'WebDAV',
     'Data Sync',
     'Two-way Sync',
     'Restore Full Backup',
     'Upload Full Backup Automatically',
+    'Skip Setting Fields',
+    'Sync settings',
   ]),
-  transfer('Import and export', PhosphorIconsRegular.arrowsLeftRight, [
-    'Export App Data',
-    'Import App Data',
-  ]),
+  transfer('Import and export', PhosphorIconsRegular.arrowsLeftRight),
   privacy('Privacy and security', PhosphorIconsRegular.shieldCheck, [
-    'Authorization Required',
     'Biometrics',
     '生物识别',
     '生物辨識',
@@ -188,10 +102,10 @@ enum _SettingsCategory {
     '指纹',
   ]);
 
-  const _SettingsCategory(this.title, this.icon, this.keywords);
+  const _SettingsCategory(this.title, this.icon, [this.aliases = const []]);
   final String title;
   final IconData? icon;
-  final List<String> keywords;
+  final List<String> aliases;
 
   Widget buildPage() => switch (this) {
     explore => const ExploreSettings(),
@@ -206,12 +120,18 @@ enum _SettingsCategory {
     _ => AppSettings._(this),
   };
 
-  String? match(String query) {
-    for (final label in [title, ...keywords]) {
-      if (label.toLowerCase().contains(query) ||
-          label.tl.toLowerCase().contains(query)) {
-        return label.tl;
+  ({String label, _Item? item})? match(String query) {
+    bool matches(String text) =>
+        text.toLowerCase().contains(query) ||
+        text.tl.toLowerCase().contains(query);
+    if (matches(title)) return (label: title.tl, item: null);
+    for (final item in _Item.values) {
+      if (item.category == this && matches(item.title) && item.visible()) {
+        return (label: item.label, item: item);
       }
+    }
+    for (final alias in aliases) {
+      if (matches(alias)) return (label: alias.tl, item: null);
     }
     return null;
   }
@@ -228,7 +148,7 @@ class SettingsPage extends StatefulWidget {
 
 class _SettingsPageState extends State<SettingsPage> {
   _SettingsCategory? _current;
-  String? _target;
+  _Item? _target;
 
   final _search = TextEditingController();
   final _scroll = ScrollController();
@@ -439,7 +359,8 @@ class _SettingsPageState extends State<SettingsPage> {
     };
     Widget buildItem(_SettingsCategory category, Color accent) {
       final selected = enableTwoViews && category == _current;
-      final hint = _query.isEmpty ? null : category.match(_query);
+      final result = _query.isEmpty ? null : category.match(_query);
+      final hint = result?.label;
       final value = summary(category);
       return Material(
         key: ValueKey(category.title),
@@ -456,13 +377,13 @@ class _SettingsPageState extends State<SettingsPage> {
               } else if (enableTwoViews) {
                 setState(() {
                   _current = category;
-                  _target = hint;
+                  _target = result?.item;
                 });
               } else {
                 context.to(
                   () => Material(
                     child: _SearchTarget(
-                      label: hint,
+                      item: result?.item,
                       child: category.buildPage(),
                     ),
                   ),
@@ -619,7 +540,7 @@ class _SettingsPageState extends State<SettingsPage> {
       onGenerateRoute: (settings) {
         return PageRouteBuilder(
           pageBuilder: (context, animation, secondaryAnimation) {
-            return _SearchTarget(label: _target, child: category.buildPage());
+            return _SearchTarget(item: _target, child: category.buildPage());
           },
           transitionDuration: Duration.zero,
         );

@@ -3,7 +3,6 @@
 
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:ed25519_edwards/ed25519_edwards.dart';
 import 'package:http/http.dart';
 import 'package:logging/logging.dart';
@@ -13,6 +12,7 @@ import 'builder.dart';
 import 'crate_hash.dart';
 import 'options.dart';
 import 'precompile_binaries.dart';
+import 'release_cache.dart';
 import 'rustup.dart';
 import 'target.dart';
 
@@ -67,7 +67,7 @@ class ArtifactProvider {
     final rustup = Rustup();
     for (final target in pendingTargets) {
       final cache = _releaseCache(target);
-      if (cache != null && await _valid(cache)) {
+      if (cache != null && await validReleaseCache(cache)) {
         result[target] = [
           Artifact(path: cache.path, finalFileName: path.basename(cache.path)),
         ];
@@ -102,44 +102,23 @@ class ArtifactProvider {
       result[target] = artifacts;
       if (cache != null) {
         final source = File(path.join(targetDir, path.basename(cache.path)));
-        if (await source.exists()) {
-          await cache.parent.create(recursive: true);
-          await source.copy(cache.path);
-          final digest = await sha256.bind(cache.openRead()).first;
-          await File('${cache.path}.sha256').writeAsString(digest.toString());
+        if (!await cacheRelease(source, cache)) {
+          _log.warning('Could not cache rhttp for $target');
         }
       }
     }
     return result;
   }
 
-  // CI keys the directory by native inputs and toolchain. Only reuse the
-  // library consumed by the platform packager, never app or signing outputs.
-  File? _releaseCache(Target target) {
-    final root = Platform.environment['VENERA_RHTTP_CACHE'];
-    if (root == null || root.isEmpty ||
-        environment.configuration != BuildConfiguration.release ||
-        environment.crateInfo.packageName != 'rhttp') return null;
-    final name = switch (target.rust) {
-      'aarch64-apple-ios' => 'librhttp.a',
-      'x86_64-pc-windows-msvc' => 'rhttp.dll',
-      _ when target.rust.contains('linux') => 'librhttp.so',
-      _ => null,
-    };
-    if (name == null) return null;
-    final abi = environment.isAndroid
-        ? '-${environment.androidNdkVersion}-${environment.androidMinSdkVersion}'
-        : '';
-    return File(path.join(root, '${target.rust}$abi', name));
-  }
-
-  Future<bool> _valid(File library) async {
-    final checksum = File('${library.path}.sha256');
-    if (!await checksum.exists() || !await library.exists() ||
-        await library.length() == 0) return false;
-    final digest = await sha256.bind(library.openRead()).first;
-    return digest.toString() == await checksum.readAsString();
-  }
+  File? _releaseCache(Target target) => releaseCacheFile(
+        root: Platform.environment['VENERA_RHTTP_CACHE'],
+        release: environment.configuration == BuildConfiguration.release,
+        crate: environment.crateInfo.packageName,
+        target: target.rust,
+        abi: environment.isAndroid
+            ? '-${environment.androidNdkVersion}-${environment.androidMinSdkVersion}'
+            : '',
+      );
 
   Future<Map<Target, List<Artifact>>> _getPrecompiledArtifacts(
       List<Target> targets) async {

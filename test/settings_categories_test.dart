@@ -89,6 +89,8 @@ void main() {
       'subtitles': 'Video playback',
       'ECH': 'Advanced network settings',
       'threads': 'Download settings',
+      'Size of comic tile': 'Explore and home',
+      'Check for updates on startup': 'About',
     }.entries) {
       await tester.enterText(find.byType(TextField), entry.key);
       await tester.pumpAndSettle();
@@ -102,25 +104,53 @@ void main() {
     expect(find.byKey(const ValueKey('Appearance')), findsOneWidget);
   });
 
-  testWidgets('Chinese subtitle search brings the BT setting into view', (
+  testWidgets('search follows gallery and continuous reader visibility', (
     tester,
   ) async {
-    final language = appdata.settings['language'];
-    addTearDown(() => appdata.settings['language'] = language);
-    appdata.settings['language'] = 'zh-CN';
-    tester.view.physicalSize = const Size(360, 500);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(
-      MaterialApp(theme: ThemeData.dark(), home: const SettingsPage()),
-    );
-    await tester.enterText(find.byType(TextField), '字幕');
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('Video playback')));
-    await tester.pumpAndSettle();
-    expect(find.text('BT 优先字幕').hitTestable(), findsOneWidget);
-    expect(find.text('不限'), findsOneWidget);
-    expect(find.text('Unlimited'), findsNothing);
+    final original = appdata.settings['readerMode'];
+    addTearDown(() => appdata.settings['readerMode'] = original);
+    await tester.pumpWidget(const MaterialApp(home: SettingsPage()));
+    final reader = find.byKey(const ValueKey('Comic reader'));
+    for (final gallery in [true, false]) {
+      appdata.settings['readerMode'] = gallery
+          ? 'galleryLeftToRight'
+          : 'continuousTopToBottom';
+      await tester.enterText(
+        find.byType(TextField),
+        'Seamless chapter transition',
+      );
+      await tester.pumpAndSettle();
+      expect(reader, gallery ? findsNothing : findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Only Gallery Mode');
+      await tester.pumpAndSettle();
+      expect(reader, gallery ? findsOneWidget : findsNothing);
+    }
   });
+
+  for (final locale in ['zh-CN', 'zh-TW']) {
+    testWidgets('$locale subtitle search brings the BT setting into view', (
+      tester,
+    ) async {
+      final language = appdata.settings['language'];
+      addTearDown(() => appdata.settings['language'] = language);
+      appdata.settings['language'] = locale;
+      tester.view.physicalSize = const Size(360, 500);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(theme: ThemeData.dark(), home: const SettingsPage()),
+      );
+      await tester.enterText(find.byType(TextField), '字幕');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('Video playback')));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(locale == 'zh-CN' ? 'BT 优先字幕' : 'BT 優先字幕').hitTestable(),
+        findsOneWidget,
+      );
+      expect(find.text('不限'), findsOneWidget);
+      expect(find.text('Unlimited'), findsNothing);
+    });
+  }
 }

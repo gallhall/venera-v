@@ -116,7 +116,10 @@ mixin _AppRouteTransitionMixin<T> on PageRoute<T> {
     return Semantics(
       scopesRoute: true,
       explicitChildNodes: true,
-      child: result,
+      child: HeroMode(
+        enabled: !MediaQuery.disableAnimationsOf(context),
+        child: result,
+      ),
     );
   }
 
@@ -136,27 +139,47 @@ mixin _AppRouteTransitionMixin<T> on PageRoute<T> {
   }
 
   @override
-  Widget buildTransitions(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
-    PageTransitionsBuilder builder;
-    if (usesPredictiveBack) {
-      builder = PredictiveBackPageTransitionsBuilder();
-    } else {
-      builder = SlidePageTransitionBuilder();
-  }
+  Widget buildTransitions(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    final page = enableIOSGesture && App.isIOS
+        ? IOSBackGestureDetector(
+            gestureWidth: _kBackGestureWidth,
+            enabledCallback: () => _isPopGestureEnabled<T>(this),
+            onStartPopGesture: () => _startPopGesture(this),
+            child: child,
+          )
+        : child;
+    final slide = SlidePageTransitionBuilder();
+    if (!usesPredictiveBack) {
+      return slide.buildTransitions(
+        this, context, animation, secondaryAnimation, page,
+      );
+    }
 
-  return builder.buildTransitions(
-        this,
-        context,
-        animation,
-        secondaryAnimation,
-    enableIOSGesture && App.isIOS
-      ? IOSBackGestureDetector(
-        gestureWidth: _kBackGestureWidth,
-        enabledCallback: () => _isPopGestureEnabled<T>(this),
-        onStartPopGesture: () => _startPopGesture(this),
-        child: child,
-        )
-      : child);
+    // Keep Flutter's predictive-back observer mounted between gestures.
+    // Only one transition owns the animation at a time.
+    return ValueListenableBuilder<bool>(
+      valueListenable: navigator!.userGestureInProgressNotifier,
+      child: page,
+      builder: (context, dragging, child) {
+        final surface = slide.buildTransitions(
+          this, context,
+          dragging ? kAlwaysCompleteAnimation : animation,
+          dragging ? kAlwaysDismissedAnimation : secondaryAnimation,
+          child!,
+        );
+        return const PredictiveBackPageTransitionsBuilder().buildTransitions(
+          this, context,
+          dragging ? animation : kAlwaysCompleteAnimation,
+          dragging ? secondaryAnimation : kAlwaysDismissedAnimation,
+          surface,
+        );
+      },
+    );
   }
 
   IOSBackGestureController _startPopGesture(PageRoute<T> route) {
@@ -499,6 +522,7 @@ class SlidePageTransitionBuilder extends PageTransitionsBuilder {
     final secondaryCurve =
         dragging ? secondaryAnimation : secondaryAnimation.drive(timing);
 
+    final background = Theme.of(context).scaffoldBackgroundColor.withAlpha(255);
     return SlideTransition(
       position: Tween<Offset>(
         begin: const Offset(1, 0),
@@ -507,14 +531,14 @@ class SlidePageTransitionBuilder extends PageTransitionsBuilder {
       child: SlideTransition(
         position: Tween<Offset>(
           begin: Offset.zero,
-          end: const Offset(-0.4, 0),
+          end: const Offset(-0.18, 0),
         ).animate(secondaryCurve),
         child: PhysicalModel(
-          color: Colors.transparent,
+          color: background,
           borderRadius: BorderRadius.zero,
           clipBehavior: Clip.hardEdge,
-          elevation: 6,
-          child: Material(child: child),
+          elevation: 3,
+          child: Material(color: background, child: child),
         ),
       ),
     );

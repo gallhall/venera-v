@@ -89,13 +89,11 @@ class VideoDownloadTask extends DownloadTask with _TransferSpeedMixin {
        bangumiEpisodes = {...bangumiEpisodes},
        torrentReleases = {...torrentReleases};
 
-  static const manifestName = 'episode.json';
+  static const manifestName = LocalEpisode.manifestName;
 
   /// Directory of [epId] in the video directory [root].
   static String episodeDirectory(String root, String? epId) {
-    return epId == null
-        ? root
-        : FilePath.join(root, LocalManager.getChapterDirectoryName(epId));
+    return LocalManager.episodeDirectory(root, epId);
   }
 
   @override

@@ -284,7 +284,33 @@ class EpisodePlayback extends ChangeNotifier {
       _switching ? PeerHint.none : _session?.peerHint ?? PeerHint.none;
   bool get recovering => _session?.recovering == true;
   bool get hasRecovery => _session?.hasRecovery == true;
-  int? get nextUntriedStream => _session?.nextUntriedStream;
+  VoidCallback? get nextStreamAction {
+    final next = _session?.nextUntriedStream;
+    if (next == null) return null;
+    return _streamAction((session) {
+      if (session.nextUntriedStream == next) pickStream(next);
+    });
+  }
+
+  VoidCallback? get retryPeersAction => peerHint == PeerHint.searching
+      ? _streamAction((session) => unawaited(session.retryPeers()))
+      : null;
+
+  /// A rendered action belongs to one opening attempt, even when a retry
+  /// uses the same index. Ignore stale taps after switching or recovery.
+  VoidCallback? _streamAction(void Function(PlaybackSession) action) {
+    final session = _session;
+    if (_disposed || _switching || session == null) return null;
+    final token = _loadToken;
+    final attempt = session.openAttempt;
+    final hint = peerHint;
+    return () {
+      if (!_disposed && !_switching && token == _loadToken &&
+          session == _session && session.openAttempt == attempt && peerHint == hint) {
+        action(session);
+      }
+    };
+  }
 
   /// Whether another episode is being found while the previous one waits.
   bool get switching => _switching;
@@ -295,8 +321,6 @@ class EpisodePlayback extends ChangeNotifier {
   /// Changes whenever what is played was asked to change: something that
   /// took a while can tell whether it is still about the same episode.
   int get loads => _loadToken;
-
-  Future<void> retryPeers() async => _session?.retryPeers();
 
   void cancelStartupWatch() => _session?.cancelStartupWatch();
 

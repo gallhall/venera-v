@@ -16,23 +16,23 @@ class _LocalFavoritesSettingsState extends State<LocalFavoritesSettings> {
         _SettingsGroup(
           children: [
             _SwitchSetting(
-              title: "Show local favorites before network favorites".tl,
+              item: _Item.showLocalFavoritesBeforeNetworkFavorites,
               settingKey: "localFavoritesFirst",
             ),
             _SwitchSetting(
-              title: "Auto close favorite panel after operation".tl,
+              item: _Item.autoCloseFavoritePanelAfterOperation,
               settingKey: "autoCloseFavoritePanel",
             ),
-            SelectSetting(
-              title: "Add new favorite to".tl,
+            _SelectSetting(
+              item: _Item.addNewFavoriteTo,
               settingKey: "newFavoriteAddTo",
               optionTranslation: {
                 "start": "Start".tl,
                 "end": "End".tl,
               },
             ),
-            SelectSetting(
-              title: "Move favorite after reading".tl,
+            _SelectSetting(
+              item: _Item.moveFavoriteAfterReading,
               settingKey: "moveFavoriteAfterRead",
               optionTranslation: {
                 "none": "None".tl,
@@ -40,8 +40,8 @@ class _LocalFavoritesSettingsState extends State<LocalFavoritesSettings> {
                 "start": "Start".tl,
               },
             ),
-            SelectSetting(
-              title: "Quick Favorite".tl,
+            _SelectSetting(
+              item: _Item.quickFavorite,
               settingKey: "quickFavorite",
               help:
                   "Long press on the favorite button to quickly add to this folder"
@@ -51,7 +51,7 @@ class _LocalFavoritesSettingsState extends State<LocalFavoritesSettings> {
               },
             ),
             _CallbackSetting(
-              title: "Delete all unavailable local favorite items".tl,
+              item: _Item.deleteAllUnavailableLocalFavoriteItems,
               callback: () async {
                 var controller = showLoadingDialog(context);
                 var count = await LocalFavoritesManager().removeInvalid();
@@ -61,8 +61,8 @@ class _LocalFavoritesSettingsState extends State<LocalFavoritesSettings> {
               },
               actionTitle: 'Delete'.tl,
             ),
-            SelectSetting(
-              title: "Click favorite".tl,
+            _SelectSetting(
+              item: _Item.clickFavorite,
               settingKey: "onClickFavorite",
               optionTranslation: {
                 "viewDetail": "View Detail".tl,

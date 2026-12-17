@@ -62,21 +62,21 @@ class _AppSettingsState extends State<AppSettings> {
                 : null,
             children: switch (widget._category) {
               _SettingsCategory.downloads => [
-                if (PlatformCapabilities.instance.networkType.isSupported)
+                if (_Item.downloadBtOnlyOnWiFi.visible())
                   _SwitchSetting(
-                    title: 'Download BT only on Wi-Fi'.tl,
+                    item: _Item.downloadBtOnlyOnWiFi,
                     settingKey: 'btDownloadWifiOnly',
                   ),
                 _SliderSetting(
-                  title: "Download Threads".tl,
+                  item: _Item.downloadThreads,
                   settingsIndex: 'downloadThreads',
                   interval: 1,
                   min: 1,
                   max: 16,
                 ),
-                if (App.isDesktop)
-                  SelectSetting(
-                    title: 'Closing window during downloads'.tl,
+                if (_Item.closingWindowDuringDownloads.visible())
+                  _SelectSetting(
+                    item: _Item.closingWindowDuringDownloads,
                     settingKey: 'desktopDownloadClose',
                     optionTranslation: {
                       'ask': 'Ask'.tl,
@@ -87,7 +87,8 @@ class _AppSettingsState extends State<AppSettings> {
               ],
               _SettingsCategory.storage => [
                 ListTile(
-                  title: Text("Storage Path for local comics".tl),
+                  key: _Item.storagePathForLocalComics.key,
+                  title: Text(_Item.storagePathForLocalComics.label),
                   subtitle: Text(LocalManager().path, softWrap: false),
                   trailing: IconButton(
                     tooltip: 'Copy'.tl,
@@ -104,7 +105,7 @@ class _AppSettingsState extends State<AppSettings> {
                   ),
                 ),
                 _CallbackSetting(
-                  title: "Set New Storage Path".tl,
+                  item: _Item.setNewStoragePath,
                   actionTitle: "Set".tl,
                   callback: () async {
                     var result = await pickStorageDirectory();
@@ -125,7 +126,7 @@ class _AppSettingsState extends State<AppSettings> {
                   },
                 ),
                 _CallbackSetting(
-                  title: "Storage and cache".tl,
+                  item: _Item.storageAndCache,
                   subtitle: "View and clear every cache in one place".tl,
                   actionTitle: "Open".tl,
                   callback: () =>
@@ -134,7 +135,7 @@ class _AppSettingsState extends State<AppSettings> {
               ],
               _SettingsCategory.transfer => [
                 _CallbackSetting(
-                  title: "Export App Data".tl,
+                  item: _Item.exportAppData,
                   callback: () async {
                     final controller = showLoadingDialog(context);
                     try {
@@ -157,7 +158,7 @@ class _AppSettingsState extends State<AppSettings> {
                   actionTitle: 'Export'.tl,
                 ),
                 _CallbackSetting(
-                  title: "Import App Data".tl,
+                  item: _Item.importAppData,
                   callback: () async {
                     final file = await selectFile(ext: ['venera', 'picadata']);
                     if (file == null || !context.mounted) return;
@@ -231,14 +232,14 @@ class _AppSettingsState extends State<AppSettings> {
                   },
                 ),
                 _SwitchSetting(
-                  title: "Sync progress automatically".tl,
+                  item: _Item.syncProgressAutomatically,
                   subtitle:
                       "Mark episodes and chapters on Bangumi once they are finished"
                           .tl,
                   settingKey: "bangumiAutoSync",
                 ),
                 _SwitchSetting(
-                  title: "Show airing schedule on home page".tl,
+                  item: _Item.showAiringScheduleOnHomePage,
                   subtitle: "Only when a video source is installed".tl,
                   settingKey: "showBangumiCalendar",
                 ),
@@ -254,8 +255,8 @@ class _AppSettingsState extends State<AppSettings> {
                 ),
               ],
               _SettingsCategory.bangumiNetwork => [
-                SelectSetting(
-                  title: "Bangumi ECH mode".tl,
+                _SelectSetting(
+                  item: _Item.bangumiEchMode,
                   settingKey: 'bangumiEchMode',
                   optionTranslation: {
                     'off': 'Off'.tl,
@@ -267,7 +268,7 @@ class _AppSettingsState extends State<AppSettings> {
                           .tl,
                 ),
                 _CallbackSetting(
-                  title: "Bangumi ECH DoH URL".tl,
+                  item: _Item.bangumiEchDohUrl,
                   actionTitle: "Edit".tl,
                   callback: () => showInputDialog(
                     context: context,
@@ -290,7 +291,7 @@ class _AppSettingsState extends State<AppSettings> {
                   ),
                 ),
                 _CallbackSetting(
-                  title: "Bangumi manual ECH config".tl,
+                  item: _Item.bangumiManualEchConfig,
                   actionTitle: "Edit".tl,
                   callback: () => showInputDialog(
                     context: context,
@@ -306,7 +307,7 @@ class _AppSettingsState extends State<AppSettings> {
                   ),
                 ),
                 _CallbackSetting(
-                  title: "Bangumi image reverse proxy".tl,
+                  item: _Item.bangumiImageReverseProxy,
                   actionTitle: "Edit".tl,
                   callback: () => showInputDialog(
                     context: context,
@@ -330,7 +331,7 @@ class _AppSettingsState extends State<AppSettings> {
                   ),
                 ),
                 _CallbackSetting(
-                  title: "Bangumi API address".tl,
+                  item: _Item.bangumiApiAddress,
                   actionTitle: "Edit".tl,
                   callback: () => showInputDialog(
                     context: context,
@@ -352,7 +353,7 @@ class _AppSettingsState extends State<AppSettings> {
                   ),
                 ),
                 _CallbackSetting(
-                  title: "Bangumi next API address".tl,
+                  item: _Item.bangumiNextApiAddress,
                   actionTitle: "Edit".tl,
                   callback: () => showInputDialog(
                     context: context,
@@ -379,13 +380,13 @@ class _AppSettingsState extends State<AppSettings> {
               ],
               _SettingsCategory.video => [
                 for (var entry in {
-                  'btDownloadLimitKB': 'BT download limit',
-                  'btUploadLimitKB': 'BT upload limit',
-                  if (PlatformCapabilities.instance.networkType.isSupported)
-                    'btMeteredUploadLimitKB': 'BT metered upload limit',
+                  'btDownloadLimitKB': _Item.btDownloadLimit,
+                  'btUploadLimitKB': _Item.btUploadLimit,
+                  if (_Item.btMeteredUploadLimit.visible())
+                    'btMeteredUploadLimitKB': _Item.btMeteredUploadLimit,
                 }.entries)
-                  SelectSetting(
-                    title: entry.value.tl,
+                  _SelectSetting(
+                    item: entry.value,
                     settingKey: entry.key,
                     optionTranslation: {
                       if (entry.key == 'btMeteredUploadLimitKB')
@@ -400,13 +401,13 @@ class _AppSettingsState extends State<AppSettings> {
                     },
                   ),
                 _CallbackSetting(
-                  title: 'BT preferred release groups'.tl,
+                  item: _Item.btPreferredReleaseGroups,
                   subtitle: appdata.settings['btPreferredGroups'] as String,
                   callback: editBtGroups,
                   actionTitle: 'Edit'.tl,
                 ),
-                SelectSetting(
-                  title: 'BT preferred resolution'.tl,
+                _SelectSetting(
+                  item: _Item.btPreferredResolution,
                   settingKey: 'btPreferredResolution',
                   optionTranslation: {
                     'any': 'Any'.tl,
@@ -415,8 +416,8 @@ class _AppSettingsState extends State<AppSettings> {
                     '720': '720P',
                   },
                 ),
-                SelectSetting(
-                  title: 'BT preferred subtitles'.tl,
+                _SelectSetting(
+                  item: _Item.btPreferredSubtitles,
                   settingKey: 'btPreferredSubtitles',
                   optionTranslation: {
                     'any': 'Any'.tl,
@@ -426,21 +427,21 @@ class _AppSettingsState extends State<AppSettings> {
                   },
                 ),
                 _SwitchSetting(
-                  title: 'Show releases without Chinese subtitles'.tl,
+                  item: _Item.showReleasesWithoutChineseSubtitles,
                   settingKey: 'btShowRaw',
                 ),
                 _SwitchSetting(
-                  title: 'Block uploads to leeching clients'.tl,
+                  item: _Item.blockUploadsToLeechingClients,
                   settingKey: 'btBlockLeechers',
                 ),
                 _SwitchSetting(
-                  title: 'Keep downloaded torrents'.tl,
+                  item: _Item.keepDownloadedTorrents,
                   settingKey: 'btKeepFiles',
                 ),
               ],
               _SettingsCategory.language => [
-                SelectSetting(
-                  title: "Language".tl,
+                _SelectSetting(
+                  item: _Item.language,
                   settingKey: "language",
                   optionTranslation: {
                     "system": "Follow system".tl,
@@ -455,7 +456,7 @@ class _AppSettingsState extends State<AppSettings> {
               ],
               _SettingsCategory.privacy => [
                 _SwitchSetting(
-                  title: "Authorization Required".tl,
+                  item: _Item.authorizationRequired,
                   settingKey: "authorizationRequired",
                   onChanged: () async {
                     var current = appdata.settings['authorizationRequired'];

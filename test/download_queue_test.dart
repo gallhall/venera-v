@@ -14,6 +14,8 @@ class FakeTask extends DownloadTask {
 
   final bool video;
 
+  void ping() => notifyListeners();
+
   bool running = false;
   bool error = false;
 
@@ -78,6 +80,30 @@ void main() {
 
   List<String> running() =>
       [for (var t in q.tasks.cast<FakeTask>()) if (t.running) t.id];
+
+  test('watchers follow the serial head and detach removed tasks', () {
+    final a = task('a'), b = task('b'), v = task('v', video: true);
+    q..add(a)..add(v)..add(b);
+    var serial = 0, all = 0;
+    final stop = q.watchTasks(() => serial++, serialOnly: true);
+    final stopAll = q.watchTasks(() => all++);
+    v.ping();
+    b.ping();
+    expect([serial, all], [0, 2]);
+    a.pause();
+    expect(q.notificationTask, v);
+    a.cancel();
+    expect(q.firstInLine, b);
+    serial = all = 0;
+    a.ping();
+    b.ping();
+    expect([serial, all], [1, 1]);
+    stop();
+    stopAll();
+    b.ping();
+    v.cancel();
+    expect([serial, all], [1, 1]);
+  });
 
   test('comics download one at a time, videos at once', () {
     var a = task('a'), b = task('b'), v = task('v', video: true);

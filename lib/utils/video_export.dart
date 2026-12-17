@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:venera/foundation/video/local_episode.dart';
 import 'package:pointycastle/export.dart';
 import 'package:venera/network/mp4_merge.dart';
 
@@ -21,11 +22,11 @@ class VideoExportException implements Exception {
 class VideoExporter {
   /// Name of the manifest a downloaded episode has, see
   /// `VideoDownloadTask.manifestName`.
-  static const manifestName = 'episode.json';
+  static const manifestName = LocalEpisode.manifestName;
 
   /// Whether [directory] holds a downloaded episode.
   static bool isEpisode(String directory) =>
-      File(_join(directory, manifestName)).existsSync();
+      LocalEpisode.exists(directory);
 
   /// Exports the episode in [episodeDir] into [outDir], as files named
   /// [baseName] with their extensions:

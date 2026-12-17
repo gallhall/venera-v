@@ -16,11 +16,11 @@ class _NetworkSettingsState extends State<NetworkSettings> {
         _SettingsGroup(
           children: [
             _PopupWindowSetting(
-              title: "Proxy".tl,
+              item: _Item.proxy,
               builder: () => const _ProxySettingView(),
             ),
             _PopupWindowSetting(
-              title: "DNS Overrides".tl,
+              item: _Item.dnsOverrides,
               builder: () => const _DNSOverrides(),
             ),
           ],
@@ -275,11 +275,11 @@ class __DNSOverridesState extends State<_DNSOverrides> {
         child: Column(
           children: [
             _SwitchSetting(
-              title: "Enable DNS Overrides".tl,
+              item: _Item.enableDnsOverrides,
               settingKey: "enableDnsOverrides",
             ),
             _SwitchSetting(
-              title: "Server Name Indication",
+              item: _Item.serverNameIndication,
               settingKey: "sni",
             ),
             const SizedBox(height: 8),

@@ -224,6 +224,18 @@ void main() {
       });
       expect(Directory(p.join(stage.path, 'comic_source')).listSync(), isEmpty);
     }, sync: false);
+    final file = dataFile('comic_source/demo.data');
+    file.writeAsStringSync('{"token":"a"}');
+    final fingerprint = await backupFingerprint();
+    file.writeAsStringSync('{"token":"a","_veneraSyncLoginCookies":true}');
+    dataFile('comic_source/ignore.tmp').writeAsStringSync('temporary');
+    expect(await backupFingerprint(), fingerprint);
+    await exportAppData((backup) async {
+      final stage = Directory(p.join(dir.path, 'filtered'))..createSync();
+      unpackFullBackup(backup.path, stage.path);
+      expect(stageFile(stage,'comic_source/ignore.tmp').existsSync(), isFalse);
+      expect(jsonDecode(stageFile(stage,'comic_source/demo.data').readAsStringSync()), {'token':'a'});
+    }, sync: false);
   });
 
   test(

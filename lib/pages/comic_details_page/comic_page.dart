@@ -27,7 +27,7 @@ import 'package:venera/pages/comments/comments.dart';
 import 'package:venera/pages/favorites/favorites_page.dart';
 import 'package:venera/pages/reader/reader.dart';
 import 'package:venera/pages/video/download_quality_dialog.dart';
-import 'package:venera/pages/video/video_export.dart';
+import 'package:venera/pages/open_local_comic.dart';
 import 'package:venera/pages/video/video_player_page.dart';
 import 'package:venera/pages/watch_later_page.dart' as watch_later;
 import 'package:venera/utils/file_type.dart';
@@ -372,7 +372,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
       var history = HistoryManager().find(widget.id, ComicType.local);
       if (isFirst) {
         Future.microtask(() {
-          if (isLocalVideo(localComic)) {
+          if (localComic.isVideo) {
             localComic.read();
             App.mainNavigatorKey!.currentContext!.pop();
             return;

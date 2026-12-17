@@ -11,6 +11,7 @@ import 'package:venera/pages/downloading_page.dart';
 import 'package:venera/pages/favorites/favorites_page.dart';
 import 'package:venera/pages/local_import.dart';
 import 'package:venera/pages/video/video_export.dart';
+import 'package:venera/pages/open_local_comic.dart';
 import 'package:venera/utils/cbz.dart';
 import 'package:venera/utils/epub.dart';
 import 'package:venera/utils/io.dart';
@@ -476,8 +477,11 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
   }
 
   List<MenuEntry> exportActions(List<LocalComic> all) {
-    var videos = all.where(isLocalVideo).toList();
-    var comics = all.where((c) => !isLocalVideo(c)).toList();
+    final videos = <LocalComic>[];
+    final comics = <LocalComic>[];
+    for (final comic in all) {
+      (comic.isVideo ? videos : comics).add(comic);
+    }
     return [
       if (videos.isNotEmpty)
         MenuEntry(

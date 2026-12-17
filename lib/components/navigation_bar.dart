@@ -315,11 +315,7 @@ class NaviPaneState extends State<NaviPane>
     );
   }
 
-  Widget buildMainViewContent() {
-    return widget.pageBuilder(currentPage);
-  }
-
-  Widget buildTop() {
+  Widget buildTop(int page) {
     return Material(
       color: context.colorScheme.surface,
       child: Container(
@@ -329,7 +325,7 @@ class NaviPaneState extends State<NaviPane>
         child: Row(
           children: [
             Expanded(child: Text(
-              widget.paneItems[currentPage].label,
+              widget.paneItems[page].label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: ts.s20.copyWith(fontWeight: FontWeight.w600),
@@ -834,10 +830,49 @@ class _NaviMainView extends StatefulWidget {
   State<_NaviMainView> createState() => _NaviMainViewState();
 }
 
-class _NaviMainViewState extends State<_NaviMainView> {
+class _NaviMainViewState extends State<_NaviMainView>
+    with SingleTickerProviderStateMixin {
   NaviPaneState get state => widget.state;
 
   late bool _showAppBar = state.controller.value < 2;
+  late int _visiblePage = state.currentPage;
+  bool _reduced = false;
+  late final AnimationController _opacity = AnimationController(
+    vsync: this,
+    value: 1,
+    duration: AppDuration.tabEnter,
+    reverseDuration: AppDuration.tabExit,
+  )..addStatusListener((status) {
+    if (status == AnimationStatus.dismissed) {
+      setState(() => _visiblePage = state.currentPage);
+      _opacity.forward();
+    }
+  });
+
+  // Mount a single page. While the old one fades out, subsequent taps
+  // simply change the destination. Returning to it reverses the fade.
+  void _switchPage() {
+    if (_reduced || ModalRoute.of(context)?.isCurrent == false) {
+      _opacity.value = 1;
+      _visiblePage = state.currentPage;
+    } else if (state.currentPage == _visiblePage || _opacity.isDismissed) {
+      _visiblePage = state.currentPage;
+      _opacity.forward();
+    } else if (_opacity.status != AnimationStatus.reverse) {
+      _opacity.reverse();
+    }
+    setState(() {});
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduced = MediaQuery.disableAnimationsOf(context);
+    if (_reduced) {
+      _visiblePage = state.currentPage;
+      _opacity.value = 1;
+    }
+  }
 
   Widget _compactBar(Widget bar, Alignment alignment) {
     return AnimatedBuilder(
@@ -863,9 +898,7 @@ class _NaviMainViewState extends State<_NaviMainView> {
   @override
   void initState() {
     state.controller.addListener(_onLayoutChanged);
-    state.mainViewUpdateHandler = () {
-      setState(() {});
-    };
+    state.mainViewUpdateHandler = _switchPage;
     super.initState();
   }
 
@@ -873,6 +906,7 @@ class _NaviMainViewState extends State<_NaviMainView> {
   void dispose() {
     state.controller.removeListener(_onLayoutChanged);
     state.mainViewUpdateHandler = null;
+    _opacity.dispose();
     super.dispose();
   }
 
@@ -885,7 +919,7 @@ class _NaviMainViewState extends State<_NaviMainView> {
       children: [
         if (shouldShowAppBar)
           _compactBar(
-            state.buildTop().paddingTop(context.padding.top),
+            state.buildTop(_visiblePage).paddingTop(context.padding.top),
             Alignment.bottomCenter,
           ),
         Expanded(
@@ -893,11 +927,18 @@ class _NaviMainViewState extends State<_NaviMainView> {
             context: context,
             removeTop: shouldShowAppBar,
             removeBottom: shouldShowAppBar,
-            child: AnimatedSwitcher(
-              duration: AppDuration.motion(context, AppDuration.fast),
-              switchInCurve: AppCurves.fade,
-              switchOutCurve: AppCurves.fade,
-              child: state.buildMainViewContent(),
+            child: ColoredBox(
+              color: context.colorScheme.surface.withAlpha(255),
+              child: IgnorePointer(
+                ignoring: _visiblePage != state.currentPage,
+                child: FadeTransition(
+                  opacity: _opacity.drive(CurveTween(curve: AppCurves.fade)),
+                  child: KeyedSubtree(
+                    key: ValueKey(_visiblePage),
+                    child: state.widget.pageBuilder(_visiblePage),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
