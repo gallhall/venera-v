@@ -287,7 +287,7 @@ class Settings with ChangeNotifier {
     'videoDownloadQuality': 'highest', // last picked, [VideoQuality.options]
     'enableLongPressToZoom': true,
     'longPressZoomPosition': "press", // press, center
-    'checkUpdateOnStart': false,
+    'checkUpdateOnStart': true,
     'limitImageWidth': true,
     'webdav': [], // empty means not configured
     "disableSyncFields": "", // "field1, field2, ..."
