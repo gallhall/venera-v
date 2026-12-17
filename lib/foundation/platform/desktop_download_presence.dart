@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:local_notifier/local_notifier.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:venera/foundation/log.dart';
+import 'package:venera/foundation/launcher_icon.dart';
 import 'package:venera/network/download_queue.dart';
 import 'package:venera/utils/translations.dart';
 import 'package:window_manager/window_manager.dart';
@@ -50,6 +51,13 @@ class DesktopDownloadPresence extends DownloadPresence with TrayListener {
     return available;
   }
 
+  void _updateIcon() {
+    if (launcherIcons.busy) return;
+    unawaited(_serialize(() async {
+      if (_created) await trayManager.setIcon(launcherIcons.current.desktopAsset);
+    }));
+  }
+
   Future<bool> _ensureTray() async {
     if (_unavailable) {
       return false;
@@ -62,11 +70,10 @@ class DesktopDownloadPresence extends DownloadPresence with TrayListener {
       if (!_created) {
         if (!_listening) {
           trayManager.addListener(this);
+          launcherIcons.addListener(_updateIcon);
           _listening = true;
         }
-        await trayManager.setIcon(
-          Platform.isWindows ? 'assets/app_icon.ico' : 'assets/app_icon.png',
-        );
+        await trayManager.setIcon(launcherIcons.current.desktopAsset);
         _created = true;
         await _setMenu();
         _limiter.didUpdateAt(_clock.elapsed);

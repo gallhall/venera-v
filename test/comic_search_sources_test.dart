@@ -97,6 +97,52 @@ void main() {
     });
   });
 
+  testWidgets(
+    'Hanime1 is selectable alongside comics and respects exclusions',
+    (tester) async {
+      final manager = ComicSourceManager();
+      manager.add(source('hanime1', mediaType: SourceMediaType.video));
+      addTearDown(() => manager.remove('hanime1'));
+      appdata.settings['searchSources'] = ['hanime1', ...configured];
+      await tester.pumpWidget(const MaterialApp(home: SearchPage()));
+      expect(find.widgetWithText(ChoiceChip, 'hanime1'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'anime-a'), findsNothing);
+      expect(ComicSource.configuredSearchSources().map((s) => s.key), [
+        'hanime1',
+        'comic-b',
+        'comic-a',
+      ]);
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(
+              body: SearchResultPage(text: 'fixture', sourceKey: 'hanime1'),
+            ),
+          ),
+        );
+        await appdata.saveData(false);
+      });
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(PhosphorIconsRegular.slidersHorizontal));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(ChoiceChip, 'hanime1'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'comic-b'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'anime-a'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      appdata.settings['disabledComicSources'] = ['hanime1'];
+      expect(
+        ComicSource.configuredSearchSources().map((s) => s.key),
+        isNot(contains('hanime1')),
+      );
+      appdata.settings['disabledComicSources'] = [];
+      appdata.settings['searchSources'] = [...configured];
+      expect(
+        ComicSource.configuredSearchSources().map((s) => s.key),
+        isNot(contains('hanime1')),
+      );
+    },
+  );
+
   testWidgets('comic search and result settings show only comic sources', (
     tester,
   ) async {

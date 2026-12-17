@@ -117,6 +117,7 @@ class _SelectSettingState extends State<_SelectSetting> {
 
     return LayoutBuilder(
       builder: (context, constraints) => InlineSelectTile<String>(
+        adaptive: true,
         inlineValue: constraints.maxWidth >= MediaQuery.textScalerOf(context).scale(16) * 30,
         title: Row(
           children: [

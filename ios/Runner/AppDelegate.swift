@@ -27,6 +27,31 @@ import UserNotifications
     }
 
     backgroundDownloads = IosBackgroundDownloads(messenger: controller.binaryMessenger)
+    let icons = FlutterMethodChannel(name: "venera/launcher_icon", binaryMessenger: controller.binaryMessenger)
+    icons.setMethodCallHandler { call, result in
+      let app = UIApplication.shared
+      let alternate = ["classic": "Classic", "polar": "Polar", "wovendawn": "WovenDawn", "wovenpolar": "WovenPolar"]
+      switch call.method {
+      case "current":
+        result(app.alternateIconName?.lowercased() ?? "dawn")
+      case "select":
+        guard app.supportsAlternateIcons, let key = call.arguments as? String,
+              key == "dawn" || alternate[key] != nil else {
+          result(FlutterError(code: "unsupported", message: "Icon unavailable", details: nil))
+          return
+        }
+        app.setAlternateIconName(alternate[key]) { error in
+          DispatchQueue.main.async {
+            if let error = error {
+              result(FlutterError(code: "launcher_icon", message: error.localizedDescription, details: nil))
+            } else {
+              result(nil)
+            }
+          }
+        }
+      default: result(FlutterMethodNotImplemented)
+      }
+    }
 
     // Keep the system slider in the view hierarchy only during playback.
     // Listening for volume keys would also reconfigure the audio session.

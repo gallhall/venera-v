@@ -9,6 +9,8 @@ import 'package:share_plus/share_plus.dart' as share;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode, launchUrl;
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:venera/components/components.dart';
+import 'package:venera/foundation/theme_colors.dart';
+import 'package:venera/foundation/launcher_icon.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/app_caches.dart';
 import 'package:venera/foundation/appdata.dart';

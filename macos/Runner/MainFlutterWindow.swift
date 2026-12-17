@@ -10,6 +10,19 @@ class MainFlutterWindow: NSWindow {
     self.setFrame(windowFrame, display: true)
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    let icons = FlutterMethodChannel(
+      name: "venera/launcher_icon",
+      binaryMessenger: flutterViewController.engine.binaryMessenger)
+    icons.setMethodCallHandler { call, result in
+      guard call.method == "select" else { result(FlutterMethodNotImplemented); return }
+      guard let bytes = call.arguments as? FlutterStandardTypedData,
+            let image = NSImage(data: bytes.data) else {
+        result(FlutterError(code: "launcher_icon", message: "Invalid icon", details: nil))
+        return
+      }
+      NSApp.applicationIconImage = image
+      result(nil)
+    }
     let keychain = FlutterMethodChannel(
       name: "venera/bilibili_keychain",
       binaryMessenger: flutterViewController.engine.binaryMessenger)

@@ -491,7 +491,8 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
   @override
   Widget build(BuildContext context) {
     final sources = ComicSource.configuredSearchSources(
-      mediaType: ComicSource.find(searchTarget)?.mediaType ?? SourceMediaType.comic,
+      mediaType: ComicSource.find(widget.state.sourceKey)?.usesGeneralSearch == false
+          ? SourceMediaType.video : SourceMediaType.comic,
     );
     return ContentDialog(
       title: "Settings".tl,

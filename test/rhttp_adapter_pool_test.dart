@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'dart:ui' show AppLifecycleState;
 
 import 'package:flutter/painting.dart';
@@ -14,6 +15,16 @@ import 'package:venera/foundation/image_provider/cached_image.dart';
 import 'package:venera/foundation/image_provider/history_image_provider.dart';
 import 'package:venera/network/app_dio.dart';
 import 'package:venera/network/images.dart';
+
+class _BrokenFrameCodec extends Fake implements ui.Codec {
+  bool disposed = false;
+
+  @override
+  Future<ui.FrameInfo> getNextFrame() async => throw const FormatException('bad frame');
+
+  @override
+  void dispose() => disposed = true;
+}
 
 class _ImageCache extends Fake implements CacheManager {
   _ImageCache(this.file);
@@ -119,9 +130,11 @@ void main() {
   });
 
   group('history thumbnails', () {
-    final gif = base64Decode(
+    final spacer = base64Decode(
       'R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==',
     );
+    // Use an 8x8 GIF canvas for the cover and a 1x1 GIF for the spacer.
+    final gif = Uint8List.fromList(spacer)..[6] = 8..[8] = 8;
     final invalid = utf8.encode('<html>not an image</html>');
     late _ImageCache cache;
     late Completer<Uint8List> response;
@@ -177,6 +190,24 @@ void main() {
       };
     });
 
+    test('a cached one-pixel spacer is replaced on cold load', () async {
+      await cache.file.writeAsBytes(spacer);
+      response.complete(gif);
+      expect(await load(), gif);
+      expect(await load(), gif);
+      expect(requests, 1);
+    });
+
+    test('a fresh spacer cannot overwrite a good cover', () async {
+      await cache.file.writeAsBytes(gif);
+      await cache.file.setLastModified(DateTime.now().subtract(const Duration(days: 8)));
+      response.complete(spacer);
+      expect(await load(), gif);
+      await HistoryImageProvider.waitForRefreshes();
+      expect(requests, 1);
+      expect(await cache.file.readAsBytes(), gif);
+    });
+
     test('cold loads reuse the disk copy without another request', () async {
       response.complete(gif);
       expect(await load(), gif);
@@ -193,6 +224,27 @@ void main() {
       stream.addListener(listener);
       return done.future.whenComplete(() => stream.removeListener(listener));
     }
+
+    test('a failed first frame triggers one repair and releases its codec', () async {
+      await cache.file.writeAsBytes(gif);
+      response.complete(gif);
+      final broken = _BrokenFrameCodec();
+      final provider = historyProvider();
+      var attempts = 0;
+      await render(provider.loadImage(provider, (buffer, {getTargetSize}) async {
+        expect(getTargetSize!(3000, 4000).height, 1024);
+        expect(getTargetSize(800, 600).width, 800);
+        if (++attempts == 1) {
+          buffer.dispose();
+          return broken;
+        }
+        return PaintingBinding.instance.instantiateImageCodecWithSize(buffer);
+      }));
+      expect(broken.disposed, isTrue);
+      expect(attempts, 2);
+      expect(requests, 1);
+      expect(await cache.file.readAsBytes(), gif);
+    });
 
     test(
       'full decode failure after a valid preview repairs the history key',

@@ -43,6 +43,7 @@ import 'package:venera/utils/translations.dart';
 export 'package:venera/foundation/motion.dart';
 
 part 'surface.dart';
+part 'setting_choices.dart';
 part 'image.dart';
 part 'fallback_image.dart';
 part 'appbar.dart';

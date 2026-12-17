@@ -181,7 +181,7 @@ class ComicSource {
     final searchable = {
       for (final source in enabled())
         if (mediaType == SourceMediaType.comic
-            ? source.supportsComicSearch
+            ? source.supportsGeneralSearch
             : source.isVideoSource && source.searchPageData != null)
           source.key: source,
     };
@@ -306,8 +306,11 @@ class ComicSource {
 
   bool get isVideoSource => mediaType == SourceMediaType.video;
 
-  bool get supportsComicSearch =>
-      !isVideoSource && !isSubscriptionSource && searchPageData != null;
+  // Hanime1 is searched directly, never as a Bangumi playback candidate.
+  bool get usesGeneralSearch => !isVideoSource || key == 'hanime1';
+
+  bool get supportsGeneralSearch =>
+      usesGeneralSearch && !isSubscriptionSource && searchPageData != null;
 
   /// Load the streams of an episode. Only set for video sources.
   final LoadVideoPlayInfoFunc? loadVideoPlayInfo;
