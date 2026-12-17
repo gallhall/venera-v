@@ -12,7 +12,7 @@ class _ExploreSettingsState extends State<ExploreSettings> {
   Widget build(BuildContext context) {
     return AppContentWidth(maxWidth: 800, child: SmoothCustomScrollView(
       slivers: [
-        SliverAppbar(title: Text("Explore".tl)),
+        SliverAppbar(title: Text("Explore and home".tl)),
         _SettingsGroup(
           children: [
             SelectSetting(

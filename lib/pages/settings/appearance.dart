@@ -19,7 +19,7 @@ class _AppearanceSettingsState extends State<AppearanceSettings> {
               title: "Theme Mode".tl,
               settingKey: "theme_mode",
               optionTranslation: {
-                "system": "System".tl,
+                "system": "Follow system".tl,
                 "light": "Light".tl,
                 "dark": "Dark".tl,
               },
@@ -36,7 +36,7 @@ class _AppearanceSettingsState extends State<AppearanceSettings> {
               title: "Theme Color".tl,
               settingKey: "color",
               optionTranslation: {
-                "system": "System".tl,
+                "system": "Follow system".tl,
                 "red": "Red".tl,
                 "pink": "Pink".tl,
                 "purple": "Purple".tl,

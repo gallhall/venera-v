@@ -495,7 +495,7 @@ class _CallbackSetting extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       title: Text(title),
-      subtitle: subtitle == null ? null : Text(subtitle!),
+      subtitle: subtitle == null || subtitle!.isEmpty ? null : Text(subtitle!),
       trailing: FilledButton.tonal(
         onPressed: callback,
         child: Text(actionTitle),
@@ -519,6 +519,40 @@ class _SettingsVisibility extends StatelessWidget {
   );
 }
 
+/// Reveal a matching row once, without moving the page on later edits.
+class _SearchTarget extends InheritedWidget {
+  const _SearchTarget({required this.label, required super.child});
+  final String? label;
+
+  @override
+  bool updateShouldNotify(_SearchTarget oldWidget) => label != oldWidget.label;
+}
+
+class _MatchedSetting extends StatefulWidget {
+  const _MatchedSetting(this.child);
+  final Widget child;
+
+  @override
+  State<_MatchedSetting> createState() => _MatchedSettingState();
+}
+
+class _MatchedSettingState extends State<_MatchedSetting> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Scrollable.ensureVisible(context, alignment: .35);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: context.colorScheme.secondaryContainer,
+    borderRadius: BorderRadius.circular(AppRadius.md),
+    child: widget.child,
+  );
+}
+
 class _SettingsGroup extends StatelessWidget {
   const _SettingsGroup({this.title, this.icon, required this.children});
 
@@ -528,6 +562,21 @@ class _SettingsGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final target = context.dependOnInheritedWidgetOfExactType<_SearchTarget>()?.label;
+    Widget highlight(Widget row) {
+      if (target == null) return row;
+      final title = switch (row) {
+        _SwitchSetting(:final title) ||
+        SelectSetting(:final title) ||
+        _SliderSetting(:final title) ||
+        _PopupWindowSetting(:final title) ||
+        _CallbackSetting(:final title) => title,
+        ListTile(title: Text(:final data)) => data,
+        _ => null,
+      };
+      return title == target ? _MatchedSetting(row) : row;
+    }
+
     final rows = <Widget>[];
     var hasPrevious = false;
     for (final child in children) {
@@ -542,7 +591,7 @@ class _SettingsGroup extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (divider) const Divider(height: 1, indent: 16, endIndent: 16),
-              child.child,
+              highlight(child.child),
             ],
           ),
         ));
@@ -551,7 +600,7 @@ class _SettingsGroup extends StatelessWidget {
         if (divider) {
           rows.add(const Divider(height: 1, indent: 16, endIndent: 16));
         }
-        rows.add(child);
+        rows.add(highlight(child));
         hasPrevious = true;
       }
     }

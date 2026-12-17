@@ -168,6 +168,28 @@ void main() {
     expect(result, 'high');
     expect(find.byType(BottomSheet), findsNothing);
   });
+
+  testWidgets('input validation recovers while editing', (tester) async {
+    String? submitted;
+    await tester.pumpWidget(frame((context)=>TextButton(
+      onPressed:()=>showInputDialog(context:context,title:'Folder',
+        inputValidator:RegExp(r'^[a-z]+$'),onConfirm:(value){submitted=value;return null;}),
+      child:const Text('Open'),
+    )));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(find.text('Invalid input'),findsOneWidget);
+    await tester.enterText(find.byType(TextField),'test');
+    await tester.pumpAndSettle();
+    expect(find.text('Invalid input'),findsNothing);
+    await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+    expect(submitted,'test');
+    expect(find.byType(ContentDialog),findsNothing);
+  });
+
 }
 
 class _PopObserver extends NavigatorObserver {

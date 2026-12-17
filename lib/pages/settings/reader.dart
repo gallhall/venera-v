@@ -52,7 +52,7 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
 
     return AppContentWidth(maxWidth: 800, child: SmoothCustomScrollView(
       slivers: [
-        SliverAppbar(title: Text("Reader".tl)),
+        SliverAppbar(title: Text("Comic reader".tl)),
         _SettingsGroup(
           children: [
             if (comicId != null && sourceKey != null) ...[

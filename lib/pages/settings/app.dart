@@ -1,7 +1,9 @@
 part of 'settings_page.dart';
 
 class AppSettings extends StatefulWidget {
-  const AppSettings({super.key});
+  const AppSettings._(this._category);
+
+  final _SettingsCategory _category;
 
   @override
   State<AppSettings> createState() => _AppSettingsState();
@@ -10,8 +12,9 @@ class AppSettings extends StatefulWidget {
 class _AppSettingsState extends State<AppSettings> {
   Future<void> editBtGroups() async {
     var draft = appdata.settings['btPreferredGroups'] as String;
-    var value = await showDialog<String>(context: context, builder: (context) =>
-      ContentDialog(
+    var value = await showDialog<String>(
+      context: context,
+      builder: (context) => ContentDialog(
         title: 'BT preferred release groups'.tl,
         content: TextFormField(
           initialValue: draft,
@@ -19,16 +22,23 @@ class _AppSettingsState extends State<AppSettings> {
           minLines: 3,
           maxLines: 6,
           decoration: InputDecoration(
-            hintText: 'Groups in priority order, separated by commas or newlines; /regex/ supported'.tl,
+            hintText:
+                'Groups in priority order, separated by commas or newlines; /regex/ supported'
+                    .tl,
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context),
-            child: Text('Cancel'.tl)),
-          FilledButton(onPressed: () => Navigator.pop(context, draft),
-            child: Text('Confirm'.tl)),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Cancel'.tl),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, draft),
+            child: Text('Confirm'.tl),
+          ),
         ],
-      ));
+      ),
+    );
     if (value != null) {
       appdata.settings['btPreferredGroups'] = value;
       appdata.saveData();
@@ -40,392 +50,447 @@ class _AppSettingsState extends State<AppSettings> {
 
   @override
   Widget build(BuildContext context) {
-    return AppContentWidth(maxWidth: 800, child: SmoothCustomScrollView(
-      slivers: [
-        SliverAppbar(title: Text("App".tl)),
-        if (App.isDesktop)
+    return AppContentWidth(
+      maxWidth: 800,
+      child: SmoothCustomScrollView(
+        slivers: [
+          SliverAppbar(title: Text(widget._category.title.tl)),
           _SettingsGroup(
-            title: 'Download settings'.tl,
-            icon: PhosphorIconsRegular.downloadSimple,
-            children: [
-              SelectSetting(
-                title: 'Closing window during downloads'.tl,
-                settingKey: 'desktopDownloadClose',
-                optionTranslation: {
-                  'ask': 'Ask'.tl,
-                  'minimize': 'Minimize to tray'.tl,
-                  'quit': 'Quit (pause downloads)'.tl,
-                },
-              ),
-            ],
-          ),
-        _SettingsGroup(
-          title: "Data".tl,
-          icon: PhosphorIconsRegular.hardDrives,
-          children: [
-            ListTile(
-              title: Text("Storage Path for local comics".tl),
-              subtitle: Text(LocalManager().path, softWrap: false),
-              trailing: IconButton(
-                tooltip: 'Copy'.tl,
-                icon: const Icon(PhosphorIconsRegular.copy),
-                onPressed: () {
-                  Clipboard.setData(ClipboardData(text: LocalManager().path));
-                  context.showMessage(message: "Path copied to clipboard".tl);
-                },
-              ),
-            ),
-            _CallbackSetting(
-              title: "Set New Storage Path".tl,
-              actionTitle: "Set".tl,
-              callback: () async {
-                var result = await pickStorageDirectory();
-                if (result == null) return;
-                var loadingDialog = showLoadingDialog(
-                  App.rootContext,
-                  barrierDismissible: false,
-                  allowCancel: false,
-                );
-                var res = await LocalManager().setNewPath(result);
-                loadingDialog.close();
-                if (res != null) {
-                  context.showMessage(message: res);
-                } else {
-                  context.showMessage(message: "Path set successfully".tl);
-                  setState(() {});
-                }
-              },
-            ),
-            _CallbackSetting(
-              title: "Storage and cache".tl,
-              subtitle: "View and clear every cache in one place".tl,
-              actionTitle: "Open".tl,
-              callback: () => showSubPage(context, const StorageCachePage()),
-            ),
-            _CallbackSetting(
-              title: "Export App Data".tl,
-              callback: () async {
-                final controller = showLoadingDialog(context);
-                try {
-                  await exportAppData(
-                    (file) => saveFile(filename: 'data.venera', file: file),
-                    sync: false,
-                  );
-                } catch (error, stack) {
-                  Log.error('Export data', error, stack);
-                  if (context.mounted) {
-                    context.showMessage(message: 'Failed to export data'.tl);
-                  }
-                } finally {
-                  controller.close();
-                }
-              },
-              actionTitle: 'Export'.tl,
-            ),
-            _CallbackSetting(
-              title: "Import App Data".tl,
-              callback: () async {
-                final file = await selectFile(ext: ['venera', 'picadata']);
-                if (file == null || !context.mounted) return;
-                final isPica = file.name.toLowerCase().endsWith('.picadata');
-                if (!isPica) {
-                  var confirmed = false;
-                  await showConfirmDialog(
-                    context: context,
-                    title: 'Restore Full Backup'.tl,
-                    content: 'Replace the data on this device with this full backup?'.tl,
-                    onConfirm: () => confirmed = true,
-                  );
-                  if (!confirmed || !context.mounted) return;
-                }
-                final controller = showLoadingDialog(context);
-                try {
-                  await AppCaches().withTemporaryDirectory((temporary) async {
-                    final cacheFile = temporary.joinFile('backup');
-                    await file.saveTo(cacheFile.path);
-                    if (isPica) {
-                      await importPicaData(cacheFile);
+            icon: widget._category == _SettingsCategory.video ? PhosphorIconsRegular.videoCamera : null,
+            title: widget._category == _SettingsCategory.video
+                ? 'BT playback'.tl
+                : null,
+            children: switch (widget._category) {
+              _SettingsCategory.downloads => [
+                if (PlatformCapabilities.instance.networkType.isSupported)
+                  _SwitchSetting(
+                    title: 'Download BT only on Wi-Fi'.tl,
+                    settingKey: 'btDownloadWifiOnly',
+                  ),
+                _SliderSetting(
+                  title: "Download Threads".tl,
+                  settingsIndex: 'downloadThreads',
+                  interval: 1,
+                  min: 1,
+                  max: 16,
+                ),
+                if (App.isDesktop)
+                  SelectSetting(
+                    title: 'Closing window during downloads'.tl,
+                    settingKey: 'desktopDownloadClose',
+                    optionTranslation: {
+                      'ask': 'Ask'.tl,
+                      'minimize': 'Minimize to tray'.tl,
+                      'quit': 'Quit (pause downloads)'.tl,
+                    },
+                  ),
+              ],
+              _SettingsCategory.storage => [
+                ListTile(
+                  title: Text("Storage Path for local comics".tl),
+                  subtitle: Text(LocalManager().path, softWrap: false),
+                  trailing: IconButton(
+                    tooltip: 'Copy'.tl,
+                    icon: const Icon(PhosphorIconsRegular.copy),
+                    onPressed: () {
+                      Clipboard.setData(
+                        ClipboardData(text: LocalManager().path),
+                      );
+                      context.showMessage(
+                        kind: ToastKind.success,
+                        message: "Path copied to clipboard".tl,
+                      );
+                    },
+                  ),
+                ),
+                _CallbackSetting(
+                  title: "Set New Storage Path".tl,
+                  actionTitle: "Set".tl,
+                  callback: () async {
+                    var result = await pickStorageDirectory();
+                    if (result == null) return;
+                    var loadingDialog = showLoadingDialog(
+                      App.rootContext,
+                      barrierDismissible: false,
+                      allowCancel: false,
+                    );
+                    var res = await LocalManager().setNewPath(result);
+                    loadingDialog.close();
+                    if (res != null) {
+                      context.showMessage(message: res);
                     } else {
-                      await importAppData(cacheFile);
+                      context.showMessage(kind: ToastKind.success, message: "Path set successfully".tl);
+                      setState(() {});
                     }
-                  });
-                  if (context.mounted) {
-                    context.showMessage(message: 'Done'.tl);
-                  }
-                } catch (e, s) {
-                  Log.error('Import data', e.toString(), s);
-                  if (context.mounted) {
-                    context.showMessage(message: 'Failed to import data'.tl);
-                  }
-                } finally {
-                  controller.close();
-                  App.forceRebuild();
-                }
-              },
-              actionTitle: 'Import'.tl,
-            ),
-            _CallbackSetting(
-              title: "Data Sync".tl,
-              callback: () async {
-                showSubPage(context, const WebdavSettings());
-              },
-              actionTitle: 'Set'.tl,
-            ),
-          ],
-        ),
-        _SettingsGroup(
-          title: "Bangumi",
-          icon: PhosphorIconsRegular.televisionSimple,
-          children: [
-            SelectSetting(
-              title: "Bangumi ECH mode".tl,
-              settingKey: 'bangumiEchMode',
-              optionTranslation: const {
-                'off': 'Off',
-                'doh': 'DNS over HTTPS',
-                'manual': 'Manual ECH config',
-              },
-              help: "Encrypted access to resist targeted blocking; automatically falls back on failure"
-                  .tl,
-            ),
-            _CallbackSetting(
-              title: "Bangumi ECH DoH URL".tl,
-              actionTitle: "Edit".tl,
-              callback: () => showInputDialog(
-                context: context,
-                title: "Bangumi ECH DoH URL".tl,
-                hintText: "https://dns.alidns.com/resolve",
-                initialValue: appdata.settings['bangumiEchDohUrl'] as String? ?? '',
-                onConfirm: (value) {
-                  var uri = Uri.tryParse(value.trim());
-                  if (uri == null || !uri.hasAuthority ||
-                      !['http', 'https'].contains(uri.scheme) ||
-                      uri.userInfo.isNotEmpty) {
-                    return "Invalid API address".tl;
-                  }
-                  appdata.settings['bangumiEchDohUrl'] = value.trim();
-                  appdata.saveData();
-                  return null;
-                },
-              ),
-            ),
-            _CallbackSetting(
-              title: "Bangumi manual ECH config".tl,
-              actionTitle: "Edit".tl,
-              callback: () => showInputDialog(
-                context: context,
-                title: "Bangumi manual ECH config".tl,
-                hintText: "Base64 ECHConfigList".tl,
-                initialValue: appdata.settings['bangumiEchConfig'] as String? ?? '',
-                onConfirm: (value) {
-                  appdata.settings['bangumiEchConfig'] = value.trim();
-                  appdata.saveData();
-                  return null;
-                },
-              ),
-            ),
-            _CallbackSetting(
-              title: "Bangumi image reverse proxy".tl,
-              actionTitle: "Edit".tl,
-              callback: () => showInputDialog(
-                context: context,
-                title: "Bangumi image reverse proxy".tl,
-                hintText: "Empty uses official images".tl,
-                initialValue: appdata.settings['bangumiImageBase'] as String? ?? '',
-                onConfirm: (value) {
-                  var uri = Uri.tryParse(value.trim());
-                  if (value.trim().isNotEmpty &&
-                      (uri == null || !uri.hasAuthority ||
-                          !['http', 'https'].contains(uri.scheme) ||
-                          uri.userInfo.isNotEmpty)) {
-                    return "Invalid API address".tl;
-                  }
-                  appdata.settings['bangumiImageBase'] = value.trim();
-                  appdata.saveData();
-                  return null;
-                },
-              ),
-            ),
-            _CallbackSetting(
-              title: "Bangumi API address".tl,
-              actionTitle: "Edit".tl,
-              callback: () => showInputDialog(
-                context: context,
-                title: "Bangumi API address".tl,
-                initialValue: appdata.settings['bangumiApiBase'] as String? ?? '',
-                onConfirm: (value) {
-                  var uri = Uri.tryParse(value.trim());
-                  if (uri == null || !uri.hasAuthority || !['http', 'https'].contains(uri.scheme)) {
-                    return "Invalid API address".tl;
-                  }
-                  appdata.settings['bangumiApiBase'] = value.trim();
-                  appdata.saveData();
-                  BangumiManager().resetApi();
-                  return null;
-                },
-              ),
-            ),
-            _CallbackSetting(
-              title: "Bangumi next API address".tl,
-              actionTitle: "Edit".tl,
-              callback: () => showInputDialog(
-                context: context,
-                title: "Bangumi next API address".tl,
-                initialValue: appdata.settings['bangumiNextApiBase'] as String? ?? '',
-                onConfirm: (value) {
-                  var uri = Uri.tryParse(value.trim());
-                  if (uri == null || !uri.hasAuthority || !['http', 'https'].contains(uri.scheme)) {
-                    return "Invalid API address".tl;
-                  }
-                  appdata.settings['bangumiNextApiBase'] = value.trim();
-                  appdata.saveData();
-                  BangumiManager().resetApi();
-                  return null;
-                },
-              ),
-            ),
-            ListenableBuilder(
-              listenable: BangumiManager(),
-              builder: (context, _) {
-                var user = BangumiManager().isLoggedIn
-                    ? BangumiManager().user
-                    : null;
-                return AppAccountTile(
-                  title: "Bangumi Account".tl,
-                  status: user?.displayName ?? "Not logged in".tl,
-                  actionLabel: (user == null ? "Log in" : "Log out").tl,
-                  onAction: user == null
-                      ? () => showBangumiLoginDialog(context)
-                      : () => showConfirmDialog(
-                            context: context,
-                            title: "Log out".tl,
-                            content: "Log out of Bangumi?".tl,
-                            onConfirm: BangumiManager().logout,
-                          ),
-                );
-              },
-            ),
-            _SwitchSetting(
-              title: "Sync progress automatically".tl,
-              subtitle:
-                  "Mark episodes and chapters on Bangumi once they are finished".tl,
-              settingKey: "bangumiAutoSync",
-            ),
-            _SwitchSetting(
-              title: "Show airing schedule on home page".tl,
-              subtitle: "Only when a video source is installed".tl,
-              settingKey: "showBangumiCalendar",
-            ),
-          ],
-        ),
-        _SettingsGroup(
-          title: 'Bilibili'.tl,
-          icon: PhosphorIconsRegular.televisionSimple,
-          children: const [BilibiliAccountButton.settings()],
-        ),
-        _SettingsGroup(
-          title: 'BT playback'.tl,
-          icon: PhosphorIconsRegular.videoCamera,
-          children: [
-            for (var entry in {
-              'btDownloadLimitKB': 'BT download limit',
-              'btUploadLimitKB': 'BT upload limit',
-              if (PlatformCapabilities.instance.networkType.isSupported)
-                'btMeteredUploadLimitKB': 'BT metered upload limit',
-            }.entries)
-              SelectSetting(
-                title: entry.value.tl,
-                settingKey: entry.key,
-                optionTranslation: {
-                  if (entry.key == 'btMeteredUploadLimitKB') '10': '10 KB/s',
-                  '0': 'Unlimited', '128': '128 KB/s',
-                  '512': '512 KB/s', '1024': '1 MB/s',
-                  '2048': '2 MB/s', '5120': '5 MB/s',
-                  '10240': '10 MB/s',
-                },
-              ),
-            _CallbackSetting(
-              title: 'BT preferred release groups'.tl,
-              subtitle: appdata.settings['btPreferredGroups'] as String,
-              callback: editBtGroups,
-              actionTitle: 'Edit'.tl,
-            ),
-            SelectSetting(
-              title: 'BT preferred resolution'.tl,
-              settingKey: 'btPreferredResolution',
-              optionTranslation: const {
-                'any': 'Any', '2160': '2160P', '1080': '1080P', '720': '720P',
-              },
-            ),
-            SelectSetting(
-              title: 'BT preferred subtitles'.tl,
-              settingKey: 'btPreferredSubtitles',
-              optionTranslation: const {
-                'any': 'Any', 'simplified': 'Simplified Chinese',
-                'traditional': 'Traditional Chinese', 'both': 'Simplified and traditional Chinese',
-              },
-            ),
-            _SwitchSetting(
-              title: 'Show releases without Chinese subtitles'.tl,
-              settingKey: 'btShowRaw',
-            ),
-            _SwitchSetting(
-              title: 'Block uploads to leeching clients'.tl,
-              settingKey: 'btBlockLeechers',
-            ),
-            _SwitchSetting(
-              title: 'Keep downloaded torrents'.tl,
-              settingKey: 'btKeepFiles',
-            ),
-          ],
-        ),
-        _SettingsGroup(
-          title: "User".tl,
-          icon: PhosphorIconsRegular.user,
-          children: [
-            SelectSetting(
-              title: "Language".tl,
-              settingKey: "language",
-              optionTranslation: const {
-                "system": "System",
-                "zh-CN": "简体中文",
-                "zh-TW": "繁體中文",
-                "en-US": "English",
-              },
-              onChanged: () {
-                App.forceRebuild();
-              },
-            ),
-            if (!App.isLinux)
-              _SwitchSetting(
-                title: "Authorization Required".tl,
-                settingKey: "authorizationRequired",
-                onChanged: () async {
-                  var current = appdata.settings['authorizationRequired'];
-                  if (current) {
-                    final auth = LocalAuthentication();
-                    final bool canAuthenticateWithBiometrics =
-                        await auth.canCheckBiometrics;
-                    final bool canAuthenticate = canAuthenticateWithBiometrics ||
-                        await auth.isDeviceSupported();
-                    if (!canAuthenticate) {
-                      context.showMessage(message: "Biometrics not supported".tl);
-                      setState(() {
-                        appdata.settings['authorizationRequired'] = false;
+                  },
+                ),
+                _CallbackSetting(
+                  title: "Storage and cache".tl,
+                  subtitle: "View and clear every cache in one place".tl,
+                  actionTitle: "Open".tl,
+                  callback: () =>
+                      showSubPage(context, const StorageCachePage()),
+                ),
+              ],
+              _SettingsCategory.transfer => [
+                _CallbackSetting(
+                  title: "Export App Data".tl,
+                  callback: () async {
+                    final controller = showLoadingDialog(context);
+                    try {
+                      await exportAppData(
+                        (file) => saveFile(filename: 'data.venera', file: file),
+                        sync: false,
+                      );
+                    } catch (error, stack) {
+                      Log.error('Export data', error, stack);
+                      if (context.mounted) {
+                        context.showMessage(
+                          kind: ToastKind.error,
+                          message: 'Failed to export data'.tl,
+                        );
+                      }
+                    } finally {
+                      controller.close();
+                    }
+                  },
+                  actionTitle: 'Export'.tl,
+                ),
+                _CallbackSetting(
+                  title: "Import App Data".tl,
+                  callback: () async {
+                    final file = await selectFile(ext: ['venera', 'picadata']);
+                    if (file == null || !context.mounted) return;
+                    final isPica = file.name.toLowerCase().endsWith(
+                      '.picadata',
+                    );
+                    if (!isPica) {
+                      var confirmed = false;
+                      await showConfirmDialog(
+                        context: context,
+                        title: 'Restore Full Backup'.tl,
+                        content:
+                            'Replace the data on this device with this full backup?'
+                                .tl,
+                        onConfirm: () => confirmed = true,
+                      );
+                      if (!confirmed || !context.mounted) return;
+                    }
+                    final controller = showLoadingDialog(context);
+                    try {
+                      await AppCaches().withTemporaryDirectory((
+                        temporary,
+                      ) async {
+                        final cacheFile = temporary.joinFile('backup');
+                        await file.saveTo(cacheFile.path);
+                        if (isPica) {
+                          await importPicaData(cacheFile);
+                        } else {
+                          await importAppData(cacheFile);
+                        }
                       });
-                      appdata.saveData();
-                      return;
+                      if (context.mounted) {
+                        context.showMessage(kind: ToastKind.success, message: 'Done'.tl);
+                      }
+                    } catch (e, s) {
+                      Log.error('Import data', e.toString(), s);
+                      if (context.mounted) {
+                        context.showMessage(
+                          kind: ToastKind.error,
+                          message: 'Failed to import data'.tl,
+                        );
+                      }
+                    } finally {
+                      controller.close();
+                      App.forceRebuild();
                     }
-                  }
-                },
+                  },
+                  actionTitle: 'Import'.tl,
+                ),
+              ],
+              _SettingsCategory.bangumi => [
+                ListenableBuilder(
+                  listenable: BangumiManager(),
+                  builder: (context, _) {
+                    var user = BangumiManager().isLoggedIn
+                        ? BangumiManager().user
+                        : null;
+                    return AppAccountTile(
+                      title: "Bangumi Account".tl,
+                      status: user?.displayName ?? "Not logged in".tl,
+                      actionLabel: (user == null ? "Log in" : "Log out").tl,
+                      onAction: user == null
+                          ? () => showBangumiLoginDialog(context)
+                          : () => showConfirmDialog(
+                              context: context,
+                              title: "Log out".tl,
+                              content: "Log out of Bangumi?".tl,
+                              onConfirm: BangumiManager().logout,
+                            ),
+                    );
+                  },
+                ),
+                _SwitchSetting(
+                  title: "Sync progress automatically".tl,
+                  subtitle:
+                      "Mark episodes and chapters on Bangumi once they are finished"
+                          .tl,
+                  settingKey: "bangumiAutoSync",
+                ),
+                _SwitchSetting(
+                  title: "Show airing schedule on home page".tl,
+                  subtitle: "Only when a video source is installed".tl,
+                  settingKey: "showBangumiCalendar",
+                ),
+                ListTile(
+                  title: Text('Advanced network settings'.tl),
+                  subtitle: const Text('ECH · DNS · API'),
+                  trailing: const Icon(PhosphorIconsRegular.caretRight),
+                  onTap: () => context.to(
+                    () => const Material(
+                      child: AppSettings._(_SettingsCategory.bangumiNetwork),
+                    ),
+                  ),
+                ),
+              ],
+              _SettingsCategory.bangumiNetwork => [
+                SelectSetting(
+                  title: "Bangumi ECH mode".tl,
+                  settingKey: 'bangumiEchMode',
+                  optionTranslation: {
+                    'off': 'Off'.tl,
+                    'doh': 'DNS over HTTPS'.tl,
+                    'manual': 'Manual ECH config'.tl,
+                  },
+                  help:
+                      "Encrypted access to resist targeted blocking; automatically falls back on failure"
+                          .tl,
+                ),
+                _CallbackSetting(
+                  title: "Bangumi ECH DoH URL".tl,
+                  actionTitle: "Edit".tl,
+                  callback: () => showInputDialog(
+                    context: context,
+                    title: "Bangumi ECH DoH URL".tl,
+                    hintText: "https://dns.alidns.com/resolve",
+                    initialValue:
+                        appdata.settings['bangumiEchDohUrl'] as String? ?? '',
+                    onConfirm: (value) {
+                      var uri = Uri.tryParse(value.trim());
+                      if (uri == null ||
+                          !uri.hasAuthority ||
+                          !['http', 'https'].contains(uri.scheme) ||
+                          uri.userInfo.isNotEmpty) {
+                        return "Invalid API address".tl;
+                      }
+                      appdata.settings['bangumiEchDohUrl'] = value.trim();
+                      appdata.saveData();
+                      return null;
+                    },
+                  ),
+                ),
+                _CallbackSetting(
+                  title: "Bangumi manual ECH config".tl,
+                  actionTitle: "Edit".tl,
+                  callback: () => showInputDialog(
+                    context: context,
+                    title: "Bangumi manual ECH config".tl,
+                    hintText: "Base64 ECHConfigList".tl,
+                    initialValue:
+                        appdata.settings['bangumiEchConfig'] as String? ?? '',
+                    onConfirm: (value) {
+                      appdata.settings['bangumiEchConfig'] = value.trim();
+                      appdata.saveData();
+                      return null;
+                    },
+                  ),
+                ),
+                _CallbackSetting(
+                  title: "Bangumi image reverse proxy".tl,
+                  actionTitle: "Edit".tl,
+                  callback: () => showInputDialog(
+                    context: context,
+                    title: "Bangumi image reverse proxy".tl,
+                    hintText: "Empty uses official images".tl,
+                    initialValue:
+                        appdata.settings['bangumiImageBase'] as String? ?? '',
+                    onConfirm: (value) {
+                      var uri = Uri.tryParse(value.trim());
+                      if (value.trim().isNotEmpty &&
+                          (uri == null ||
+                              !uri.hasAuthority ||
+                              !['http', 'https'].contains(uri.scheme) ||
+                              uri.userInfo.isNotEmpty)) {
+                        return "Invalid API address".tl;
+                      }
+                      appdata.settings['bangumiImageBase'] = value.trim();
+                      appdata.saveData();
+                      return null;
+                    },
+                  ),
+                ),
+                _CallbackSetting(
+                  title: "Bangumi API address".tl,
+                  actionTitle: "Edit".tl,
+                  callback: () => showInputDialog(
+                    context: context,
+                    title: "Bangumi API address".tl,
+                    initialValue:
+                        appdata.settings['bangumiApiBase'] as String? ?? '',
+                    onConfirm: (value) {
+                      var uri = Uri.tryParse(value.trim());
+                      if (uri == null ||
+                          !uri.hasAuthority ||
+                          !['http', 'https'].contains(uri.scheme)) {
+                        return "Invalid API address".tl;
+                      }
+                      appdata.settings['bangumiApiBase'] = value.trim();
+                      appdata.saveData();
+                      BangumiManager().resetApi();
+                      return null;
+                    },
+                  ),
+                ),
+                _CallbackSetting(
+                  title: "Bangumi next API address".tl,
+                  actionTitle: "Edit".tl,
+                  callback: () => showInputDialog(
+                    context: context,
+                    title: "Bangumi next API address".tl,
+                    initialValue:
+                        appdata.settings['bangumiNextApiBase'] as String? ?? '',
+                    onConfirm: (value) {
+                      var uri = Uri.tryParse(value.trim());
+                      if (uri == null ||
+                          !uri.hasAuthority ||
+                          !['http', 'https'].contains(uri.scheme)) {
+                        return "Invalid API address".tl;
+                      }
+                      appdata.settings['bangumiNextApiBase'] = value.trim();
+                      appdata.saveData();
+                      BangumiManager().resetApi();
+                      return null;
+                    },
+                  ),
+                ),
+              ],
+              _SettingsCategory.bilibili => [
+                const BilibiliAccountButton.settings(),
+              ],
+              _SettingsCategory.video => [
+                for (var entry in {
+                  'btDownloadLimitKB': 'BT download limit',
+                  'btUploadLimitKB': 'BT upload limit',
+                  if (PlatformCapabilities.instance.networkType.isSupported)
+                    'btMeteredUploadLimitKB': 'BT metered upload limit',
+                }.entries)
+                  SelectSetting(
+                    title: entry.value.tl,
+                    settingKey: entry.key,
+                    optionTranslation: {
+                      if (entry.key == 'btMeteredUploadLimitKB')
+                        '10': '10 KB/s',
+                      '0': 'Unlimited'.tl,
+                      '128': '128 KB/s',
+                      '512': '512 KB/s',
+                      '1024': '1 MB/s',
+                      '2048': '2 MB/s',
+                      '5120': '5 MB/s',
+                      '10240': '10 MB/s',
+                    },
+                  ),
+                _CallbackSetting(
+                  title: 'BT preferred release groups'.tl,
+                  subtitle: appdata.settings['btPreferredGroups'] as String,
+                  callback: editBtGroups,
+                  actionTitle: 'Edit'.tl,
+                ),
+                SelectSetting(
+                  title: 'BT preferred resolution'.tl,
+                  settingKey: 'btPreferredResolution',
+                  optionTranslation: {
+                    'any': 'Any'.tl,
+                    '2160': '2160P',
+                    '1080': '1080P',
+                    '720': '720P',
+                  },
+                ),
+                SelectSetting(
+                  title: 'BT preferred subtitles'.tl,
+                  settingKey: 'btPreferredSubtitles',
+                  optionTranslation: {
+                    'any': 'Any'.tl,
+                    'simplified': 'Simplified Chinese'.tl,
+                    'traditional': 'Traditional Chinese'.tl,
+                    'both': 'Simplified and traditional Chinese'.tl,
+                  },
+                ),
+                _SwitchSetting(
+                  title: 'Show releases without Chinese subtitles'.tl,
+                  settingKey: 'btShowRaw',
+                ),
+                _SwitchSetting(
+                  title: 'Block uploads to leeching clients'.tl,
+                  settingKey: 'btBlockLeechers',
+                ),
+                _SwitchSetting(
+                  title: 'Keep downloaded torrents'.tl,
+                  settingKey: 'btKeepFiles',
+                ),
+              ],
+              _SettingsCategory.language => [
+                SelectSetting(
+                  title: "Language".tl,
+                  settingKey: "language",
+                  optionTranslation: {
+                    "system": "Follow system".tl,
+                    "zh-CN": "简体中文",
+                    "zh-TW": "繁體中文",
+                    "en-US": "English",
+                  },
+                  onChanged: () {
+                    App.forceRebuild();
+                  },
+                ),
+              ],
+              _SettingsCategory.privacy => [
+                _SwitchSetting(
+                  title: "Authorization Required".tl,
+                  settingKey: "authorizationRequired",
+                  onChanged: () async {
+                    var current = appdata.settings['authorizationRequired'];
+                    if (current) {
+                      final auth = LocalAuthentication();
+                      final bool canAuthenticateWithBiometrics =
+                          await auth.canCheckBiometrics;
+                      final bool canAuthenticate =
+                          canAuthenticateWithBiometrics ||
+                          await auth.isDeviceSupported();
+                      if (!canAuthenticate) {
+                        context.showMessage(
+                          message: "Biometrics not supported".tl,
+                        );
+                        setState(() {
+                          appdata.settings['authorizationRequired'] = false;
+                        });
+                        appdata.saveData();
+                        return;
+                      }
+                    }
+                  },
+                ),
+              ],
+              _ => throw StateError(
+                'Unexpected settings page: ${widget._category}',
               ),
-          ],
-        ),
-        SliverToBoxAdapter(
-          child: SizedBox(height: context.padding.bottom + 16),
-        ),
-      ],
-    ));
+            },
+          ),
+          SliverToBoxAdapter(
+            child: SizedBox(height: context.padding.bottom + 16),
+          ),
+        ],
+      ),
+    );
   }
 }
 

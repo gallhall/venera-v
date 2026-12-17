@@ -1,6 +1,9 @@
 part of "components.dart";
 
+enum ToastKind { info, success, warning, error }
+
 void showToast({
+  ToastKind kind = ToastKind.info,
   required String message,
   required BuildContext context,
   Widget? icon,
@@ -11,12 +14,14 @@ void showToast({
     message: message,
     context: context,
     icon: icon,
+    kind: kind,
     trailingBuilder: (_) => trailing,
     seconds: seconds ?? 2,
   );
 }
 
 void _showToast({
+  required ToastKind kind,
   required String message,
   required BuildContext context,
   Widget? icon,
@@ -26,6 +31,8 @@ void _showToast({
   final state = context.findAncestorStateOfType<OverlayWidgetState>();
   late OverlayEntry entry;
   Timer? timer;
+  Timer? fade;
+  var visible = true;
   var dismissed = false;
   void dismiss() {
     if (dismissed) {
@@ -33,18 +40,32 @@ void _showToast({
     }
     dismissed = true;
     timer?.cancel();
+    fade?.cancel();
     state?.remove(entry);
   }
 
+  final key = UniqueKey();
   entry = OverlayEntry(
     builder: (context) => _ToastOverlay(
+      key: key,
+      visible: visible,
+      onDismiss: dismiss,
+      kind: kind,
       message: message,
       icon: icon,
       trailing: trailingBuilder(dismiss),
     ),
   );
   state?.addOverlay(entry);
-  timer = Timer(Duration(seconds: seconds), dismiss);
+  final duration = Duration(seconds: seconds);
+  final exit = AppDuration.motion(context, AppDuration.dismiss);
+  if (exit > Duration.zero && duration > exit) {
+    fade = Timer(duration - exit, () {
+      visible = false;
+      if (entry.mounted) entry.markNeedsBuild();
+    });
+  }
+  timer = Timer(duration, dismiss);
 }
 
 /// A toast with an "Undo" action, for deletions that can be put back.
@@ -59,9 +80,12 @@ void showUndoToast({
   _showToast(
     context: context,
     message: message,
+    kind: ToastKind.success,
     seconds: seconds,
     trailingBuilder: (dismiss) => TextButton(
       style: TextButton.styleFrom(
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        minimumSize: const Size(48, 40),
         foregroundColor: undoColor,
       ),
       onPressed: () {
@@ -99,62 +123,129 @@ void removeLocalFavoritesWithUndo({
 }
 
 class _ToastOverlay extends StatelessWidget {
-  const _ToastOverlay({required this.message, this.icon, this.trailing});
+  const _ToastOverlay({
+    required super.key,
+    required this.message,
+    this.icon,
+    this.trailing,
+    required this.visible,
+    required this.onDismiss,
+    required this.kind,
+  });
 
   final String message;
-
   final Widget? icon;
-
   final Widget? trailing;
+  final ToastKind kind;
+  final bool visible;
+  final VoidCallback onDismiss;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colorScheme;
+    final dark =
+        ThemeData.estimateBrightnessForColor(colors.inverseSurface) ==
+        Brightness.dark;
+    final (symbol, tint) = switch (kind) {
+      ToastKind.info => (PhosphorIconsRegular.info, colors.inversePrimary),
+      ToastKind.success => (
+        PhosphorIconsRegular.checkCircle,
+        dark ? const Color(0xff8ee5c1) : const Color(0xff00684b),
+      ),
+      ToastKind.warning => (
+        PhosphorIconsRegular.warning,
+        dark ? const Color(0xffffd180) : const Color(0xff894900),
+      ),
+      ToastKind.error => (
+        PhosphorIconsRegular.warningCircle,
+        dark ? const Color(0xffffaca6) : const Color(0xffa32924),
+      ),
+    };
     return ValueListenableBuilder<double>(
       valueListenable: NaviPane.bottomBarHeight,
       builder: (context, bottomBarHeight, child) => Positioned(
-        bottom: AppSpacing.xl + MediaQuery.of(context).viewInsets.bottom +
-            context.padding.bottom + bottomBarHeight,
-        left: 0,
-        right: 0,
-        child: Align(
-          alignment: Alignment.bottomCenter,
+        bottom:
+            AppSpacing.xl +
+            MediaQuery.viewInsetsOf(context).bottom +
+            context.padding.bottom +
+            bottomBarHeight,
+        left: 16,
+        right: 16,
+        child: Align(alignment: Alignment.bottomCenter, child: child),
+      ),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: visible ? 1 : 0),
+        curve: AppCurves.fade,
+        duration: AppDuration.motion(
+          context,
+          visible ? AppDuration.overlay : AppDuration.dismiss,
+        ),
+        builder: (_, value, child) => Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(0, 8 * (1 - value)),
+            child: child,
+          ),
+        ),
+        child: Dismissible(
+          key: ValueKey(key),
+          direction: DismissDirection.horizontal,
+          resizeDuration: null,
+          movementDuration: AppDuration.motion(context, AppDuration.fast),
+          onDismissed: (_) => onDismiss(),
           child: Material(
-            color: Theme.of(context).colorScheme.inverseSurface,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            elevation: 2,
-            // From the theme, which sets the font: the overlay is above the
-            // pages' default text style.
-            textStyle: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onInverseSurface,
+            color: colors.inverseSurface.withValues(alpha: .97),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            elevation: 3,
+            shadowColor: Colors.black38,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520, minHeight: 46),
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  14,
+                  trailing == null ? 10 : 2,
+                  trailing == null ? 16 : 6,
+                  trailing == null ? 10 : 2,
                 ),
-            child: IconTheme(
-              data: IconThemeData(
-                  color: Theme.of(context).colorScheme.onInverseSurface),
-              child: IntrinsicWidth(
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(vertical: 6, horizontal: 16),
-                  constraints: BoxConstraints(
-                    maxWidth: math.min(560.0, context.width - 32),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (icon != null) icon!.paddingRight(8),
-                      Expanded(
-                        child: Semantics(
-                          liveRegion: true,
-                          child: Text(
-                            message,
-                            style: ts.s14.copyWith(fontWeight: FontWeight.w500),
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconTheme(
+                      data: IconThemeData(size: 20, color: tint),
+                      child: icon ?? Icon(symbol),
+                    ),
+                    const SizedBox(width: 10),
+                    Flexible(
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          message,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(
+                                color: colors.onInverseSurface,
+                                fontWeight: FontWeight.w500,
+                              ),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      if (trailing != null) trailing!.paddingLeft(8)
+                    ),
+                    if (trailing != null) ...[
+                      const SizedBox(width: 12),
+                      Container(
+                        width: 1,
+                        height: 18,
+                        color: colors.onInverseSurface.withValues(alpha: .2),
+                      ),
+                      const SizedBox(width: 4),
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: math.min(180, context.width * .35),
+                        ),
+                        child: trailing!,
+                      ),
                     ],
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -219,13 +310,31 @@ Future<void> showConfirmDialog({
   String? alternativeText,
   VoidCallback? onAlternative,
 }) {
+  final destructive =
+      confirmText == 'Delete' ||
+      confirmText == 'Clear' ||
+      confirmText == 'Delete'.tl ||
+      confirmText == 'Clear'.tl ||
+      btnColor == context.colorScheme.error;
   return showDialog(
     context: context,
     animationStyle: AppMotion.dialogStyle(context),
     builder: (context) => ContentDialog(
       title: title,
-      content: contentWidget ??
-          Text(content).paddingHorizontal(24).paddingVertical(8),
+      icon: destructive
+          ? PhosphorIconsRegular.warning
+          : PhosphorIconsRegular.question,
+      destructive: destructive,
+      showCloseButton: false,
+      content:
+          contentWidget ??
+          Text(
+            content,
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+              color: context.colorScheme.onSurfaceVariant,
+              height: 1.5,
+            ),
+          ).paddingHorizontal(24).paddingVertical(4),
       actions: [
         TextButton(onPressed: context.pop, child: Text('Cancel'.tl)),
         if (alternativeText != null && onAlternative != null)
@@ -242,9 +351,9 @@ Future<void> showConfirmDialog({
             onConfirm();
           },
           style: FilledButton.styleFrom(
-            backgroundColor: btnColor ??
-                (confirmText == 'Delete' || confirmText == 'Clear'
-                    ? context.colorScheme.error : null),
+            backgroundColor:
+                btnColor ?? (destructive ? context.colorScheme.error : null),
+            foregroundColor: destructive ? context.colorScheme.onError : null,
           ),
           child: Text(confirmText.tl),
         ),
@@ -313,37 +422,39 @@ LoadingDialogController showLoadingDialog(
     context: context,
     barrierDismissible: barrierDismissible,
     builder: (BuildContext context) {
-      return StatefulBuilder(builder: (context, setState) {
-        controller._serProgress = (value) {
-          setState(() {
-            controller._progress = value;
-          });
-        };
-        controller._setMessage = (message) {
-          setState(() {
-            controller._message = message;
-          });
-        };
-        return ContentDialog(
-          title: controller._message ?? 'Loading'.tl,
-          content: LinearProgressIndicator(
-            borderRadius: BorderRadius.circular(AppRadius.xs),
-            value: controller._progress,
-            backgroundColor: context.colorScheme.surfaceContainer,
-          ).paddingHorizontal(AppSpacing.xl).paddingVertical(AppSpacing.md),
-          actions: [
-            FilledButton(
-              onPressed: allowCancel
-                  ? () {
-                      controller.close();
-                      onCancel?.call();
-                    }
-                  : null,
-              child: Text(cancelButtonText.tl),
-            )
-          ],
-        );
-      });
+      return StatefulBuilder(
+        builder: (context, setState) {
+          controller._serProgress = (value) {
+            setState(() {
+              controller._progress = value;
+            });
+          };
+          controller._setMessage = (message) {
+            setState(() {
+              controller._message = message;
+            });
+          };
+          return ContentDialog(
+            showCloseButton: false,
+            title: controller._message ?? 'Loading'.tl,
+            content: LinearProgressIndicator(
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+              value: controller._progress,
+              backgroundColor: context.colorScheme.surfaceContainer,
+            ).paddingHorizontal(AppSpacing.xl).paddingVertical(AppSpacing.md),
+            actions: [
+              if (allowCancel)
+                FilledButton(
+                  onPressed: () {
+                    controller.close();
+                    onCancel?.call();
+                  },
+                  child: Text(cancelButtonText.tl),
+                ),
+            ],
+          );
+        },
+      );
     },
   );
 
@@ -365,6 +476,8 @@ class ContentDialog extends StatelessWidget {
     required this.content,
     this.dismissible = true,
     this.showCloseButton = true,
+    this.icon,
+    this.destructive = false,
     this.actions = const [],
   });
 
@@ -376,17 +489,23 @@ class ContentDialog extends StatelessWidget {
 
   final bool dismissible;
   final bool showCloseButton;
+  final IconData? icon;
+  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
-    final available = media.size.height - media.viewInsets.vertical - media.padding.vertical;
+    final available =
+        media.size.height - media.viewInsets.vertical - media.padding.vertical;
     // Keep the actions reachable while reading a long message. With a keyboard
     // or little vertical room, scroll the entire dialog instead.
-    final pinActions = actions.isNotEmpty && available >= 360 &&
-        actions.length <= 2 && media.textScaler.scale(14) <= 18;
+    final pinActions =
+        actions.isNotEmpty &&
+        available >= 360 &&
+        actions.length <= 2 &&
+        media.textScaler.scale(14) <= 18;
     final footer = Padding(
-      padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+      padding: const EdgeInsets.fromLTRB(24, 20, 24, 20),
       child: Wrap(
         alignment: WrapAlignment.end,
         spacing: AppSpacing.sm,
@@ -395,16 +514,37 @@ class ContentDialog extends StatelessWidget {
       ),
     );
     final scroll = SingleChildScrollView(
-      padding: EdgeInsets.only(top: 16, bottom: actions.isEmpty ? 16 : 0),
+      padding: EdgeInsets.only(
+        top: showCloseButton ? 12 : 24,
+        bottom: actions.isEmpty ? 20 : 0,
+      ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (title != null)
             Padding(
-              padding: EdgeInsets.fromLTRB(24, 0, showCloseButton ? 12 : 24, 12),
+              padding: EdgeInsets.fromLTRB(
+                24,
+                0,
+                showCloseButton ? 12 : 24,
+                12,
+              ),
               child: Row(
                 children: [
+                  if (icon != null) ...[
+                    AppIconBox(
+                      icon!,
+                      size: 38,
+                      color: destructive
+                          ? context.colorScheme.errorContainer
+                          : context.colorScheme.secondaryContainer,
+                      iconColor: destructive
+                          ? context.colorScheme.onErrorContainer
+                          : context.colorScheme.onSecondaryContainer,
+                    ),
+                    const SizedBox(width: 12),
+                  ],
                   Expanded(
                     child: Text(
                       title!,
@@ -414,6 +554,10 @@ class ContentDialog extends StatelessWidget {
                   if (showCloseButton)
                     IconButton(
                       tooltip: 'Close'.tl,
+                      style: IconButton.styleFrom(
+                        foregroundColor: context.colorScheme.onSurfaceVariant,
+                        iconSize: 20,
+                      ),
                       onPressed: dismissible ? context.pop : null,
                       icon: const Icon(PhosphorIconsRegular.x),
                     ),
@@ -439,7 +583,9 @@ class ContentDialog extends StatelessWidget {
           )
         : scroll;
     return Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.xl)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+      ),
       clipBehavior: Clip.antiAlias,
       surfaceTintColor: context.colorScheme.surface.withValues(alpha: 0),
       insetPadding: const EdgeInsets.all(AppSpacing.lg),
@@ -491,6 +637,8 @@ Future<void> showInputDialog({
         builder: (context, setState) {
           return ContentDialog(
             title: title,
+            icon: PhosphorIconsRegular.pencilSimple,
+            showCloseButton: false,
             content: Column(
               children: [
                 if (image != null)
@@ -505,12 +653,25 @@ Future<void> showInputDialog({
                   ).paddingBottom(8),
                 TextField(
                   controller: controller,
+                  enabled: !isLoading,
+                  onChanged: (_) {
+                    if (error != null) setState(() => error = null);
+                  },
                   decoration: InputDecoration(
                     hintText: hintText,
-                    border: const OutlineInputBorder(),
+                    filled: true,
+                    fillColor: context.colorScheme.surfaceContainerHigh,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(AppRadius.md),
+                      borderSide: BorderSide.none,
+                    ),
+                    errorMaxLines: 3,
                     errorText: error,
                   ),
-                ).paddingHorizontal(12),
+                ).paddingHorizontal(24),
               ],
             ),
             actions: [
@@ -519,27 +680,30 @@ Future<void> showInputDialog({
                 child: Text(cancelText.tl),
               ),
               FilledButton(
-                onPressed: isLoading ? null : () async {
-                  if (inputValidator != null &&
-                      !inputValidator.hasMatch(controller.text)) {
-                    setState(() => error = "Invalid input".tl);
-                    return;
-                  }
-                  var futureOr = onConfirm(controller.text);
-                  Object? result;
-                  if (futureOr is Future) {
-                    setState(() => isLoading = true);
-                    result = await futureOr;
-                    setState(() => isLoading = false);
-                  } else {
-                    result = futureOr;
-                  }
-                  if (result == null) {
-                    context.pop();
-                  } else {
-                    setState(() => error = result.toString());
-                  }
-                },
+                onPressed: isLoading
+                    ? null
+                    : () async {
+                        if (inputValidator != null &&
+                            !inputValidator.hasMatch(controller.text)) {
+                          setState(() => error = "Invalid input".tl);
+                          return;
+                        }
+                        var futureOr = onConfirm(controller.text);
+                        Object? result;
+                        if (futureOr is Future) {
+                          setState(() => isLoading = true);
+                          result = await futureOr;
+                          if (!context.mounted) return;
+                          setState(() => isLoading = false);
+                        } else {
+                          result = futureOr;
+                        }
+                        if (result == null) {
+                          context.pop();
+                        } else {
+                          setState(() => error = result.toString());
+                        }
+                      },
                 child: LoadingButtonChild(
                   isLoading: isLoading,
                   color: context.colorScheme.onPrimary,
@@ -566,12 +730,17 @@ void showInfoDialog({
     builder: (context) {
       return ContentDialog(
         title: title,
-        content: Text(content).paddingHorizontal(16).paddingVertical(8),
-        actions: [
-          FilledButton(
-            onPressed: context.pop,
-            child: Text(confirmText.tl),
+        icon: PhosphorIconsRegular.info,
+        showCloseButton: false,
+        content: Text(
+          content,
+          style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+            color: context.colorScheme.onSurfaceVariant,
+            height: 1.5,
           ),
+        ).paddingHorizontal(24).paddingVertical(4),
+        actions: [
+          FilledButton(onPressed: context.pop, child: Text(confirmText.tl)),
         ],
       );
     },

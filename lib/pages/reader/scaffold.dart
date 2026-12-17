@@ -290,6 +290,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
       if (isLiked()) {
         if (page == firstPage) {
           showToast(
+            kind: ToastKind.warning,
             message: "The cover cannot be uncollected here".tl,
             context: context,
           );
@@ -380,6 +381,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
 
         ImageFavoriteManager().addOrUpdateOrDelete(imageFavoritesComic);
         showToast(
+          kind: ToastKind.success,
           message: "Successfully collected".tl,
           context: context,
           seconds: 1,

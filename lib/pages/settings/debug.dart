@@ -16,7 +16,7 @@ class DebugPageState extends State<DebugPage> {
   Widget build(BuildContext context) {
     return AppContentWidth(maxWidth: 800, child: SmoothCustomScrollView(
       slivers: [
-        SliverAppbar(title: Text("Debug".tl)),
+        SliverAppbar(title: Text("Advanced settings".tl)),
         _SettingsGroup(
           children: [
             _CallbackSetting(

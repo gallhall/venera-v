@@ -496,7 +496,7 @@ class CopyableText extends StatelessWidget {
       behavior: HitTestBehavior.translucent,
       onLongPress: () {
         Clipboard.setData(ClipboardData(text: text));
-        context.showMessage(message: 'Copied'.tl);
+        context.showMessage(kind: ToastKind.success, message: 'Copied'.tl);
       },
       child: child,
     );

@@ -560,14 +560,26 @@ void main() {
     expect(engines.media.opens.length, 1);
   });
 
+  test('peer search offers no switch for a single stream', () async {
+    automatic = false;
+    create(info: VideoPlayInfo(sources: [_torrent.sources.first], isTorrent: true));
+    await start();
+    clock.elapse(30);
+    expect(session.peerHint, PeerHint.searching);
+    expect(session.nextUntriedStream, isNull);
+  });
+
   test('changing BT leases detaches the previous hint listener', () async {
     automatic = false;
     create(info: _torrent);
     await start();
     var oldStatus = torrents.statuses.values.single;
     clock.elapse(30);
-    session.pickStream(1);
+    expect(session.nextUntriedStream, 1);
+    session.pickStream(session.nextUntriedStream!);
     await _flush();
+    expect(session.streamIndex, 1);
+    expect(session.nextUntriedStream, 0);
     expect(session.peerHint, PeerHint.none);
     clock.elapse(30);
     expect(session.peerHint, PeerHint.searching);

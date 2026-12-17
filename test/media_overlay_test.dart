@@ -154,4 +154,33 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('peer search offers only available actions in a compact player', (tester) async {
+    var searches = 0;
+    var switches = 0;
+    await tester.pumpWidget(frame(SizedBox(
+      width:320,height:180,
+      child:MediaLoadingView(label:'Searching for peers',onSearch:()=>searches++,onNext:()=>switches++),
+    )));
+    expect(find.byType(Card), findsNothing);
+    expect(find.text('Retry'), findsNothing);
+    await tester.tap(find.text('Search again'));
+    await tester.tap(find.text('Next source'));
+    expect([searches,switches],[1,1]);
+    await tester.pumpWidget(frame(const MediaLoadingView(label:'Switching resources')));
+    expect(find.byType(FilledButton), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+  });
+
+  testWidgets('large text can scroll to peer actions', (tester) async {
+    await tester.pumpWidget(frame(MediaQuery(
+      data:const MediaQueryData(textScaler:TextScaler.linear(2)),
+      child:SizedBox(width:280,height:148,child:MediaLoadingView(
+        label:'Searching for peers',onSearch:(){},onNext:(){},
+      )),
+    )));
+    await tester.ensureVisible(find.text('Next source'));
+    await tester.pump();
+    expect(find.text('Next source').hitTestable(),findsOneWidget);
+  });
 }

@@ -748,7 +748,7 @@ class _PickerOptionsState<T> extends State<_PickerOptions<T>> {
         ),
       );
     } else if (matches.isEmpty) {
-      rows = Center(child: Text('No results found'.tl));
+      rows = AppEmptyView(icon: PhosphorIconsRegular.magnifyingGlass, text: 'No results found'.tl);
     } else {
       rows = ListView.builder(
         key: ValueKey(_query),
@@ -848,13 +848,13 @@ class OptionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final radius = BorderRadius.circular(AppRadius.sm);
+    final radius = BorderRadius.circular(AppRadius.md);
     return Semantics(
       selected: radio ? selected : null,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+        padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: 2),
         child: Material(
-          color: selected ? colors.primaryContainer : Colors.transparent,
+          color: selected ? colors.secondaryContainer : Colors.transparent,
           borderRadius: radius,
           child: InkWell(
             borderRadius: radius,
@@ -862,22 +862,12 @@ class OptionRow extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
               child: Padding(
-                padding: EdgeInsets.fromLTRB(math.max(0, leftPadding - AppSpacing.sm), 10, 16, 10),
+                padding: EdgeInsets.fromLTRB(math.max(0, leftPadding - AppSpacing.md), 10, 16, 10),
                 child: Row(
                   children: [
-                    if (radio) ...[
-                      Icon(
-                        selected
-                            ? PhosphorIconsRegular.radioButton
-                            : PhosphorIconsRegular.circle,
-                        color: selected ? colors.onPrimaryContainer : colors.onSurfaceVariant,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 16),
-                    ],
                     if (icon != null) ...[
                       IconTheme(
-                        data: IconThemeData(size: 20, color: colors.onSurfaceVariant),
+                        data: IconThemeData(size: 20, color: selected ? colors.onSecondaryContainer : colors.onSurfaceVariant),
                         child: icon is IconData ? Icon(icon as IconData) : icon as Widget,
                       ),
                       const SizedBox(width: 16),
@@ -886,11 +876,15 @@ class OptionRow extends StatelessWidget {
                       child: Text(
                         text,
                         style: ts.s14.copyWith(
-                          color: selected ? colors.onPrimaryContainer : colors.onSurface,
+                          color: selected ? colors.onSecondaryContainer : colors.onSurface,
                           fontWeight: selected ? FontWeight.w600 : null,
                         ),
                       ),
                     ),
+                    if (radio && selected) ...[
+                      const SizedBox(width: 12),
+                      Icon(PhosphorIconsRegular.check, size: 18, color: colors.onSecondaryContainer),
+                    ],
                   ],
                 ),
               ),
