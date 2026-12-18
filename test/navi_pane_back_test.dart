@@ -117,4 +117,130 @@ void main() {
     await tester.pumpAndSettle();
     expect(reports.last, isFalse);
   });
+
+  testWidgets('switching tabs mid-fling preserves scroll offset', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: NaviPane(
+          paneItems: [
+            PaneItemEntry(label: 'A', icon: Icons.home, activeIcon: Icons.home),
+            PaneItemEntry(label: 'B', icon: Icons.star, activeIcon: Icons.star),
+          ],
+          paneActions: const [],
+          pageBuilder: (page) => page == 0
+              ? ListView.builder(
+                  key: const PageStorageKey('list-0'),
+                  physics: const BouncingScrollPhysics(),
+                  itemCount: 100,
+                  itemExtent: 60,
+                  itemBuilder: (_, index) => Text('item $index'),
+                )
+              : const Text('page 1'),
+          observer: NaviObserver(),
+          navigatorKey: GlobalKey<NavigatorState>(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.fling(find.byType(ListView), const Offset(0, -500), 2000);
+    await tester.pump(const Duration(milliseconds: 50));
+
+    final listScrollable = find.descendant(
+      of: find.byType(ListView),
+      matching: find.byType(Scrollable),
+    );
+    final scrollableBefore = tester.state<ScrollableState>(listScrollable);
+    final offsetBeforeSwitch = scrollableBefore.position.pixels;
+    expect(scrollableBefore.position.isScrollingNotifier.value, isTrue);
+    expect(offsetBeforeSwitch, greaterThan(0));
+
+    final pane = tester.state<NaviPaneState>(find.byType(NaviPane));
+    pane.updatePage(1);
+    await tester.pump();
+    await tester.pump(AppDuration.tabExit + const Duration(milliseconds: 1));
+    await tester.pump();
+    expect(find.byType(ListView), findsNothing);
+    expect(find.text('page 1'), findsOneWidget);
+
+    pane.updatePage(0);
+    await tester.pumpAndSettle();
+    expect(find.byType(ListView), findsOneWidget);
+
+    final scrollableAfter = tester.state<ScrollableState>(listScrollable);
+    expect(
+      scrollableAfter.position.pixels,
+      greaterThanOrEqualTo(offsetBeforeSwitch),
+    );
+  });
+
+  testWidgets(
+    'switching tabs mid-fling preserves scroll offset with reduced motion',
+    (tester) async {
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: NaviPane(
+            paneItems: [
+              PaneItemEntry(
+                label: 'A',
+                icon: Icons.home,
+                activeIcon: Icons.home,
+              ),
+              PaneItemEntry(
+                label: 'B',
+                icon: Icons.star,
+                activeIcon: Icons.star,
+              ),
+            ],
+            paneActions: const [],
+            pageBuilder: (page) => page == 0
+                ? ListView.builder(
+                    key: const PageStorageKey('list-0'),
+                    physics: const BouncingScrollPhysics(),
+                    itemCount: 100,
+                    itemExtent: 60,
+                    itemBuilder: (_, index) => Text('item $index'),
+                  )
+                : const Text('page 1'),
+            observer: NaviObserver(),
+            navigatorKey: GlobalKey<NavigatorState>(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.fling(find.byType(ListView), const Offset(0, -500), 2000);
+      await tester.pump(const Duration(milliseconds: 50));
+
+      final listScrollable = find.descendant(
+        of: find.byType(ListView),
+        matching: find.byType(Scrollable),
+      );
+      final scrollableBefore = tester.state<ScrollableState>(listScrollable);
+      final offsetBeforeSwitch = scrollableBefore.position.pixels;
+      expect(scrollableBefore.position.isScrollingNotifier.value, isTrue);
+      expect(offsetBeforeSwitch, greaterThan(0));
+
+      final pane = tester.state<NaviPaneState>(find.byType(NaviPane));
+      pane.updatePage(1);
+      await tester.pump();
+      expect(find.byType(ListView), findsNothing);
+      expect(find.text('page 1'), findsOneWidget);
+
+      pane.updatePage(0);
+      await tester.pumpAndSettle();
+      expect(find.byType(ListView), findsOneWidget);
+
+      final scrollableAfter = tester.state<ScrollableState>(listScrollable);
+      expect(scrollableAfter.position.pixels, closeTo(offsetBeforeSwitch, 1.0));
+    },
+  );
 }
