@@ -85,6 +85,20 @@ void main() {
     expect(find.byType(ContentDialog), findsOneWidget);
   });
 
+  testWidgets('delete entries with a confirmation use the normal menu color', (tester) async {
+    await tester.pumpWidget(frame((context) => TextButton(
+      onPressed: () => showActionSheet(context, [
+        MenuEntry.delete(context, requiresConfirmation: true, onClick: () {}),
+      ]),
+      child: const Text('Open'),
+    )));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final color = Theme.of(tester.element(find.text('Delete'))).colorScheme.onSurface;
+    expect(tester.widget<Text>(find.text('Delete')).style!.color, color);
+    expect(tester.widget<Icon>(find.byIcon(PhosphorIconsRegular.trash)).color, color);
+  });
+
   testWidgets('action sheet pops before invoking an entry exactly once',
       (tester) async {
     var calls = 0;
@@ -98,7 +112,7 @@ void main() {
           showDialog<void>(context: context, builder: (_) => const ContentDialog(
             title: 'Opened action', content: Text('Action body')));
         }),
-        MenuEntry(text: 'Delete', color: Colors.red, onClick: () {}),
+        MenuEntry.delete(context, onClick: () {}),
       ], title: 'Item title'),
       child: const Text('Open'),
     ), observer: observer));
@@ -107,7 +121,9 @@ void main() {
     expect(find.text('Item title'), findsOneWidget);
     expect(find.text('View'), findsOneWidget);
     expect(find.text('Delete'), findsOneWidget);
-    expect(tester.widget<Text>(find.text('Delete')).style!.color, Colors.red);
+    final error = Theme.of(tester.element(find.text('Delete'))).colorScheme.error;
+    expect(tester.widget<Text>(find.text('Delete')).style!.color, error);
+    expect(tester.widget<Icon>(find.byIcon(PhosphorIconsRegular.trash)).color, error);
     expect(calls, 0);
     await tester.tap(find.text('View'));
     await tester.pumpAndSettle();

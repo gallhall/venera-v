@@ -19,6 +19,7 @@ import 'package:venera/pages/kazumi_rules_page.dart';
 import 'package:venera/pages/animeko_subs_page.dart';
 import 'package:venera/pages/webview.dart';
 import 'package:venera/pages/source_repo_page.dart';
+import 'package:venera/pages/source_health_page.dart';
 import 'package:venera/utils/io.dart';
 import 'package:venera/network/network_error.dart';
 import 'package:venera/utils/translations.dart';
@@ -240,6 +241,13 @@ class _BodyState extends State<_Body> {
       slivers: [
         SliverAppbar(title: Text('Comic Source'.tl), style: AppbarStyle.shadow),
         buildCard(context),
+        if (sources.isNotEmpty)
+          SliverToBoxAdapter(child: ListTile(
+            leading: const Icon(PhosphorIconsRegular.pulse),
+            title: Text('Source health check'.tl),
+            trailing: const Icon(PhosphorIconsRegular.caretRight),
+            onTap: () => showSubPage(context, const SourceHealthPage()),
+          )),
         SliverToBoxAdapter(
           child: ListTile(
             title: Text(
@@ -284,6 +292,7 @@ class _BodyState extends State<_Body> {
     showConfirmDialog(
       context: App.rootContext,
       title: "Delete".tl,
+      confirmText: 'Delete',
       content: "Delete comic source '@n' ?".tlParams({"n": source.name}),
       btnColor: context.colorScheme.error,
       onConfirm: () {
@@ -678,10 +687,7 @@ void _validatePages() {
   List categoryPages = appdata.settings['categories'];
   List networkFavorites = appdata.settings['favorites'];
 
-  var totalExplorePages = ComicSource.all()
-      .map((e) => e.explorePages.map((e) => e.title))
-      .expand((element) => element)
-      .toList();
+  explorePages = ExploreCatalog(ComicSource.all()).resolve(explorePages);
   var totalCategoryPages = ComicSource.all()
       .map((e) => e.categoryData?.key)
       .where((element) => element != null)
@@ -693,11 +699,6 @@ void _validatePages() {
       .map((e) => e!)
       .toList();
 
-  for (var page in List.from(explorePages)) {
-    if (!totalExplorePages.contains(page)) {
-      explorePages.remove(page);
-    }
-  }
   for (var page in List.from(categoryPages)) {
     if (!totalCategoryPages.contains(page)) {
       categoryPages.remove(page);
@@ -1033,8 +1034,8 @@ class _ComicSourceCardState extends State<_ComicSourceCard> {
                         MenuEntry(text: 'Update'.tl, icon: PhosphorIconsRegular.arrowsClockwise,
                           color: hasUpdate ? context.colorScheme.primary : null,
                           onClick: () => widget.update(source)),
-                        MenuEntry(text: 'Delete'.tl, icon: PhosphorIconsRegular.trash,
-                          color: context.colorScheme.error,
+                        MenuEntry.delete(context,
+                          requiresConfirmation: true,
                           onClick: () => widget.delete(source)),
                       ],
                     ),

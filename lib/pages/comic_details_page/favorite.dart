@@ -367,7 +367,7 @@ class _NetworkSectionState extends State<_NetworkSection> {
                       });
                       widget.onFavorite(!isFavorite);
                       App.rootContext.showMessage(
-                        message: isFavorite ? "Removed".tl : "Added".tl,
+                        message: isFavorite ? "Deleted".tl : "Added".tl,
                       );
                       if (appdata.settings['autoCloseFavoritePanel'] ?? false) {
                         context.pop();
@@ -633,7 +633,7 @@ class _LocalSectionState extends State<_LocalSection> {
   }
 }
 
-/// Small Add / Remove button on a folder row; Material handles hover,
+/// Small Add / Delete button on a folder row; Material handles hover,
 /// focus and pressed states in both themes.
 class _HoverButton extends StatelessWidget {
   const _HoverButton({
@@ -668,7 +668,7 @@ class _HoverButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppRadius.md),
         ),
       ),
-      child: Text(isFavorite ? "Remove".tl : "Add".tl),
+      child: Text(isFavorite ? "Delete".tl : "Add".tl),
     );
   }
 }

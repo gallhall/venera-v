@@ -90,7 +90,9 @@ class CommentTarget {
 bool shouldBlockComment(Comment comment) {
   var words = appdata.settings['blockedCommentWords'] as List;
   var content = comment.content.toLowerCase();
-  return words.any((word) => content.contains(word.toString().toLowerCase()));
+  return words.whereType<String>().any(
+    (word) => word.trim().isNotEmpty && content.contains(word.toLowerCase()),
+  );
 }
 
 Widget _chapterHeading(CommentTarget target) => Column(

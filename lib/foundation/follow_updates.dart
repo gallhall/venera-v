@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'package:venera/foundation/bangumi/bangumi.dart';
 import 'package:venera/foundation/favorites.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/utils/channel.dart';
@@ -11,10 +12,59 @@ class ComicUpdateResult {
   ComicUpdateResult(this.updated, this.errorMessage);
 }
 
+Future<ComicUpdateResult> updateBangumiFavorite(
+  FavoriteItemWithUpdateInfo c,
+  String folder, {
+  Future<List<BangumiEpisode>> Function(int subjectId)? loadEpisodes,
+  DateTime? now,
+}) async {
+  final subjectId = bangumiSubjectIdFromHistory(c.id);
+  if (subjectId == null) return ComicUpdateResult(false, null);
+  if (loadEpisodes == null && !LocalFavoritesManager().isInitialized) {
+    return ComicUpdateResult(false, null);
+  }
+  try {
+    final episodes =
+        await (loadEpisodes ?? BangumiManager().api.episodes)(subjectId);
+    final d = now ?? DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final today = '${d.year}-${two(d.month)}-${two(d.day)}';
+    BangumiEpisode? latest;
+    for (final episode in episodes) {
+      if (episode.type != 0 || episode.airdate.isEmpty) continue;
+      if (episode.airdate.compareTo(today) > 0) continue;
+      if (latest == null ||
+          episode.airdate.compareTo(latest.airdate) > 0 ||
+          (episode.airdate == latest.airdate && episode.sort > latest.sort)) {
+        latest = episode;
+      }
+    }
+    if (latest == null) {
+      LocalFavoritesManager().updateCheckTime(folder, c.id, c.type);
+      return ComicUpdateResult(false, null);
+    }
+    final updateTime = '${latest.airdate}-${latest.number}';
+    if (updateTime != c.updateTime) {
+      LocalFavoritesManager().updateUpdateTime(
+        folder,
+        c.id,
+        c.type,
+        updateTime,
+      );
+      return ComicUpdateResult(true, null);
+    }
+    LocalFavoritesManager().updateCheckTime(folder, c.id, c.type);
+    return ComicUpdateResult(false, null);
+  } catch (e, s) {
+    Log.error('Check Bangumi Updates', e, s);
+    return ComicUpdateResult(false, e.toString());
+  }
+}
+
 Future<ComicUpdateResult> updateComic(
     FavoriteItemWithUpdateInfo c, String folder) async {
   if (c.type.isBangumi) {
-    return ComicUpdateResult(false, null);
+    return updateBangumiFavorite(c, folder);
   }
   int retries = 3;
   while (true) {
@@ -105,7 +155,7 @@ void updateFolderBase(
   var comicsToUpdate = <FavoriteItemWithUpdateInfo>[];
 
   for (var comic in comics) {
-    if (comic.type.isBangumi || comic.type.comicSource?.isEnabled == false) {
+    if (!comic.type.isBangumi && comic.type.comicSource?.isEnabled == false) {
       current++;
       stream.add(UpdateProgress(total, current, errors, updated));
       continue;

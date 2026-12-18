@@ -67,6 +67,36 @@ class NaviPane extends StatefulWidget {
 
 typedef NaviItemTapListener = void Function(int);
 
+/// Listen only while this page is mounted. Returning from a different
+/// destination must restore the scroll position instead of resetting it.
+mixin MainPageScroll<T extends StatefulWidget> on State<T> {
+  final scrollController = ScrollController();
+  NaviPaneState? _pane;
+  int get navigationIndex;
+  bool get activeTab => true;
+
+  void _onNavigationTap(int index) {
+    if (index == navigationIndex && index == _pane?.currentPage &&
+        activeTab && scrollController.positions.length == 1) {
+      AppMotion.scrollTo(context, scrollController, 0);
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _pane = context.findAncestorStateOfType<NaviPaneState>();
+    _pane?.addNaviItemTapListener(_onNavigationTap);
+  }
+
+  @override
+  void dispose() {
+    _pane?.removeNaviItemTapListener(_onNavigationTap);
+    scrollController.dispose();
+    super.dispose();
+  }
+}
+
 class NaviPaneState extends State<NaviPane>
     with SingleTickerProviderStateMixin {
   bool _canPop = true;

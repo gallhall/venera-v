@@ -508,3 +508,16 @@ class FileSelectResult {
 
   String get name => File(path).name;
 }
+
+/// Inno Setup places its uninstall data next to the executable.
+Future<bool> isWindowsInstallerBuild() {
+  final directory = File(Platform.resolvedExecutable).parent;
+  return directory.list().any(
+    (entry) =>
+        entry is File &&
+        RegExp(
+          r'^unins\d{3}\.dat$',
+          caseSensitive: false,
+        ).hasMatch(p.basename(entry.path)),
+  );
+}

@@ -319,15 +319,14 @@ abstract final class SourceInstallation {
 }
 
 void _includePages(ComicSource source) {
-  var explorePages = appdata.settings['explore_pages'];
+  final explorePages = ExploreCatalog([...ComicSource.all(), source])
+      .resolve(appdata.settings['explore_pages'], keepUnknown: true);
   var categoryPages = appdata.settings['categories'];
   var networkFavorites = appdata.settings['favorites'];
 
   if (source.explorePages.isNotEmpty) {
     for (var page in source.explorePages) {
-      if (!explorePages.contains(page.title)) {
-        explorePages.add(page.title);
-      }
+      explorePages.add(ExploreCatalog.id(source.key, page.title));
     }
   }
   if (source.categoryData != null &&

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -30,17 +31,22 @@ class Appdata with Init {
 
   var searchHistory = <String>[];
 
-  bool _isSavingData = false;
+  Future<void>? _writeLock;
 
   Future<T> withDataWriteLock<T>(Future<T> Function() write) async {
-    while (_isSavingData) {
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-    }
-    _isSavingData = true;
+    final prev = _writeLock;
+    final completer = Completer<void>();
+    _writeLock = completer.future;
     try {
+      if (prev != null) {
+        await prev.catchError((Object _) {});
+      }
       return await write();
     } finally {
-      _isSavingData = false;
+      completer.complete();
+      if (identical(_writeLock, completer.future)) {
+        _writeLock = null;
+      }
     }
   }
 
@@ -171,17 +177,11 @@ class Appdata with Init {
 
   void writeImplicitData() {
     final file = File(FilePath.join(App.dataPath, 'implicitData.json'));
-    _pendingImplicitWrites = _pendingImplicitWrites.then((_) async {
-      while (_isSavingData) {
-        await Future<void>.delayed(const Duration(milliseconds: 20));
-      }
-      _isSavingData = true;
+    _pendingImplicitWrites = withDataWriteLock(() async {
       try {
         await writeStringAtomically(file, jsonEncode(implicitData));
       } catch (error, stack) {
         Log.error('Appdata', 'Could not save implicit data: $error', stack);
-      } finally {
-        _isSavingData = false;
       }
     });
   }
@@ -270,16 +270,24 @@ class Settings with ChangeNotifier {
   final _data = <String, dynamic>{
     'comicDisplayMode': 'detailed', // detailed, brief
     'comicTileScale': 1.00, // 0.75-1.25
-    'color': 'system', // red, pink, purple, green, orange, blue
+    'color': 'system', // red, pink, purple, green, orange, blue, custom
+    'customThemeColor': 0xFF2196F3,
+    'fontSizeScale': 1.0, // 0.85 - 1.15
+    'uiCornerRadius': 'standard', // sharp, standard, rounded
     'pureBlackDarkMode': false,
     'theme_mode': 'system', // light, dark, system
     'newFavoriteAddTo': 'end', // start, end
     'moveFavoriteAfterRead': 'none', // none, end, start
     'proxy': 'system', // direct, system, proxy string
     'explore_pages': [],
+    'explorePageOrder': [],
+    'showBangumiTrendingInExplore': true,
+    'homeSectionOrder': <String>[],
+    'hiddenHomeSections': <String>[],
     'categories': [],
     'favorites': [],
     'searchSources': null,
+    'smartSortSearchSources': false,
     'syncedVideoSearchMigrated': false,
     'showFavoriteStatusOnTile': true,
     'showHistoryStatusOnTile': false,
@@ -298,6 +306,7 @@ class Settings with ChangeNotifier {
     'language': 'system', // system, zh-CN, zh-TW, en-US
     'cacheSize': 2048, // in MB
     'downloadThreads': 5,
+    'downloadAutoRetry': true,
     'desktopDownloadClose': 'ask', // unset choice: ask, minimize, quit
     'videoDownloadQuality': 'highest', // last picked, [VideoQuality.options]
     'enableLongPressToZoom': true,
@@ -325,6 +334,8 @@ class Settings with ChangeNotifier {
     'kazumiRuleRepoUrl': '', // empty for KazumiSource.defaultRepoUrl
     'preloadImageCount': 4,
     'followUpdatesFolder': null,
+    'followUpdateReminders': false,
+    'bangumiUpdateReminders': true,
     'initialPage': '0',
     'comicListDisplayMode': 'paging', // paging, continuous
     'showPageNumberInReader': true,
@@ -342,6 +353,9 @@ class Settings with ChangeNotifier {
     'showChapterComments': true, // show chapter comments in reader
     'showChapterCommentsAtEnd':
         false, // show chapter comments at end of chapter
+    'videoSeekSeconds': 10,
+    'videoHoldSpeed': 2.0,
+    'videoHideSeconds': 3,
     'videoPlaybackRate': 1.0, // last speed picked in the player
     'videoFit': 'contain', // contain, cover, fill
     'videoAutoSwitch': true,
@@ -406,6 +420,12 @@ class Settings with ChangeNotifier {
     if (key != "dataVersion") {
       notifyListeners();
     }
+  }
+
+  /// Publish a reordered list and its visibility flags in one notification.
+  void updateLayout(Map<String, Object> values) {
+    _data.addAll(values);
+    notifyListeners();
   }
 
   /// Registers newly installed sources with this device's search selection.

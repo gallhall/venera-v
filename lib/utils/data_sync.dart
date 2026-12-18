@@ -398,13 +398,35 @@ class DataSync with ChangeNotifier {
     return const Res(true);
   }
 
-  Future<Res<bool>> downloadData({bool allowOlder = false}) async {
+  Future<List<BackupChoice>> listBackups() async {
+    final config = _validateConfig();
+    final account = _account;
+    if (config == null || account == null) throw 'Invalid WebDAV configuration';
+    final client = _testClient ?? _backupClient(config);
+    final files = await WebDavBackupFile.list(client);
+    if (_account != account) throw 'WebDAV account changed'.tl;
+    return [for (final file in files.reversed) BackupChoice._(account, file)];
+  }
+
+  Future<void> deleteBackup(BackupChoice selected) async {
+    final config = _validateConfig();
+    final account = _account;
+    if (config == null || account == null) throw 'Invalid WebDAV configuration';
+    if (selected._account != account) throw 'WebDAV account changed'.tl;
+    final client = _testClient ?? _backupClient(config);
+    await client.remove(selected.file.name);
+  }
+
+  Future<Res<bool>> downloadData({
+    bool allowOlder = false,
+    BackupChoice? selected,
+  }) async {
     final account = _account;
     if (SyncService.restoringBackup) return const Res(false);
     while (_active != null) {
       await _active!.future;
     }
-    if (account != _account || SyncService.restoringBackup) {
+    if (account != _account || (selected != null && selected._account != account) || SyncService.restoringBackup) {
       return const Res(false);
     }
     _active = Completer<void>();
@@ -425,7 +447,8 @@ class DataSync with ChangeNotifier {
       try {
         final files = await WebDavBackupFile.list(client);
         if (files.isEmpty) throw 'No data file found';
-        final backup = files.last;
+        final backup = selected == null ? files.last : files.where(selected.matches).firstOrNull;
+        if (backup == null) throw 'Backup changed. Refresh the list.'.tl;
         final currentVersion = appdata.settings['dataVersion'];
         final version = backup.version;
         if (!allowOlder &&
@@ -438,6 +461,9 @@ class DataSync with ChangeNotifier {
         return await AppCaches().withTemporaryDirectory((directory) async {
           final localFile = directory.joinFile('backup.venera');
           await client.read2File(backup.name, localFile.path);
+          if (account != _account || (selected != null && backup.size != null && localFile.lengthSync() != backup.size)) {
+            throw 'Backup changed. Refresh the list.'.tl;
+          }
           final applied = await importAppData(
             localFile,
             checkVersion: !allowOlder,
@@ -458,4 +484,14 @@ class DataSync with ChangeNotifier {
       notifyListeners();
     }
   }
+}
+
+class BackupChoice {
+  const BackupChoice._(this._account, this.file);
+  final String _account;
+  final WebDavBackupFile file;
+
+  bool matches(WebDavBackupFile current) =>
+      file.name == current.name && file.size == current.size &&
+      file.modified == current.modified;
 }

@@ -144,6 +144,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
               showConfirmDialog(
                 context: context,
                 title: "Delete".tl,
+                confirmText: 'Delete',
                 content: "Delete @a images?".tlParams({
                   'a': selectedImageFavorites.length,
                 }),

@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show ChangeNotifier;
 import 'package:sqlite3/sqlite3.dart';
+import 'package:venera/foundation/bangumi/bangumi.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/duration_records.dart';
@@ -16,7 +17,6 @@ import 'package:venera/foundation/image_provider/image_favorites_provider.dart';
 import 'package:venera/foundation/local.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/sync/local/sync_hooks.dart';
-import 'package:venera/utils/channel.dart';
 import 'package:venera/utils/database.dart';
 import 'package:venera/utils/ext.dart';
 import 'package:venera/utils/translations.dart';
@@ -534,11 +534,13 @@ void clearUnfavoritedHistory() {
     notifyListeners();
   }
 
+  void refreshBlockedItems() => notifyListeners();
+
   /// Refresh history info from comic source.
   /// Fetches the latest cover, title and subtitle from the source.
   /// Keeps the reading progress (ep, page, etc.).
   Future<bool> refreshHistoryInfo(History history) async {
-    if (history.sourceKey == 'local' || history.type.isBangumi) {
+    if (history.sourceKey == 'local') {
       // Local comics don't need refresh
       return false;
     }
@@ -546,137 +548,105 @@ void clearUnfavoritedHistory() {
     return await _refreshSingleHistory(history);
   }
 
-  /// Internal method to refresh a single history
-  /// Retries up to 3 times on failure with 2 second delay between retries
-  Future<bool> _refreshSingleHistory(History history) async {
-    var comicSource = ComicSource.find(history.sourceKey);
-    if (comicSource == null || comicSource.loadComicInfo == null) {
+  Future<bool> _refreshSingleHistory(History history, {bool Function()? cancelled}) async {
+    if (cancelled?.call() == true) return false;
+    if (history.type.isBangumi) {
+      return refreshBangumiHistory(history, BangumiManager().api.subject, cancelled: cancelled);
+    }
+    final load = ComicSource.find(history.sourceKey)?.loadComicInfo;
+    if (load == null) return false;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      if (cancelled?.call() == true) return false;
+      try {
+        final result = await load(history.id);
+        if (cancelled?.call() == true) return false;
+        if (result.success) {
+          final info = result.data;
+          return _saveMetadata(history, info.title, info.subTitle ?? '', info.cover);
+        }
+      } catch (e, s) {
+        Log.error('History', 'Exception while refreshing history info: $e\n$s');
+      }
+      if (cancelled?.call() == true) return false;
+      if (attempt < 2) await Future.delayed(const Duration(seconds: 2));
+    }
+    return false;
+  }
+
+  Future<bool> refreshBangumiHistory(
+    History history,
+    Future<BangumiSubject> Function(int) load, {
+    bool Function()? cancelled,
+  }) async {
+    final id = bangumiSubjectIdFromHistory(history.id);
+    if (!history.type.isBangumi || id == null) return false;
+    try {
+      final subject = await load(id);
+      if (cancelled?.call() == true) return false;
+      if (subject.id != id || subject.displayName.trim().isEmpty) return false;
+      return _saveMetadata(history, subject.displayName, history.subtitle, subject.image);
+    } catch (e, s) {
+      Log.error('History', 'Bangumi refresh failed: $e\n$s');
       return false;
     }
-
-    int retries = 3;
-    while (true) {
-      try {
-        var res = await comicSource.loadComicInfo!(history.id);
-        if (res.error) {
-          await Future.delayed(const Duration(seconds: 2));
-          retries--;
-          if (retries == 0) {
-            return false;
-          }
-          continue;
-        }
-
-        var comicDetails = res.data;
-        // Update history info while keeping reading progress
-        var updatedHistory = History.fromMap({
-          'type': history.type.value,
-          'time': history.time.millisecondsSinceEpoch,
-          'title': comicDetails.title,
-          'subtitle': comicDetails.subTitle ?? '',
-          'cover': comicDetails.cover,
-          'ep': history.ep,
-          'page': history.page,
-          'id': history.id,
-          'readEpisode': history.readEpisode.toList(),
-          'max_page': history.maxPage,
-        });
-        updatedHistory.group = history.group;
-
-        addHistory(updatedHistory);
-        return true;
-      } catch (e, s) {
-        Log.error("History", "Exception while refreshing history info: $e\n$s");
-        await Future.delayed(const Duration(seconds: 2));
-        retries--;
-        if (retries == 0) {
-          return false;
-        }
-      }
-    }
   }
 
-  /// Refresh all histories from comic sources.
-  /// Returns a stream with progress updates.
-  /// From e0ea449c.
-  Stream<RefreshProgress> refreshAllHistoriesStream() {
-    var controller = StreamController<RefreshProgress>();
-    _refreshAllHistoriesBase(controller);
-    return controller.stream;
-  }
-
-  void _refreshAllHistoriesBase(
-    StreamController<RefreshProgress> controller,
-  ) async {
-    var histories = getAll();
-    int total = histories.length;
-    int current = 0;
-    int success = 0;
-    int failed = 0;
-    int skipped = 0;
-
-    controller.add(RefreshProgress(total, current, success, failed, skipped));
-
-    var historiesToRefresh = <History>[];
-    for (var history in histories) {
-      if (history.sourceKey == 'local' || history.type.isBangumi) {
-        skipped++;
-        current++;
-        controller.add(RefreshProgress(total, current, success, failed, skipped));
-        continue;
-      }
-      historiesToRefresh.add(history);
-    }
-
-    total = historiesToRefresh.length;
-    current = 0;
-    controller.add(RefreshProgress(total, current, success, failed, skipped));
-
-    var channel = Channel<History>(10);
-
-    () async {
-      var c = 0;
-      for (var history in historiesToRefresh) {
-        await channel.push(history);
-        c++;
-        if (c % 5 == 0) {
-          var delay = c % 100 + 1;
-          if (delay > 10) {
-            delay = 10;
-          }
-          await Future.delayed(Duration(seconds: delay));
-        }
-      }
-      channel.close();
-    }();
-
-    var updateFutures = <Future>[];
-    for (var i = 0; i < 5; i++) {
-      var f = () async {
-        while (true) {
-          var history = await channel.pop();
-          if (history == null) {
-            break;
-          }
-          var result = await _refreshSingleHistory(history);
-          current++;
-          if (result) {
-            success++;
-          } else {
-            failed++;
-          }
-          controller.add(
-            RefreshProgress(total, current, success, failed, skipped),
-          );
-        }
-      }();
-      updateFutures.add(f);
-    }
-
-    await Future.wait(updateFutures);
-
+  // Playback may have advanced or the user may have deleted the item while
+  // the request was pending. Only change metadata on a still-existing row.
+  bool _saveMetadata(History history, String title, String subtitle, String cover) {
+    if (!isInitialized) return false;
+    _db.execute(
+      "UPDATE history SET title = ?, subtitle = ?, cover = coalesce(nullif(?, ''), cover) "
+      "WHERE id = ? AND type = ?",
+      [title, subtitle, cover, history.id, history.type.value],
+    );
+    if (_db.updatedRows == 0) return false;
+    cachedHistories.remove(history.id);
     notifyListeners();
-    controller.close();
+    return true;
+  }
+
+  /// Stop scheduling and discard outstanding responses when the dialog closes.
+  Stream<RefreshProgress> refreshAllHistoriesStream({bool Function()? cancelled}) {
+    late final StreamController<RefreshProgress> controller;
+    bool stopped() => !controller.hasListener || cancelled?.call() == true;
+
+    Future<void> run() async {
+      try {
+        final histories = getAll();
+        final total = histories.length;
+        histories.removeWhere((h) => h.sourceKey == 'local');
+        final skipped = total - histories.length;
+        int current = skipped, success = 0, failed = 0;
+        void report() => controller.add(
+          RefreshProgress(total, current, success, failed, skipped),
+        );
+        report();
+        for (var start = 0; start < histories.length && !stopped(); start += 5) {
+          final batch = histories.skip(start).take(5);
+          await Future.wait(batch.map((history) async {
+            final ok = await _refreshSingleHistory(history, cancelled: stopped);
+            if (stopped()) return;
+            current++;
+            if (ok) {
+              success++;
+            } else {
+              failed++;
+            }
+            report();
+          }));
+          if (!stopped() && start + 5 < histories.length) {
+            final delay = min((start + 5) % 100 + 1, 10);
+            await Future<void>.delayed(Duration(seconds: delay));
+          }
+        }
+      } finally {
+        await controller.close();
+      }
+    }
+
+    controller = StreamController<RefreshProgress>(onListen: run);
+    return controller.stream;
   }
 }
 

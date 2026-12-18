@@ -4,6 +4,8 @@ import "package:venera/components/components.dart";
 import "package:venera/foundation/app.dart";
 import "package:venera/foundation/appdata.dart";
 import "package:venera/foundation/comic_source/comic_source.dart";
+import "package:venera/foundation/comic_source/source_speed.dart";
+import "package:venera/foundation/res.dart";
 import "package:venera/pages/search_result_page.dart";
 import "package:venera/pages/comic_details_page/comic_page.dart";
 import "package:venera/utils/translations.dart";
@@ -36,9 +38,11 @@ class _AggregatedSearchPageState extends State<AggregatedSearchPage> {
     findSources();
     appdata.settings.addListener(onSourcesChanged);
     _keyword = widget.keyword;
+    if (_keyword.trim().isNotEmpty) appdata.addSearchHistory(_keyword);
     controller = SearchBarController(
       currentText: widget.keyword,
       onSearch: (text) {
+        if (text.trim().isNotEmpty) appdata.addSearchHistory(text);
         setState(() {
           _keyword = text;
         });
@@ -66,6 +70,9 @@ class _AggregatedSearchPageState extends State<AggregatedSearchPage> {
     sources = keys.map((e) => ComicSource.find(e)!).toList();
     if (sources.any((e) => e.isVideoSource)) {
       sources.removeWhere((e) => !e.isVideoSource);
+    }
+    if (appdata.settings['smartSortSearchSources'] == true) {
+      sources = SourceSpeedRegistry().sortBySpeed(sources, (s) => s.key);
     }
   }
 
@@ -143,8 +150,20 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
     var options = (data.searchOptions ?? [])
         .map((e) => e.defaultValue)
         .toList();
-    if (data.loadPage != null) {
-      var res = await data.loadPage!(widget.keyword, 1, options);
+    final Future<Res<List<Comic>>> Function()? request = data.loadPage != null
+        ? () => data.loadPage!(widget.keyword, 1, options)
+        : data.loadNext != null
+        ? () => data.loadNext!(widget.keyword, null, options)
+        : null;
+    if (request == null) return;
+    final watch = Stopwatch()..start();
+    try {
+      final res = await request();
+      SourceSpeedRegistry().record(
+        widget.source.key,
+        elapsedMs: watch.elapsedMilliseconds,
+        ok: !res.error,
+      );
       if (!mounted) {
         return;
       }
@@ -159,22 +178,19 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
           isLoading = false;
         });
       }
-    } else if (data.loadNext != null) {
-      var res = await data.loadNext!(widget.keyword, null, options);
+    } catch (e) {
+      SourceSpeedRegistry().record(
+        widget.source.key,
+        elapsedMs: watch.elapsedMilliseconds,
+        ok: false,
+      );
       if (!mounted) {
         return;
       }
-      if (!res.error) {
-        setState(() {
-          comics = res.data;
-          isLoading = false;
-        });
-      } else {
-        setState(() {
-          error = res.errorMessage ?? "Unknown error".tl;
-          isLoading = false;
-        });
-      }
+      setState(() {
+        error = e.toString();
+        isLoading = false;
+      });
     }
   }
 

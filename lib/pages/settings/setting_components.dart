@@ -258,6 +258,7 @@ class _MultiPagesFilter extends StatefulWidget {
     required this.settingsIndex,
     required this.pages,
     this.visiblePagesOnly = false,
+    this.showSpeedTools = false,
   });
 
   final String title;
@@ -267,6 +268,7 @@ class _MultiPagesFilter extends StatefulWidget {
   // key - name
   final Map<String, String> pages;
   final bool visiblePagesOnly;
+  final bool showSpeedTools;
 
   @override
   State<_MultiPagesFilter> createState() => _MultiPagesFilterState();
@@ -275,11 +277,12 @@ class _MultiPagesFilter extends StatefulWidget {
 class _MultiPagesFilterState extends State<_MultiPagesFilter> {
   late List<String> keys;
   List<String>? initialVisibleKeys;
+  bool testingSpeed = false;
 
   @override
   void initState() {
     keys = List.from(appdata.settings[widget.settingsIndex]);
-    keys.remove("");
+    keys.removeWhere((key) => key.isEmpty);
     if (widget.visiblePagesOnly) {
       keys.retainWhere(widget.pages.containsKey);
       initialVisibleKeys = List.of(keys);
@@ -289,10 +292,10 @@ class _MultiPagesFilterState extends State<_MultiPagesFilter> {
 
   @override
   void dispose() {
+    final config = widget;
+    scrollController.dispose();
+    Future.microtask(() => updateSetting(config));
     super.dispose();
-    Future.microtask(() {
-      updateSetting();
-    });
   }
 
   var reorderWidgetKey = UniqueKey();
@@ -342,7 +345,18 @@ class _MultiPagesFilterState extends State<_MultiPagesFilter> {
     return SubPage(
       title: widget.title,
       actions: [
-        if (keys.length < widget.pages.length)
+        if (widget.showSpeedTools && keys.isNotEmpty)
+          TextButton.icon(
+            onPressed: testingSpeed ? null : runSpeedTestAndSort,
+            icon: testingSpeed
+                ? const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(PhosphorIconsRegular.gauge),
+            label: Text('Speed test & sort'.tl),
+          ),
+        if (widget.pages.keys.any((key) => !keys.contains(key)))
           TextButton.icon(
             label: Text("Add".tl),
             icon: const Icon(PhosphorIconsRegular.plus),
@@ -351,6 +365,34 @@ class _MultiPagesFilterState extends State<_MultiPagesFilter> {
       ],
       body: view,
     );
+  }
+
+  Future<void> runSpeedTestAndSort() async {
+    if (testingSpeed) return;
+    setState(() => testingSpeed = true);
+    try {
+      final targets = [
+        for (final key in keys)
+          if (ComicSource.find(key) case final source?) source,
+      ];
+      await measureSearchSources(
+        targets,
+        cancelled: () => !mounted,
+        onResult: (_, _) {
+          if (mounted) setState(() {});
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        keys = SourceSpeedRegistry().sortBySpeed(keys, (k) => k);
+      });
+      updateSetting(widget);
+      if (widget.visiblePagesOnly) {
+        initialVisibleKeys = List.of(keys);
+      }
+    } finally {
+      if (mounted) setState(() => testingSpeed = false);
+    }
   }
 
   Widget buildItem(String key) {
@@ -363,12 +405,23 @@ class _MultiPagesFilterState extends State<_MultiPagesFilter> {
             keys.remove(key);
           });
         },
+        color: Theme.of(context).colorScheme.error,
         icon: const Icon(PhosphorIconsRegular.trash),
       ),
     );
 
+    final speed = widget.showSpeedTools ? SourceSpeedRegistry()[key] : null;
+    final colors = Theme.of(context).colorScheme;
     return ListTile(
       title: Text(widget.pages[key] ?? "(Invalid) $key"),
+      subtitle: speed == null
+          ? null
+          : Text(
+              speed.ok ? '${speed.elapsedMs} ms' : 'Failed'.tl,
+              style: ts.s12.copyWith(
+                color: speed.ok ? colors.primary : colors.error,
+              ),
+            ),
       key: Key(key),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -452,16 +505,16 @@ class _MultiPagesFilterState extends State<_MultiPagesFilter> {
     );
   }
 
-  void updateSetting() {
+  void updateSetting(_MultiPagesFilter config) {
     var updated = keys;
-    if (widget.visiblePagesOnly) {
+    if (config.visiblePagesOnly) {
       if (listEquals(initialVisibleKeys, keys)) return;
-      final configured = List<String>.from(appdata.settings[widget.settingsIndex]);
+      final configured = List<String>.from(appdata.settings[config.settingsIndex]);
       final remaining = keys.iterator;
       // The same setting supplies animation sources to Bangumi playback.
       updated = [
         for (final key in configured)
-          if (!widget.pages.containsKey(key))
+          if (!config.pages.containsKey(key))
             key
           else if (remaining.moveNext())
             remaining.current,
@@ -470,7 +523,7 @@ class _MultiPagesFilterState extends State<_MultiPagesFilter> {
         updated.add(remaining.current);
       }
     }
-    appdata.settings[widget.settingsIndex] = updated;
+    appdata.settings[config.settingsIndex] = updated;
     appdata.saveData();
   }
 }
@@ -480,6 +533,7 @@ class _CallbackSetting extends StatelessWidget {
     required _Item item,
     required this.callback,
     required this.actionTitle,
+    this.destructive = false,
     this.subtitle,
   }) : title = item.label, super(key: item.key);
 
@@ -490,6 +544,7 @@ class _CallbackSetting extends StatelessWidget {
   final VoidCallback callback;
 
   final String actionTitle;
+  final bool destructive;
 
   @override
   Widget build(BuildContext context) {
@@ -497,6 +552,10 @@ class _CallbackSetting extends StatelessWidget {
       title: Text(title),
       subtitle: subtitle == null || subtitle!.isEmpty ? null : Text(subtitle!),
       trailing: FilledButton.tonal(
+        style: destructive ? FilledButton.styleFrom(
+          foregroundColor: context.colorScheme.error,
+          backgroundColor: context.colorScheme.errorContainer,
+        ) : null,
         onPressed: callback,
         child: Text(actionTitle),
       ).minimumHeight(28),

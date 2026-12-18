@@ -112,6 +112,53 @@ void main() {
     expect(q.isDownloading('b', ComicType.local), isTrue);
   });
 
+  test('adding or removing a task does not restart a paused queue', () {
+    final a = task('a'), b = task('b');
+    q.add(a);
+    q.pauseAll();
+    q.add(b);
+    expect(running(), isEmpty);
+    expect(q.hasActiveDownloads, isFalse);
+    a.cancel();
+    expect(running(), isEmpty);
+    q.resumeAll();
+    expect(running(), ['b']);
+  });
+
+  test('manual pauses skip one comic, resuming waits for the active one', () {
+    final a = task('a'), b = task('b'), c = task('c'), v = task('v', video: true);
+    q..add(a)..add(b)..add(c)..add(v);
+    q.pauseTask(b);
+    q.pauseTask(a);
+    expect(running(), ['c', 'v']);
+    expect(q.isQueued(b), isFalse);
+    q.resumeTask(a);
+    expect(q.isQueued(a), isTrue);
+    expect(running(), ['c', 'v']);
+    q.complete(c);
+    expect(running(), ['a', 'v']);
+    q.complete(a);
+    expect(running(), ['v']);
+    q.resumeTask(b);
+    expect(running(), ['b', 'v']);
+  });
+
+  test('failure advances and retry does not resume manually paused works', () async {
+    final a = task('a'), b = task('b'), c = task('c');
+    q..add(a)..add(b)..add(c);
+    q.pauseTask(b);
+    a..pause()..error = true..ping();
+    await Future<void>.delayed(Duration.zero);
+    expect(running(), ['c']);
+    q.retryFailedComics();
+    expect(q.isQueued(a), isTrue);
+    expect(q.isQueued(b), isFalse);
+    q.complete(c);
+    expect(running(), ['a']);
+    q.complete(a);
+    expect(running(), isEmpty);
+  });
+
   test('pause and continue all keep comic ordering and parallel videos', () {
     var a = task('a'), b = task('b'), v = task('v', video: true);
     q..add(a)..add(b)..add(v);
@@ -135,6 +182,7 @@ void main() {
     a.pause();
     expect(q.hasActiveDownloads, isFalse);
     q.add(task('b'));
+    q.resumeSerial();
     a..pause()..error = true;
     expect(q.hasActiveDownloads, isTrue);
     q.pauseAll();

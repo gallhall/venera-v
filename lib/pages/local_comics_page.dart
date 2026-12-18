@@ -20,6 +20,22 @@ import 'package:venera/utils/translations.dart';
 import 'package:zip_flutter/zip_flutter.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
+class LocalSelection {
+  LocalSelection(Iterable<LocalComic> items) {
+    for (final item in items) {
+      (item.isVideo ? videos : comics).add(item);
+    }
+  }
+
+  final videos = <LocalComic>[];
+  final comics = <LocalComic>[];
+
+  String get title => mediaSelectionTitle(comics.length, videos.length);
+}
+
+String _deletePartsTitle(LocalComic comic) =>
+    (comic.isVideo ? 'Delete episodes' : 'Delete Chapters').tl;
+
 class LocalComicsPage extends StatefulWidget {
   const LocalComicsPage({super.key});
 
@@ -87,29 +103,16 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
     update();
   }
 
-  Widget buildMultiSelectMenu() {
+  Widget buildMultiSelectMenu(LocalSelection selection) {
     return MenuButton(entries: [
-      MenuEntry(
-        icon: PhosphorIconsRegular.trash,
-        text: "Delete".tl,
-        onClick: () {
-          deleteComics(selectedComics.keys.toList()).then((value) {
-            if (value) {
-              setState(() {
-                multiSelectMode = false;
-                selectedComics.clear();
-              });
-            }
-          });
-        },
-      ),
-      MenuEntry(
-        icon: PhosphorIconsRegular.bookmarkSimple,
-        text: "Add to favorites".tl,
-        onClick: () {
-          addFavorite(selectedComics.keys.toList());
-        },
-      ),
+      if (selectedComics.isNotEmpty)
+        MenuEntry(
+          icon: PhosphorIconsRegular.bookmarkSimple,
+          text: "Add to favorites".tl,
+          onClick: () {
+            addFavorite(selectedComics.keys.toList());
+          },
+        ),
       if (selectedComics.length == 1 && !App.isAndroid && !App.isIOS)
         MenuEntry(
           icon: PhosphorIconsRegular.folderOpen,
@@ -130,7 +133,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
           },
         ),
       if (selectedComics.isNotEmpty)
-        ...exportActions(selectedComics.keys.toList()),
+        ...exportActions(selection),
       MenuEntry(
         icon: PhosphorIconsRegular.selectionAll,
         text: "Select All".tl,
@@ -146,6 +149,20 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
         text: "Invert Selection".tl,
         onClick: invertSelection,
       ),
+      if (selectedComics.isNotEmpty)
+        MenuEntry.delete(context,
+          requiresConfirmation: true,
+          onClick: () {
+            deleteComics(selectedComics.keys.toList()).then((value) {
+              if (value && mounted) {
+                setState(() {
+                  multiSelectMode = false;
+                  selectedComics.clear();
+                });
+              }
+            });
+          },
+        ),
     ]);
   }
 
@@ -172,9 +189,10 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final selection = LocalSelection(selectedComics.keys);
     List<Widget> selectActions = [
       const LocalImportButton.icon(),
-      buildMultiSelectMenu(),
+      buildMultiSelectMenu(selection),
     ];
 
     List<Widget> normalActions = [
@@ -236,11 +254,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
                   ),
                 ),
                 title: multiSelectMode
-                    ? Text(
-                        "Selected @c comics".tlParams({
-                          "c": selectedComics.length,
-                        }),
-                      )
+                    ? Text(selection.title)
                     : Text("Local".tl),
                 actions: multiSelectMode ? selectActions : normalActions,
               ),
@@ -281,11 +295,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
                   ),
                 ),
                 title: multiSelectMode
-                    ? Text(
-                        "Selected @c comics".tlParams({
-                          "c": selectedComics.length,
-                        }),
-                      )
+                    ? Text(selection.title)
                     : Align(
                         alignment: Alignment.centerLeft,
                         child: ConstrainedBox(
@@ -370,9 +380,8 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
                         openComicFolder(c as LocalComic);
                       },
                     ),
-                  MenuEntry(
-                    icon: PhosphorIconsRegular.trash,
-                    text: "Delete".tl,
+                  MenuEntry.delete(context,
+                    requiresConfirmation: true,
                     onClick: () {
                       deleteComics([c as LocalComic]).then((value) {
                         if (value && multiSelectMode) {
@@ -384,7 +393,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
                       });
                     },
                   ),
-                  ...exportActions([c as LocalComic]),
+                  ...exportActions(LocalSelection([c as LocalComic])),
                 ];
               },
             ),
@@ -417,6 +426,9 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
 
   Future<bool> deleteComics(List<LocalComic> comics) async {
     bool isDeleted = false;
+    final partsTitle = comics.length == 1 && comics.first.hasChapters
+        ? _deletePartsTitle(comics.first)
+        : null;
     await showDialog(
       context: App.rootContext,
       builder: (context) {
@@ -424,6 +436,8 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
         bool removeFavoriteAndHistory = true;
         return StatefulBuilder(builder: (context, state) {
           return ContentDialog(
+            destructive: true,
+            icon: PhosphorIconsRegular.warning,
             title: "Delete".tl,
             content: Column(
               children: [
@@ -448,15 +462,20 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
               ],
             ),
             actions: [
-              if (comics.length == 1 && comics.first.hasChapters)
+              if (partsTitle != null)
                 TextButton(
-                  child: Text("Delete Chapters".tl),
+                  style: TextButton.styleFrom(foregroundColor: context.colorScheme.error),
+                  child: Text(partsTitle),
                   onPressed: () {
                     context.pop();
-                    showDeleteChaptersPopWindow(context, comics.first);
+                    showDeleteChaptersPopWindow(this.context, comics.first);
                   },
                 ),
               FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: context.colorScheme.error,
+                  foregroundColor: context.colorScheme.onError,
+                ),
                 onPressed: () {
                   context.pop();
                   LocalManager().batchDeleteComics(
@@ -466,7 +485,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
                   );
                   isDeleted = true;
                 },
-                child: Text("Confirm".tl),
+                child: Text("Delete".tl),
               ),
             ],
           );
@@ -476,12 +495,9 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
     return isDeleted;
   }
 
-  List<MenuEntry> exportActions(List<LocalComic> all) {
-    final videos = <LocalComic>[];
-    final comics = <LocalComic>[];
-    for (final comic in all) {
-      (comic.isVideo ? videos : comics).add(comic);
-    }
+  List<MenuEntry> exportActions(LocalSelection selection) {
+    final videos = selection.videos;
+    final comics = selection.comics;
     return [
       if (videos.isNotEmpty)
         MenuEntry(
@@ -647,7 +663,7 @@ void showDeleteChaptersPopWindow(BuildContext context, LocalComic comic) {
   showSubPage(
     context,
     SubPage(
-      title: "Delete Chapters".tl,
+      title: _deletePartsTitle(comic),
       body: StatefulBuilder(builder: (context, setState) {
         return Column(
           children: [
@@ -656,7 +672,8 @@ void showDeleteChaptersPopWindow(BuildContext context, LocalComic comic) {
                 itemCount: comic.downloadedChapters.length,
                 itemBuilder: (context, index) {
                   var id = comic.downloadedChapters[index];
-                  var chapter = comic.chapters![id] ?? "Unknown Chapter";
+                  final chapter = comic.chapters?[id] ??
+                      (comic.isVideo ? 'Unknown episode' : 'Unknown Chapter').tl;
                   return CheckboxListTile(
                     title: Text(chapter),
                     value: chapters.contains(id),
@@ -679,13 +696,17 @@ void showDeleteChaptersPopWindow(BuildContext context, LocalComic comic) {
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
                   FilledButton(
-                    onPressed: () {
+                    style: FilledButton.styleFrom(
+                      backgroundColor: context.colorScheme.error,
+                      foregroundColor: context.colorScheme.onError,
+                    ),
+                    onPressed: chapters.isEmpty ? null : () {
                       Future.delayed(const Duration(milliseconds: 200), () {
                         LocalManager().deleteComicChapters(comic, chapters);
                       });
                       App.rootContext.pop();
                     },
-                    child: Text("Submit".tl),
+                    child: Text("Delete".tl),
                   )
                 ],
               ),

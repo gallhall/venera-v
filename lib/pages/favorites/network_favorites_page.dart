@@ -19,8 +19,10 @@ Future<bool> _deleteComic(
       bool loading = false;
       return StatefulBuilder(builder: (context, setState) {
         return ContentDialog(
-          title: "Remove".tl,
-          content: Text("Remove comic from favorite?".tl).paddingHorizontal(16),
+          destructive: true,
+          icon: PhosphorIconsRegular.warning,
+          title: 'Delete favorite'.tl,
+          content: Text('Delete this favorite?'.tl).paddingHorizontal(16),
           actions: [
             FilledButton(
               onPressed: loading ? null : () async {
@@ -53,7 +55,7 @@ Future<bool> _deleteComic(
               child: LoadingButtonChild(
                 isLoading: loading,
                 color: context.colorScheme.onError,
-                child: Text("Confirm".tl),
+                child: Text("Delete".tl),
               ),
             ),
           ],
@@ -87,7 +89,9 @@ class _NormalFavoritePage extends StatefulWidget {
   State<_NormalFavoritePage> createState() => _NormalFavoritePageState();
 }
 
-class _NormalFavoritePageState extends State<_NormalFavoritePage> {
+class _NormalFavoritePageState extends State<_NormalFavoritePage> with MainPageScroll<_NormalFavoritePage> {
+  @override
+  int get navigationIndex => 1;
   final comicListKey = GlobalKey<ComicListState>();
 
   void showFolders() {
@@ -101,6 +105,7 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
     return ComicList(
       emptyText: "This folder is empty".tl,
       key: comicListKey,
+      controller: scrollController,
       leadingSliver: SliverAppbar(
         style:
             context.width < changePoint ? AppbarStyle.shadow : AppbarStyle.blur,
@@ -161,9 +166,9 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
           : (next) => widget.data.loadNext!(next),
       menuBuilder: (comic) {
         return [
-          MenuEntry(
-            icon: PhosphorIconsRegular.trash,
-            text: "Remove".tl,
+          MenuEntry.delete(context,
+            requiresConfirmation: true,
+            label: 'Delete favorite'.tl,
             onClick: () async {
               var res = await _deleteComic(
                 comic.id,
@@ -193,7 +198,9 @@ class _MultiFolderFavoritesPage extends StatefulWidget {
       _MultiFolderFavoritesPageState();
 }
 
-class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
+class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> with MainPageScroll<_MultiFolderFavoritesPage> {
+  @override
+  int get navigationIndex => 1;
   bool _loading = true;
 
   String? _errorMessage;
@@ -208,8 +215,14 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
         .showFolderSelector();
   }
 
+  bool _requested = false;
+
   void loadPage() async {
-    var res = await widget.data.loadFolders!();
+    if (_requested) return;
+    _requested = true;
+    final res = await widget.data.loadFolders!();
+    if (!mounted) return;
+    _requested = false;
     _loading = false;
     if (res.error) {
       setState(() {
@@ -294,6 +307,8 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
       final keys = folders!.keys.toList();
 
       return SmoothCustomScrollView(
+        controller: scrollController,
+        key: const PageStorageKey('network-folders'),
         slivers: [
           sliverAppBar,
           SliverGridViewWithFixedItemHeight(
@@ -440,6 +455,8 @@ class _FolderTile extends StatelessWidget {
         bool loading = false;
         return StatefulBuilder(builder: (context, setState) {
           return ContentDialog(
+            destructive: true,
+            icon: PhosphorIconsRegular.warning,
             title: "Delete".tl,
             content: Text("Delete folder?".tl).paddingHorizontal(16),
             actions: [
@@ -467,7 +484,7 @@ class _FolderTile extends StatelessWidget {
                 child: LoadingButtonChild(
                   isLoading: loading,
                   color: context.colorScheme.onError,
-                  child: Text("Confirm".tl),
+                  child: Text("Delete".tl),
                 ),
               ),
             ],
@@ -585,9 +602,9 @@ class _FavoriteFolder extends StatelessWidget {
           : (next) => data.loadNext!(next, folderID),
       menuBuilder: (comic) {
         return [
-          MenuEntry(
-            icon: PhosphorIconsRegular.trash,
-            text: "Remove".tl,
+          MenuEntry.delete(context,
+            requiresConfirmation: true,
+            label: 'Delete favorite'.tl,
             onClick: () async {
               var res = await _deleteComic(
                 comic.id,

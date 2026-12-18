@@ -294,6 +294,21 @@ void main() {
     },
   );
 
+  test('backup history keeps metadata and ignores directories and staging files', () async {
+    final modified = DateTime.utc(2026, 12, 18);
+    final client = _BackupDav(['101-2.venera.uploading', '../bad.venera'])
+      ..extra.addAll([
+        dav.File(name: '100-1.venera', size: 0, isDir: false),
+        dav.File(name: '102-3.venera', size: 512, mTime: modified, isDir: false),
+        dav.File(name: '103-4.venera', isDir: true),
+      ]);
+    final files = await WebDavBackupFile.list(client);
+    expect(files.map((f) => f.name), ['100-1.venera', '102-3.venera']);
+    expect(files.first.size, isNull);
+    expect(files.last.size, 512);
+    expect(files.last.modified, modified);
+  });
+
   test('WebDAV gives new backups a short name', () {
     final backup = WebDavBackupFile.create(10);
     expect(backup.name, '${backup.day}-10.venera');

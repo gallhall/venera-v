@@ -267,6 +267,7 @@ class AppTabBar extends StatefulWidget {
     required this.tabs,
     this.actionButton,
     this.withUnderLine = false,
+    this.rememberTabByKey = false,
   });
 
   final TabController? controller;
@@ -276,6 +277,7 @@ class AppTabBar extends StatefulWidget {
   final Widget? actionButton;
 
   final bool withUnderLine;
+  final bool rememberTabByKey;
 
   @override
   State<AppTabBar> createState() => _AppTabBarState();
@@ -311,9 +313,14 @@ class _AppTabBarState extends State<AppTabBar> {
     }
     _controller?.animation?.removeListener(onTabChanged);
     _controller = controller;
-    final prevIndex = PageStorage.of(context).readState(context) as int?;
-    if (prevIndex != null && prevIndex >= 0 && prevIndex < widget.tabs.length) {
-      controller.index = prevIndex;
+    final bucket = PageStorage.of(context);
+    final saved = bucket.readState(context);
+    final index = widget.rememberTabByKey
+        ? widget.tabs.indexWhere((tab) => saved != null && tab.key == saved)
+        : saved is int ? saved : -1;
+    if (index >= 0 && index < widget.tabs.length) controller.index = index;
+    if (widget.rememberTabByKey && widget.tabs.isNotEmpty) {
+      bucket.writeState(context, widget.tabs[controller.index].key);
     }
     previousIndex = controller.index;
     controller.animation?.addListener(onTabChanged);
@@ -349,7 +356,11 @@ class _AppTabBarState extends State<AppTabBar> {
       return;
     }
     previousIndex = i;
-    PageStorage.of(context).writeState(context, i);
+    if (i < widget.tabs.length) {
+      PageStorage.of(context).writeState(
+        context, widget.rememberTabByKey ? widget.tabs[i].key : i,
+      );
+    }
     scrollToTab(i);
   }
 

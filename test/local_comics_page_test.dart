@@ -60,11 +60,51 @@ void main() {
     }
     manifest('a');
     expect(comic.isVideo, isFalse);
+    expect(LocalSelection([comic]).title, '已选择 1 本漫画');
+    expect(LocalSelection([]).title, '已选择 0 项');
     manifest('b');
     expect(comic.isVideo, isTrue);
+    expect(LocalSelection([comic]).title, '已选择 1 部番剧');
+    final book = LocalComic(
+      id: 'book', title: 'Book', subtitle: '', tags: const [],
+      directory: root.path, chapters: null, cover: '', comicType: ComicType.local,
+      downloadedChapters: const [], createdAt: DateTime.now(),
+    );
+    expect(LocalSelection([comic, book]).title, '已选择 2 项');
     expect(comic.videoEpisodes.single.number, 2);
     manifest(null);
     expect(comic.videoEpisodes.single.title, isNull);
+  });
+
+  testWidgets('delete picker distinguishes downloaded episodes and chapters', (tester) async {
+    final root = Directory.systemTemp.createTempSync();
+    addTearDown(() => root.deleteSync(recursive: true));
+    final comic = LocalComic(
+      id: 'test', title: 'Test', subtitle: '', tags: const [],
+      directory: root.path, chapters: const ComicChapters({'1': 'Part 1'}),
+      cover: '', comicType: ComicType.local, downloadedChapters: ['1'],
+      createdAt: DateTime.now(),
+    );
+    await tester.pumpWidget(MaterialApp(
+      navigatorKey: App.rootNavigatorKey,
+      home: Scaffold(body: Builder(builder: (context) => TextButton(
+        onPressed: () => showDeleteChaptersPopWindow(context, comic),
+        child: const Text('Open'),
+      ))),
+    ));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除章节'), findsOneWidget);
+    App.rootNavigatorKey.currentState!.pop();
+    await tester.pumpAndSettle();
+    final dir = LocalManager.episodeDirectory(root.path, '1');
+    File('$dir/episode.json').createSync(recursive: true);
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('删除分集'), findsOneWidget);
+    expect(find.text('删除章节'), findsNothing);
+    expect(find.text('Part 1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('import stays before downloads when library changes', (
@@ -96,6 +136,20 @@ void main() {
     await tester.tap(download);
     await tester.pumpAndSettle();
     expect(find.byType(DownloadingPage), findsOneWidget);
+    final page = find.byType(DownloadingPage);
+    Finder label(String text) => find.descendant(of: page, matching: find.text(text));
+    expect(label('下载任务'), findsOneWidget);
+    final empty = tester.getCenter(label('暂无下载任务'));
+    final tabs = find.byType(SegmentedButton<bool>);
+    final bounds = tester.getRect(tabs);
+    await tester.tap(label('动漫'));
+    await tester.pumpAndSettle();
+    expect(label('下载任务'), findsOneWidget);
+    expect(tester.getCenter(label('暂无下载任务')), empty);
+    expect(tester.getRect(tabs), bounds);
+    await tester.tap(label('漫画'));
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(label('暂无下载任务')), empty);
     expect(find.text('视频文件'), findsNothing);
     App.rootNavigatorKey.currentState!.pop();
     await tester.pumpAndSettle();

@@ -201,6 +201,7 @@ class BangumiManager with ChangeNotifier {
     _api = null;
     _progress = null;
     _calendar = null;
+    _watchingGeneration++;
     _watching = null;
     notifyListeners();
   }
@@ -268,6 +269,7 @@ class BangumiManager with ChangeNotifier {
     appdata.settings['bangumiUser'] = user.toJson();
     await appdata.saveData();
     _marked.clear();
+    _watchingGeneration++;
     _watching = null;
     notifyListeners();
     return user;
@@ -284,6 +286,7 @@ class BangumiManager with ChangeNotifier {
     _api = null;
     _progress = null;
     _marked.clear();
+    _watchingGeneration++;
     _watching = null;
     notifyListeners();
   }
@@ -366,6 +369,7 @@ class BangumiManager with ChangeNotifier {
     return _calendar!;
   }
 
+  int _watchingGeneration = 0;
   Set<int>? _watching;
 
   /// Anime being watched by the user, empty if not logged in.
@@ -373,11 +377,16 @@ class BangumiManager with ChangeNotifier {
     var user = this.user;
     if (!isLoggedIn || user == null) return {};
     if (_watching != null && !refresh) return _watching!;
-    return _watching = await api.collectedSubjects(
+    final generation = ++_watchingGeneration;
+    final account = token;
+    final result = await api.collectedSubjects(
       user.username,
       subjectType: BangumiSubjectType.anime,
       type: BangumiCollectionType.doing,
     );
+    if (account != token || this.user?.username != user.username) return {};
+    if (generation == _watchingGeneration) _watching = result;
+    return result;
   }
 }
 

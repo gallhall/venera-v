@@ -114,9 +114,14 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 25));
       final file = File('${dir.path}/appdata.json');
-      if (file.existsSync() &&
-          file.readAsStringSync().contains('"color":"purple"')) {
-        return;
+      try {
+        if (file.existsSync() &&
+            file.readAsStringSync().contains('"color":"purple"')) {
+          return;
+        }
+      } on FileSystemException catch (error) {
+        // Windows can briefly lock the destination during an atomic replace.
+        if (!Platform.isWindows || error.osError?.errorCode != 32) rethrow;
       }
     }
     fail('missing saved color');

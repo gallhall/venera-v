@@ -25,6 +25,26 @@ void main() {
     ),
   );
 
+  testWidgets('pointer menu opens without preselecting the first action', (tester) async {
+    var deleted = false;
+    await tester.pumpWidget(frame((context) => showMenuX(context, const Offset(100, 100), [
+      MenuEntry.delete(context, requiresConfirmation: true, onClick: () => deleted = true),
+    ])));
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final row = find.ancestor(of: find.text('Delete'), matching: find.byType(InkWell)).first;
+    expect(tester.widget<InkWell>(row).focusNode!.hasFocus, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(deleted, isFalse);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(tester.widget<InkWell>(row).focusNode!.hasFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(deleted, isTrue);
+  });
+
   testWidgets('desktop actions wrap, reveal focused rows and dismiss safely', (
     tester,
   ) async {

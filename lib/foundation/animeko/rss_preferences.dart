@@ -179,6 +179,81 @@ abstract final class LineMemory {
   }
 }
 
+/// Per-anime playback preferences (speed, subtitle track, and stream line).
+abstract final class AnimePlaybackMemory {
+  static const _storageKey = 'animePlaybackPreferences';
+
+  static Map<String, dynamic> _entries(Map<String, dynamic> data) {
+    final stored = data[_storageKey];
+    if (stored is! Map) return <String, dynamic>{};
+    return <String, dynamic>{
+      for (final e in stored.entries)
+        if (e.key is String && e.value is Map)
+          e.key as String: Map<String, dynamic>.from(e.value as Map),
+    };
+  }
+
+  static Map<String, dynamic>? _readEntry(
+    Map<String, dynamic> data,
+    String animeKey,
+  ) {
+    final stored = data[_storageKey];
+    if (stored is! Map) return null;
+    final raw = stored[animeKey];
+    return raw is Map ? Map<String, dynamic>.from(raw) : null;
+  }
+
+  static void _writeField(
+    Map<String, dynamic> data,
+    String animeKey,
+    String field,
+    Object value,
+  ) {
+    final entries = _entries(data);
+    final current = entries.remove(animeKey) as Map<String, dynamic>? ??
+        <String, dynamic>{};
+    current[field] = value;
+    entries[animeKey] = current;
+    while (entries.length > 500) {
+      entries.remove(entries.keys.first);
+    }
+    data[_storageKey] = entries;
+  }
+
+  static double? readRate(Map<String, dynamic> data, String animeKey) {
+    final raw = _readEntry(data, animeKey)?['rate'];
+    return raw is num && raw > 0 ? raw.toDouble() : null;
+  }
+
+  static void rememberRate(
+    Map<String, dynamic> data,
+    String animeKey,
+    double rate,
+  ) => _writeField(data, animeKey, 'rate', rate);
+
+  static String? readSubtitle(Map<String, dynamic> data, String animeKey) {
+    final raw = _readEntry(data, animeKey)?['subtitle'];
+    return raw is String && raw.isNotEmpty ? raw : null;
+  }
+
+  static void rememberSubtitle(
+    Map<String, dynamic> data,
+    String animeKey,
+    String subtitle,
+  ) => _writeField(data, animeKey, 'subtitle', subtitle);
+
+  static String? readStream(Map<String, dynamic> data, String animeKey) {
+    final raw = _readEntry(data, animeKey)?['stream'];
+    return raw is String && raw.isNotEmpty ? raw : null;
+  }
+
+  static void rememberStream(
+    Map<String, dynamic> data,
+    String animeKey,
+    String streamName,
+  ) => _writeField(data, animeKey, 'stream', streamName);
+}
+
 String? rssLineGroup(String? line) => line == null ? null :
     RegExp(r'^\[([^\]]+)\]').firstMatch(line)?[1] ?? '';
 

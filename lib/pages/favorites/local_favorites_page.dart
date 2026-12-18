@@ -15,7 +15,9 @@ class _LocalFavoritesPage extends StatefulWidget {
   State<_LocalFavoritesPage> createState() => _LocalFavoritesPageState();
 }
 
-class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
+class _LocalFavoritesPageState extends State<_LocalFavoritesPage> with MainPageScroll<_LocalFavoritesPage> {
+  @override
+  int get navigationIndex => 1;
   late _FavoritesPageState favPage;
 
   late List<FavoriteItem> comics;
@@ -208,8 +210,8 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
 
   @override
   void dispose() {
-    super.dispose();
     LocalFavoritesManager().removeListener(updateComics);
+    super.dispose();
   }
 
   void selectAll() {
@@ -278,7 +280,6 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
     }
   }
 
-  var scrollController = ScrollController();
 
   @override
   Widget build(BuildContext context) {
@@ -287,7 +288,10 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
       title = "All".tl;
     }
 
+    // Avoid clamping the saved offset to a short loading placeholder.
+    if (isLoading && comics.isEmpty) return const AppLoadingView();
     Widget body = SmoothCustomScrollView(
+      key: PageStorageKey(searchMode ? 'search' : 'grid'),
       controller: scrollController,
       slivers: [
         if (!searchMode && !multiSelectMode)
@@ -445,18 +449,17 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                         });
                       },
                     ),
-                    MenuEntry(
-                      icon: PhosphorIconsRegular.trash,
-                      text: "Delete Folder".tl,
-                      color: context.colorScheme.error,
+                    MenuEntry.delete(context,
+                      requiresConfirmation: true,
+                      label: 'Delete Folder'.tl,
                       onClick: () {
-                        _showFavoriteConfirmDialog(
+                        showConfirmDialog(
                           context: App.rootContext,
                           title: "Delete".tl,
                           content: "Delete folder '@f' ?".tlParams({
                             "f": widget.folder,
                           }),
-                          btnColor: context.colorScheme.error,
+                          confirmText: 'Delete',
                           onConfirm: () {
                             favPage.setFolder(false, null);
                             LocalFavoritesManager().deleteFolder(widget.folder);
@@ -490,9 +493,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                   },
                 ),
               ),
-              title: Text(
-                "Selected @c comics".tlParams({"c": selectedComics.length}),
-              ),
+              title: Text(selectedWorksTitle(selectedComics.keys)),
               actions: [
                 if (!isAllFolder)
                   IconButton(
@@ -524,10 +525,8 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                       onClick: invertSelection,
                     ),
                     if (!isAllFolder)
-                      MenuEntry(
-                        icon: PhosphorIconsRegular.trash,
-                        text: "Delete Comic".tl,
-                        color: context.colorScheme.error,
+                      MenuEntry.delete(context,
+                        label: 'Delete favorite'.tl,
                         onClick: () {
                           _deleteComicWithId();
                         },
@@ -628,9 +627,8 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
             menuBuilder: (c) {
               return [
                 if (!isAllFolder)
-                  MenuEntry(
-                    icon: PhosphorIconsRegular.trash,
-                    text: "Delete".tl,
+                  MenuEntry.delete(context,
+                    label: 'Delete favorite'.tl,
                     onClick: () {
                       removeLocalFavoritesWithUndo(
                         context: context,

@@ -1,5 +1,6 @@
 #pragma comment(lib, "winhttp.lib")
 #include "flutter_window.h"
+#include "taskbar_icon.h"
 #include <optional>
 #include <winhttp.h>
 #include <Windows.h>
@@ -83,7 +84,16 @@ bool FlutterWindow::OnCreate() {
       &flutter::StandardMethodCodec::GetInstance()
   );
   channel.SetMethodCallHandler(
-    [](const flutter::MethodCall<>& call,const std::unique_ptr<flutter::MethodResult<>>& result) {
+    [this](const flutter::MethodCall<>& call,const std::unique_ptr<flutter::MethodResult<>>& result) {
+      if (call.method_name() == "setTaskbarIcon") {
+        const auto* asset = std::get_if<std::string>(call.arguments());
+        if (asset && SetTaskbarIcon(GetHandle(), *asset)) {
+          result->Success();
+        } else {
+          result->Error("taskbar_icon", "Failed to set taskbar icon");
+        }
+        return;
+      }
       if(call.method_name() == "getProxy"){
         const auto res = getProxy();
         if (res != nullptr){
@@ -191,6 +201,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
     }
 
     switch (message) {
+      case WM_DESTROY:
+          ClearTaskbarIcon(hwnd);
+          break;
       case WM_FONTCHANGE:
           flutter_controller_->engine()->ReloadSystemFonts();
           break;

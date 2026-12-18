@@ -3,7 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
-import 'package:flutter/painting.dart';
+import 'package:flutter/material.dart';
+import 'package:venera/components/components.dart';
+import 'package:venera/foundation/bangumi/bangumi.dart';
+import 'package:venera/foundation/comic_type.dart';
+import 'package:venera/foundation/watch_later.dart';
+import 'package:venera/pages/home_page.dart';
+import 'package:venera/foundation/home_layout.dart';
+import 'package:venera/utils/translations.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqlite3/sqlite3.dart';
@@ -21,6 +28,8 @@ final gif = base64Decode('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==');
 class _Source implements ComicSource {
   @override
   String get key => 'cover-recovery';
+  @override
+  bool get isVideoSource => false;
   int requests = 0;
   String? replacement = newUrl;
   final started = Completer<void>();
@@ -106,6 +115,7 @@ void main() {
           (call) async => dir.path,
         );
     await appdata.init();
+    await AppTranslation.init();
     await manager.init();
   });
   tearDownAll(manager.close);
@@ -232,5 +242,102 @@ void main() {
     await tester.pump(const Duration(seconds: 15));
     await done;
     expect(source.requests, 0);
+  });
+
+  History anime() => History.fromMap({
+    'type': ComicType.bangumi.value, 'id': 'bangumi:42',
+    'title': 'Old', 'subtitle': '', 'cover': oldUrl,
+    'time': 100, 'ep': 2, 'page': 12, 'max_page': 300,
+  });
+
+  const subject = BangumiSubject(id: 42, type: BangumiSubjectType.anime,
+      name: 'Original', nameCn: 'New', image: newUrl);
+
+  test('cancelling bulk refresh ignores a pending response', () async {
+    var cancelled = false;
+    final done = manager.refreshAllHistoriesStream(cancelled: () => cancelled).toList();
+    await source.started.future;
+    cancelled = true;
+    source.resume.complete();
+    await done;
+    expect(manager.find(history.id, history.type)!.title, 'Original');
+    expect(source.requests, 1);
+  });
+
+  testWidgets('calendar alone without a video source leaves a layout shortcut', (tester) async {
+    final snapshot = appdata.backupSettingsSnapshot();
+    addTearDown(() => appdata.applyBackupSettings(snapshot));
+    appdata.settings['language'] = 'en-US';
+    HomeSection.apply(appdata.settings, ['calendar'], {'calendar'});
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: HomePage())));
+    await tester.pump();
+    expect(find.text('Home layout'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test('home preview and count both omit blocked history', () async {
+    final old = appdata.settings['blockedWords'];
+    addTearDown(() => appdata.settings['blockedWords'] = old);
+    final item = anime()..time = DateTime.now();
+    manager.addHistory(item);
+    addTearDown(() => manager.remove(item.id, item.type));
+    appdata.settings['blockedWords'] = ['Old'];
+    final visible = visibleHomeHistory(manager);
+    expect(visible.count, 1);
+    expect(visible.recent, [history]);
+    appdata.settings['blockedWords'] = [];
+    expect(visibleHomeHistory(manager).recent.first, item);
+  });
+
+  test('history, favorites and watch later use media-aware selection labels', () async {
+    final old = appdata.settings['language'];
+    addTearDown(() => appdata.settings['language'] = old);
+    appdata.settings['language'] = 'zh-CN';
+    final item = anime();
+    expect(selectedWorksTitle([history]), '已选择 1 本漫画');
+    expect(selectedWorksTitle([item]), '已选择 1 部番剧');
+    expect(selectedWorksTitle([WatchLaterItem.fromComic(item)]), '已选择 1 部番剧');
+    expect(selectedWorksTitle([bangumiSubjectFavorite(subject)]), '已选择 1 部番剧');
+    expect(selectedWorksTitle([history,item]), '已选择 2 项');
+  });
+
+  test('Bangumi refresh keeps newer playback and cannot recreate a deleted row', () async {
+    final item = anime();
+    manager.addHistory(item);
+    final pending = Completer<BangumiSubject>();
+    final result = manager.refreshBangumiHistory(item, (id) {
+      expect(id, 42);
+      return pending.future;
+    });
+    manager.addHistory(anime()..ep = 4..page = 77..readEpisode.add('3'));
+    pending.complete(subject);
+    expect(await result, isTrue);
+    final saved = manager.find(item.id, item.type)!;
+    expect([saved.title,saved.cover,saved.ep,saved.page,saved.maxPage],['New',newUrl,4,77,300]);
+    expect(saved.readEpisode, contains('3'));
+    final lateResult = manager.refreshBangumiHistory(item, (_) async => subject);
+    manager.remove(item.id,item.type);
+    expect(await lateResult, isFalse);
+    expect(manager.find(item.id,item.type), isNull);
+  });
+
+  testWidgets('Bangumi history offers block and places both deletes last', (tester) async {
+    final item = anime();
+    final later = WatchLaterItem.fromComic(item);
+    WatchLater().add(later);
+    addTearDown(() => WatchLater().remove(later.id,later.type));
+    await tester.pumpWidget(MaterialApp(navigatorKey: App.rootNavigatorKey,
+      home: Scaffold(body:Builder(builder: (context) => TextButton(
+        onPressed: () => ComicTile(comic:item,menuOptions:[
+          MenuEntry(text:'Refresh Info'.tl,onClick:(){}),
+          MenuEntry.delete(context,onClick:(){}),
+        ]).showMenu(const Offset(20,20),context),
+        child: const Text('Open menu'),
+      )))));
+    await tester.tap(find.text('Open menu'));
+    await tester.pumpAndSettle();
+    final labels = ['Block','Refresh Info','Delete from Watch Later','Delete'];
+    final positions = labels.map((label) => tester.getCenter(find.text(label.tl)).dy).toList();
+    expect(positions,orderedEquals(positions.toList()..sort()));
   });
 }

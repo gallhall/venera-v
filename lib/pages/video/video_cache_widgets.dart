@@ -313,7 +313,11 @@ class VideoCacheEpisodeRow extends StatelessWidget {
             ] else
               PopupMenuItem(value: entry.paused ? 'resume' : 'pause',
                 child: Text((entry.paused ? 'Resume' : 'Pause').tl)),
-            PopupMenuItem(value: 'delete', child: Text('Delete'.tl)),
+            PopupMenuItem(value: 'delete', child: Row(children: [
+              const Icon(PhosphorIconsRegular.trash, size: 18),
+              const SizedBox(width: 8),
+              Text('Delete'.tl),
+            ])),
           ]),
       ]));
   }

@@ -84,6 +84,7 @@ class _LeftBarState extends State<_LeftBar> implements FolderList {
             ).paddingTop(context.padding.top),
           Expanded(
             child: ListView.builder(
+              key: const PageStorageKey('favorites-sidebar'),
               padding: EdgeInsets.only(
                 top: widget.withAppbar ? 0 : context.padding.top,
                 bottom: context.padding.bottom,
