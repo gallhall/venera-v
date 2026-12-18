@@ -864,6 +864,7 @@ class _NaviMainViewState extends State<_NaviMainView>
     with SingleTickerProviderStateMixin {
   NaviPaneState get state => widget.state;
 
+  final _pageHostKey = GlobalKey();
   late bool _showAppBar = state.controller.value < 2;
   late int _visiblePage = state.currentPage;
   bool _reduced = false;
@@ -874,19 +875,58 @@ class _NaviMainViewState extends State<_NaviMainView>
     reverseDuration: AppDuration.tabExit,
   )..addStatusListener((status) {
     if (status == AnimationStatus.dismissed) {
-      setState(() => _visiblePage = state.currentPage);
+      setState(() => _setVisiblePage(state.currentPage));
       _opacity.forward();
     }
   });
+
+  // ScrollPosition only writes to PageStorage on didEndScroll(), so a page
+  // unmounted mid-fling or mid-wheel-scroll would otherwise lose its offset.
+  void _saveScrollOffsets() {
+    final root = _pageHostKey.currentContext;
+    if (root == null) return;
+    final inBuild = SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks;
+    void visit(Element element) {
+      if (element is StatefulElement && element.state is ScrollableState) {
+        final scrollable = element.state as ScrollableState;
+        final position = scrollable.position;
+        if (position.keepScrollOffset &&
+            position.hasPixels &&
+            position.isScrollingNotifier.value) {
+          if (!inBuild && position is ScrollPositionWithSingleContext) {
+            position.goIdle();
+          } else {
+            final offset = position.hasContentDimensions
+                ? position.pixels.clamp(
+                    position.minScrollExtent,
+                    position.maxScrollExtent,
+                  )
+                : position.pixels;
+            PageStorage.maybeOf(scrollable.storageContext)
+                ?.writeState(scrollable.storageContext, offset);
+          }
+        }
+      }
+      element.visitChildren(visit);
+    }
+    root.visitChildElements(visit);
+  }
+
+  void _setVisiblePage(int page) {
+    if (_visiblePage == page) return;
+    _saveScrollOffsets();
+    _visiblePage = page;
+  }
 
   // Mount a single page. While the old one fades out, subsequent taps
   // simply change the destination. Returning to it reverses the fade.
   void _switchPage() {
     if (_reduced || ModalRoute.of(context)?.isCurrent == false) {
       _opacity.value = 1;
-      _visiblePage = state.currentPage;
+      _setVisiblePage(state.currentPage);
     } else if (state.currentPage == _visiblePage || _opacity.isDismissed) {
-      _visiblePage = state.currentPage;
+      _setVisiblePage(state.currentPage);
       _opacity.forward();
     } else if (_opacity.status != AnimationStatus.reverse) {
       _opacity.reverse();
@@ -899,7 +939,7 @@ class _NaviMainViewState extends State<_NaviMainView>
     super.didChangeDependencies();
     _reduced = MediaQuery.disableAnimationsOf(context);
     if (_reduced) {
-      _visiblePage = state.currentPage;
+      _setVisiblePage(state.currentPage);
       _opacity.value = 1;
     }
   }
@@ -962,6 +1002,7 @@ class _NaviMainViewState extends State<_NaviMainView>
               child: IgnorePointer(
                 ignoring: _visiblePage != state.currentPage,
                 child: FadeTransition(
+                  key: _pageHostKey,
                   opacity: _opacity.drive(CurveTween(curve: AppCurves.fade)),
                   child: KeyedSubtree(
                     key: ValueKey(_visiblePage),

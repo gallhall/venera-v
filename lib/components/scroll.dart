@@ -139,6 +139,7 @@ class _SmoothScrollProviderState extends State<SmoothScrollProvider> {
             curve: Curves.linear,
           )
               .then((_) {
+            if (!mounted || !_controller.hasClients) return;
             var current = _controller.position.pixels;
             if (current == target && current == _futurePosition) {
               _futurePosition = null;

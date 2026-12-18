@@ -157,8 +157,13 @@ class _CategoryPage extends StatefulWidget {
   State<_CategoryPage> createState() => _CategoryPageState();
 }
 
-class _CategoryPageState extends State<_CategoryPage> with MainPageScroll<_CategoryPage> {
+class _CategoryPageState extends State<_CategoryPage>
+    with
+        MainPageScroll<_CategoryPage>,
+        AutomaticKeepAliveClientMixin<_CategoryPage> {
   String get category => widget.category;
+  @override
+  bool get wantKeepAlive => true;
   @override
   int get navigationIndex => 3;
   @override
@@ -180,6 +185,7 @@ class _CategoryPageState extends State<_CategoryPage> with MainPageScroll<_Categ
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final children = <Widget>[];
     if (data.enableRankingPage || data.buttons.isNotEmpty) {
       children.add(
