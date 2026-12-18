@@ -5,7 +5,10 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/bangumi/bangumi_models.dart';
+import 'package:venera/foundation/bangumi/bangumi_reminders.dart';
 import 'package:venera/foundation/favorites.dart';
+import 'package:venera/pages/bangumi/bangumi_calendar_page.dart';
 import 'package:venera/utils/data_sync.dart';
 import 'package:venera/utils/translations.dart';
 import '../foundation/global_state.dart';
@@ -177,6 +180,15 @@ class _FollowUpdatesPageState extends AutomaticGlobalState<FollowUpdatesPage> {
               buildConfigured(context),
             if (folder != null) ...[
               const SliverPadding(padding: EdgeInsets.only(top: 8)),
+              SliverToBoxAdapter(child: SwitchListTile(
+                title: Text('In-app update reminders'.tl),
+                subtitle: Text('Notify me when automatic checks find updates in this folder.'.tl),
+                value: appdata.settings['followUpdateReminders'] == true,
+                onChanged: (enabled) {
+                  setState(() => appdata.settings['followUpdateReminders'] = enabled);
+                  appdata.saveData();
+                },
+              )),
               buildUpdatedComics(),
               buildAllComics(),
             ],
@@ -519,6 +531,65 @@ class _FollowUpdatesPageState extends AutomaticGlobalState<FollowUpdatesPage> {
 /// Background service for checking updates
 abstract class FollowUpdatesService {
   static bool _isChecking = false;
+  static AppLifecycleListener? _lifecycle;
+  static String? _pendingFolder;
+  static List<BangumiSubject> _pendingAnime = const [];
+
+  static void _remind() {
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final context = App.rootNavigatorKey.currentContext;
+    if (context == null) return;
+
+    final anime = _pendingAnime;
+    if (anime.isNotEmpty) {
+      _pendingAnime = const [];
+      if (appdata.settings['bangumiUpdateReminders'] == true) {
+        final names = anime.take(2).map((s) => s.displayName).join('、');
+        showToast(
+          context: context,
+          message: '@count watching anime air today: @names'.tlParams({
+            'count': anime.length,
+            'names': names,
+          }),
+          seconds: 6,
+          icon: const Icon(PhosphorIconsRegular.televisionSimple),
+          trailing: TextButton(
+            onPressed: () => App.mainNavigatorKey?.currentContext?.to(
+              () => const BangumiCalendarPage(),
+            ),
+            child: Text('View'.tl),
+          ),
+        );
+      }
+    }
+
+    final folder = _pendingFolder;
+    if (folder == null) return;
+    _pendingFolder = null;
+    if (appdata.settings['followUpdateReminders'] != true ||
+        folder != appdata.settings['followUpdatesFolder'] ||
+        GlobalState.findOrNull<_FollowUpdatesPageState>() != null ||
+        !LocalFavoritesManager().folderNames.contains(folder)) {
+      return;
+    }
+    final count = LocalFavoritesManager().countUpdates(folder);
+    if (count == 0) return;
+    showToast(
+      context: context,
+      message: '@count followed titles have updates'.tlParams({'count': count}),
+      seconds: 6,
+      icon: const Icon(PhosphorIconsRegular.bell),
+      trailing: TextButton(
+        onPressed: () => App.mainNavigatorKey?.currentContext?.to(
+          () => const FollowUpdatesPage(),
+        ),
+        child: Text('View'.tl),
+      ),
+    );
+  }
+
 
   static void Function()? _cancelChecking;
 
@@ -526,10 +597,6 @@ abstract class FollowUpdatesService {
 
   static void _check() async {
     if (_isChecking) {
-      return;
-    }
-    var folder = appdata.settings["followUpdatesFolder"];
-    if (folder == null) {
       return;
     }
     bool isCanceled = false;
@@ -543,19 +610,35 @@ abstract class FollowUpdatesService {
       await Future.delayed(const Duration(milliseconds: 100));
     }
 
+    var folder = appdata.settings["followUpdatesFolder"];
     int updated = 0;
     try {
-      await for (var progress in updateFolder(folder, false)) {
-        if (isCanceled) {
-          return;
+      try {
+        final dueAnime = await BangumiAiringReminder.checkDueToday();
+        if (!isCanceled && dueAnime.isNotEmpty) {
+          _pendingAnime = dueAnime;
+          _remind();
         }
-        updated = progress.updated;
+      } catch (_) {
+        // Bangumi calendar/watching check is best-effort.
+      }
+      if (folder != null) {
+        await for (var progress in updateFolder(folder, false)) {
+          if (isCanceled) {
+            return;
+          }
+          updated = progress.updated;
+        }
       }
     } finally {
       _cancelChecking = null;
       _isChecking = false;
-      if (updated > 0) {
+      if (updated > 0 && folder != null) {
         updateFollowUpdatesUI();
+        if (!isCanceled && appdata.settings['followUpdateReminders'] == true) {
+          _pendingFolder = folder;
+          _remind();
+        }
       }
     }
   }
@@ -564,6 +647,7 @@ abstract class FollowUpdatesService {
   static void initChecker() {
     if (_isInitialized) return;
     _isInitialized = true;
+    _lifecycle ??= AppLifecycleListener(onResume: _remind);
     _check();
     DataSync().addListener(updateFollowUpdatesUI);
     // A short interval will not affect the performance since every comic has a check time.

@@ -205,6 +205,8 @@ class _BangumiSearchPageState extends State<BangumiSearchPage> {
                                 controller.text = word;
                                 search();
                               },
+                              deleteIcon: const Icon(PhosphorIconsRegular.trash),
+                              deleteIconColor: Theme.of(context).colorScheme.error,
                               onDeleted: () => updateHistory(remove: word),
                               deleteButtonTooltipMessage: 'Delete'.tl,
                             ),

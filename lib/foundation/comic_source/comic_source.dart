@@ -12,6 +12,7 @@ import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'source_enablement.dart';
 import 'source_script.dart';
+import 'source_speed.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/foundation/res.dart';
@@ -186,10 +187,14 @@ class ComicSource {
           source.key: source,
     };
     final configured = appdata.settings['searchSources'] as List? ?? const [];
-    return [
+    final list = [
       for (final key in configured)
         if (searchable[key] case final source?) source,
     ];
+    if (appdata.settings['smartSortSearchSources'] == true) {
+      return SourceSpeedRegistry().sortBySpeed(list, (s) => s.key);
+    }
+    return list;
   }
 
   bool get isEnabled =>
@@ -519,6 +524,59 @@ class LoadImageRequest {
   Map<String, String> headers;
 
   LoadImageRequest(this.url, this.headers);
+}
+
+/// Legacy settings identify a tab by title alone. Resolve them in place,
+/// preserving order and expanding a shared title once for each source.
+class ExploreCatalog {
+  static const trending = '__bangumi_trending__';
+
+  List<String> configured(Settings settings, {bool editing = false}) {
+    final saved = resolve(settings['explore_pages'], keepUnknown: editing);
+    final show = settings['showBangumiTrendingInExplore'] != false &&
+        (editing || ComicSource.enabled().any((s) => s.isVideoSource));
+    if (!show) {
+      saved.remove(trending);
+    } else if (!saved.contains(trending)) {
+      saved.insert(0, trending);
+    }
+    return saved;
+  }
+
+  final entries = <String, ({ComicSource source, ExplorePageData page})>{};
+  final _titles = <String, List<String>>{};
+
+  static String id(String source, String title) => 'explore:${jsonEncode([source, title])}';
+
+  ExploreCatalog(Iterable<ComicSource> sources) {
+    for (final source in sources) {
+      for (final page in source.explorePages) {
+        final key = id(source.key, page.title);
+        entries[key] = (source: source, page: page);
+        (_titles[page.title] ??= []).add(key);
+      }
+    }
+  }
+
+  List<String> resolve(Iterable<dynamic> saved, {bool keepUnknown = false}) {
+    final keys = <String>{};
+    for (final key in saved.whereType<String>()) {
+      if (key == trending || entries.containsKey(key)) {
+        keys.add(key);
+      } else if (_titles.containsKey(key)) {
+        keys.addAll(_titles[key]!);
+      } else if (keepUnknown && key.isNotEmpty) {
+        keys.add(key);
+      }
+    }
+    return keys.toList();
+  }
+
+  String label(String key) {
+    final entry = entries[key]!;
+    final title = entry.page.title.ts(entry.source.key);
+    return _titles[entry.page.title]!.length > 1 ? '$title · ${entry.source.name}' : title;
+  }
 }
 
 class ExplorePageData {

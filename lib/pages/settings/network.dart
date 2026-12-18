@@ -355,6 +355,7 @@ class __DNSOverridesState extends State<_DNSOverrides> {
           ),
           IconButton(
             tooltip: 'Delete'.tl,
+            color: Theme.of(context).colorScheme.error,
             icon: const Icon(PhosphorIconsRegular.trash),
             onPressed: () {
               setState(() {

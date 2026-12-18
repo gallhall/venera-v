@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/foundation/platform/platform_capabilities.dart';
 import 'package:venera/foundation/video/player_service.dart';
@@ -65,16 +66,16 @@ class VideoControls extends StatefulWidget {
 enum _Level { brightness, volume }
 
 class _VideoControlsState extends State<VideoControls> {
-  static const _hideDelay = Duration(seconds: 3);
+  Duration get _hideDelay => Duration(seconds: PlaybackPreferences.hideSeconds);
 
   static const _doubleTapTimeout = Duration(milliseconds: 300);
 
-  static const _seekStep = Duration(seconds: 10);
+  Duration get _seekStep => Duration(seconds: PlaybackPreferences.seekSeconds);
 
   /// Swiping over the whole width seeks this far, at most the duration.
   static const _swipeSeekSpan = Duration(seconds: 90);
 
-  static const _speedUpFactor = 2.0;
+  double get _speedUpFactor => PlaybackPreferences.holdSpeed;
 
   VideoPlayback get player => widget.player;
 
@@ -1230,4 +1231,17 @@ class _PlayerSeekTrackShape extends RoundedRectSliderTrackShape {
       additionalActiveTrackHeight: 0,
     );
   }
+}
+
+abstract final class PlaybackPreferences {
+  static const seekOptions = [5, 10, 15, 30];
+  static const hideOptions = [2, 3, 5, 8];
+  static const speedOptions = [1.5, 2.0, 2.5, 3.0];
+
+  static T _read<T extends num>(String key, List<T> choices, T fallback) =>
+      choices.where((v) => v == appdata.settings[key]).firstOrNull ?? fallback;
+
+  static int get seekSeconds => _read('videoSeekSeconds', seekOptions, 10);
+  static int get hideSeconds => _read('videoHideSeconds', hideOptions, 3);
+  static double get holdSpeed => _read('videoHoldSpeed', speedOptions, 2.0);
 }

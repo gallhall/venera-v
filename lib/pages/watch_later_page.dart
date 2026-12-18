@@ -17,7 +17,7 @@ void toggleWatchLater(WatchLaterItem item) {
   }
   showUndoToast(
     context: App.rootContext,
-    message: 'Removed from Watch Later'.tl,
+    message: 'Deleted from Watch Later'.tl,
     onUndo: () => WatchLater().restore(removed),
   );
 }
@@ -95,7 +95,7 @@ class _WatchLaterPageState extends State<WatchLaterPage> {
     WatchLater().removeItems(removed);
     showUndoToast(
       context: context,
-      message: 'Removed from Watch Later'.tl,
+      message: 'Deleted from Watch Later'.tl,
       onUndo: () => WatchLater().restore(removed),
     );
   }
@@ -130,8 +130,9 @@ class _WatchLaterPageState extends State<WatchLaterPage> {
         ],
       ),
       IconButton(
+        color: Theme.of(context).colorScheme.error,
         icon: const Icon(PhosphorIconsRegular.trash),
-        tooltip: 'Remove'.tl,
+        tooltip: 'Delete'.tl,
         onPressed: selected.isEmpty
             ? null
             : () {
@@ -178,7 +179,7 @@ class _WatchLaterPageState extends State<WatchLaterPage> {
                   ),
                   title: Text(
                     multiSelectMode
-                        ? 'Selected @c comics'.tlParams({'c': selected.length})
+                        ? selectedWorksTitle(selected.keys)
                         : 'Watch Later'.tl,
                   ),
                   actions: multiSelectMode ? selectActions : normalActions,

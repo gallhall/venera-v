@@ -108,17 +108,21 @@ class ComicTile extends StatelessWidget {
     showMenu(details.globalPosition, context);
   }
 
-  MenuEntry _watchLaterEntry() {
+  MenuEntry _watchLaterEntry(BuildContext context) {
     var item = WatchLaterItem.fromComic(comic);
     var added = WatchLater().contains(item.id, item.type);
     return MenuEntry(
-      icon: added ? PhosphorIconsFill.clock : PhosphorIconsRegular.clock,
-      text: added ? 'Remove from Watch Later'.tl : 'Watch Later'.tl,
+      isDelete: added,
+      icon: added ? PhosphorIconsRegular.trash : PhosphorIconsRegular.clock,
+      color: added ? Theme.of(context).colorScheme.error : null,
+      text: added ? 'Delete from Watch Later'.tl : 'Watch Later'.tl,
       onClick: () => toggleWatchLater(item),
     );
   }
 
   void showMenu(Offset location, BuildContext context) {
+    final watchLater = _watchLaterEntry(context);
+    final extra = menuOptions ?? const <MenuEntry>[];
     showMenuX(
       App.rootContext,
       location,
@@ -153,14 +157,16 @@ class ComicTile extends StatelessWidget {
             addFavorite([comic]);
           },
         ),
-        _watchLaterEntry(),
-        if (!ComicType.fromKey(comic.sourceKey).isBangumi)
+        if (!watchLater.isDelete) watchLater,
+        if (comic is History || !ComicType.fromKey(comic.sourceKey).isBangumi)
           MenuEntry(
             icon: PhosphorIconsRegular.prohibit,
             text: 'Block'.tl,
             onClick: () => block(context),
           ),
-        ...?menuOptions,
+        ...extra.where((entry) => !entry.isDelete),
+        if (watchLater.isDelete) watchLater,
+        ...extra.where((entry) => entry.isDelete),
       ],
       title: comic.title,
     );
@@ -489,14 +495,17 @@ class ComicTile extends StatelessWidget {
               FilledButton(
                 onPressed: () {
                   context.pop();
-                  for (var word in words) {
-                    appdata.settings['blockedWords'].add(word);
-                  }
+                  appdata.settings['blockedWords'] = <String>{
+                    ...(appdata.settings['blockedWords'] as List).whereType<String>(),
+                    ...words.where((word) => word.trim().isNotEmpty),
+                  }.toList();
                   appdata.saveData();
                   context.showMessage(message: 'Blocked'.tl);
-                  comicTileContext
-                      .findAncestorStateOfType<_SliverGridComicsState>()!
-                      .update();
+                  if (comic is History) {
+                    HistoryManager().refreshBlockedItems();
+                  } else if (comicTileContext.mounted) {
+                    comicTileContext.findAncestorStateOfType<_SliverGridComicsState>()?.update();
+                  }
                 },
                 child: Text('Block'.tl),
               ),
@@ -813,7 +822,9 @@ class _SliverGridComicsState extends State<SliverGridComics> {
 
   @override
   void didUpdateWidget(covariant SliverGridComics oldWidget) {
-    if (!comics.isEqualTo(widget.comics)) {
+    // History equality ignores refreshed metadata and playback progress.
+    if (!comics.isEqualTo(widget.comics) ||
+        (comics.firstOrNull is History && !identical(oldWidget.comics, widget.comics))) {
       comics.clear();
       for (var comic in widget.comics) {
         if (isBlocked(comic) == null) {
@@ -851,6 +862,7 @@ class _SliverGridComicsState extends State<SliverGridComics> {
           comics.add(comic);
         }
       }
+      if (heroIDs.length != comics.length) generateHeroID();
     });
   }
 
@@ -965,9 +977,38 @@ class _SliverGridComics extends StatelessWidget {
   }
 }
 
+String mediaSelectionTitle(int comics, int videos) {
+  final label = videos > 0 && comics == 0
+      ? 'Selected @c anime'
+      : comics > 0 && videos == 0
+          ? 'Selected @c comics'
+          : 'Selected @c items';
+  return label.tlParams({'c': comics + videos});
+}
+
+String selectedWorksTitle(Iterable<Comic> items) {
+  int comics = 0, videos = 0;
+  for (final item in items) {
+    final type = ComicType.fromKey(item.sourceKey);
+    final video = switch (item) {
+      History h => h.isVideo,
+      LocalComic local => local.isVideo,
+      _ when type == ComicType.local => LocalManager().find(item.id, type)?.isVideo ?? false,
+      _ => type.isBangumi || type.comicSource?.isVideoSource == true,
+    };
+    if (video) {
+      videos++;
+    } else {
+      comics++;
+    }
+  }
+  return mediaSelectionTitle(comics, videos);
+}
+
 /// return the first blocked keyword, or null if not blocked
 String? isBlocked(Comic item) {
   for (var word in appdata.settings['blockedWords']) {
+    if (word is! String || word.trim().isEmpty) continue;
     if (item.title.contains(word)) {
       return word;
     }

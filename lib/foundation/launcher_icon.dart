@@ -3,7 +3,9 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:window_manager/window_manager.dart';
-import 'package:venera/utils/io.dart' show writeStringAtomically;
+import 'package:venera/utils/io.dart'
+    show isWindowsInstallerBuild, writeStringAtomically;
+import 'platform/app_channel.dart';
 import 'app.dart';
 import 'log.dart';
 
@@ -61,6 +63,8 @@ class LauncherIcons extends ChangeNotifier {
       final data = await rootBundle.load(icon.preview);
       await _channel.invokeMethod<void>('select', Uint8List.sublistView(data));
     } else {
+      final installed = Platform.isWindows && await isWindowsInstallerBuild();
+      if (installed) await AppChannel.setTaskbarIcon(icon.desktopAsset);
       await windowManager.setIcon(icon.desktopAsset);
     }
   }
@@ -72,14 +76,12 @@ class LauncherIcons extends ChangeNotifier {
     try {
       await _apply(icon);
       if (App.isDesktop) {
-        try {
-          await writeStringAtomically(_file, icon.name.toLowerCase());
-        } catch (_) {
-          await _apply(_current);
-          rethrow;
-        }
+        await writeStringAtomically(_file, icon.name.toLowerCase());
       }
       _current = icon;
+    } catch (_) {
+      if (App.isDesktop) await _apply(_current);
+      rethrow;
     } finally {
       _busy = false;
       notifyListeners();

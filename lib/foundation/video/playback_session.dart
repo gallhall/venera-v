@@ -70,6 +70,7 @@ class PlaybackSession extends ChangeNotifier {
     required this.startupLimit,
     StreamOpener? opener,
     StreamTimerFactory? timers,
+    this.preferredStream,
     // The page kept its last duration across episode loads as well as opens.
     Duration initialDuration = Duration.zero,
   }) : _duration = initialDuration,
@@ -80,6 +81,7 @@ class PlaybackSession extends ChangeNotifier {
   final PlaybackEngines engines;
   final bool Function() autoSwitch;
   final Duration Function() startupLimit;
+  final String? Function()? preferredStream;
   final StreamOpener opener;
   final StreamTimerFactory timers;
   final _events = StreamController<PlaybackEvent>.broadcast(sync: true);
@@ -213,7 +215,11 @@ class PlaybackSession extends ChangeNotifier {
     _playInfo = res.data;
     _failedSources.clear();
     _retriedSources.clear();
-    unawaited(_openSource(0, start: at));
+    final preferred = preferredStream?.call();
+    final initialIndex = preferred == null
+        ? 0
+        : res.data.sources.indexWhere((s) => s.name == preferred);
+    unawaited(_openSource(initialIndex >= 0 ? initialIndex : 0, start: at));
   }
 
   void _listenTo(VideoPlayback p) {

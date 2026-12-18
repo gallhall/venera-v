@@ -536,32 +536,3 @@ Future<void> importNetworkFolder(
     Log.error("Unhandled Exception", e.toString(), stackTrace);
   }
 }
-
-Future<void> _showFavoriteConfirmDialog({
-  required BuildContext context,
-  required String title,
-  required String content,
-  required VoidCallback onConfirm,
-  Color? btnColor,
-}) {
-  return showDialog<void>(
-    context: context,
-    builder: (context) => ContentDialog(
-      title: title,
-      content: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
-        child: Text(content),
-      ),
-      actions: [
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: btnColor),
-          onPressed: () {
-            context.pop();
-            onConfirm();
-          },
-          child: Text("Confirm".tl),
-        ),
-      ],
-    ),
-  );
-}

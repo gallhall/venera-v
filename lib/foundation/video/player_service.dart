@@ -1218,6 +1218,10 @@ class PlayerService implements VideoPlayback {
   /// Counts [open] calls, so that a late step of one never acts on the next.
   int _opened = 0;
 
+  /// Optional per-anime subtitle preference callbacks, overridden by the page.
+  String? Function()? preferredSubtitle;
+  void Function(String chosen)? onSubtitleSelected;
+
   /// Selects the subtitle chosen last time, see [selectSubtitleTrack], once
   /// [count] subtitle tracks are known. Adding a subtitle file selects it
   /// and media_kit records it by its URI, which matches no track in the
@@ -1231,7 +1235,10 @@ class PlayerService implements VideoPlayback {
           : await _player.stream.tracks
               .firstWhere(hasAdded)
               .timeout(const Duration(seconds: 5));
-      var chosen = appdata.settings['videoSubtitle'] as String? ?? 'auto';
+      var chosen =
+          preferredSubtitle?.call() ??
+          appdata.settings['videoSubtitle'] as String? ??
+          'auto';
       var track = switch (chosen) {
         'auto' => SubtitleTrack.auto(),
         'no' => SubtitleTrack.no(),
@@ -1452,11 +1459,16 @@ class PlayerService implements VideoPlayback {
       orElse: () => SubtitleTrack.no(),
     );
     await _player.setSubtitleTrack(track);
-    appdata.settings['videoSubtitle'] = switch (track.id) {
+    final chosen = switch (track.id) {
       'auto' || 'no' => track.id,
       _ => track.title ?? track.language ?? 'auto',
     };
-    appdata.saveData();
+    if (onSubtitleSelected != null) {
+      onSubtitleSelected!(chosen);
+    } else {
+      appdata.settings['videoSubtitle'] = chosen;
+      appdata.saveData();
+    }
   }
 
   /// The video view, with media_kit's own controls if [controls]. The video

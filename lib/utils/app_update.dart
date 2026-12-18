@@ -88,15 +88,7 @@ class AppUpdate {
   Future<List<String>> devicePackages() async {
     final abi = Abi.current();
     if (Platform.isWindows) {
-      final directory = File(Platform.resolvedExecutable).parent;
-      final installed = await directory.list().any(
-        (entry) =>
-            entry is File &&
-            RegExp(
-              r'^unins\d{3}\.dat$',
-              caseSensitive: false,
-            ).hasMatch(p.basename(entry.path)),
-      );
+      final installed = await isWindowsInstallerBuild();
       return packageNames(abi, portable: !installed);
     }
     if (Platform.isLinux) {

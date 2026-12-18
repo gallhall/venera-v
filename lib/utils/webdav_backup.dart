@@ -7,11 +7,13 @@ import 'package:webdav_client/webdav_client.dart' show Client;
 import 'package:webdav_client/webdav_client.dart' as dav show File;
 
 class WebDavBackupFile implements Comparable<WebDavBackupFile> {
-  WebDavBackupFile(this.name) : _parts = _nameFormat.firstMatch(name);
+  WebDavBackupFile(this.name, {this.size, this.modified}) : _parts = _nameFormat.firstMatch(name);
 
   static final _nameFormat = RegExp(r'^(\d+)-(\d+)(?:-[a-z0-9-]+)?\.venera$');
 
   final String name;
+  final int? size;
+  final DateTime? modified;
   final RegExpMatch? _parts;
 
   int? get day => int.tryParse(_parts?[1] ?? '');
@@ -33,7 +35,12 @@ class WebDavBackupFile implements Comparable<WebDavBackupFile> {
           if (entry.name case final name?)
             if (name.endsWith('.venera') &&
                 !RegExp(r'[/\\:\x00-\x1f]').hasMatch(name))
-              WebDavBackupFile(name),
+              WebDavBackupFile(
+                name,
+                // webdav_client reports zero when getcontentlength is absent.
+                size: (entry.size ?? 0) > 0 ? entry.size : null,
+                modified: entry.mTime,
+              ),
     ]..sort();
   }
 

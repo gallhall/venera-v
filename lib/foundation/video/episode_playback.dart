@@ -149,6 +149,8 @@ class EpisodePlayback extends ChangeNotifier {
     this.lookups = const EpisodeLookups(),
     this.opener,
     this.timers,
+    this.preferredStream,
+    this.onStreamPicked,
   }) : _sourceKey = sourceKey,
        _details = details,
        _episodes = VideoEpisode.fromDetails(details),
@@ -184,6 +186,9 @@ class EpisodePlayback extends ChangeNotifier {
   final EpisodeLookups lookups;
   final StreamOpener? opener;
   final StreamTimerFactory? timers;
+  final String? Function(String sourceKey, String videoId)? preferredStream;
+  final void Function(String sourceKey, String videoId, String streamName)?
+      onStreamPicked;
 
   String _sourceKey;
   ComicDetails _details;
@@ -420,6 +425,9 @@ class EpisodePlayback extends ChangeNotifier {
       startupLimit: startupLimit,
       opener: opener,
       timers: timers,
+      preferredStream: preferredStream == null
+          ? null
+          : () => preferredStream!(_sourceKey, _details.id),
     );
     _session = next;
     next.addListener(_sessionChanged);
@@ -523,6 +531,8 @@ class EpisodePlayback extends ChangeNotifier {
     _switching = false;
     _session?.resume();
     _session?.pickStream(index);
+    final name = _session?.playInfo?.sources.elementAtOrNull(index)?.name;
+    if (name != null) onStreamPicked?.call(_sourceKey, _details.id, name);
   }
 
   /// Plays the episode [direction] after the one playing.

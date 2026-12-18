@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
@@ -274,15 +275,44 @@ const _coverTitleHeight = 12 * 1.4 * 2;
 
 /// Today's anime on the home page, for users with video sources.
 class BangumiCalendarWidget extends StatefulWidget {
-  const BangumiCalendarWidget({super.key, this.onCountChanged});
+  const BangumiCalendarWidget({
+    super.key,
+    this.onCountChanged,
+    this.loadCalendar,
+  });
 
   final ValueChanged<int>? onCountChanged;
+  final Future<List<List<BangumiSubject>>> Function()? loadCalendar;
 
   @override
   State<BangumiCalendarWidget> createState() => _BangumiCalendarWidgetState();
 }
 
-class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget> {
+class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget>
+    with WidgetsBindingObserver {
+  Timer? _midnight;
+  DateTime _day = DateUtils.dateOnly(DateTime.now());
+  bool _loading = false;
+
+  void _checkDay() {
+    _midnight?.cancel();
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month, now.day + 1);
+    _midnight = Timer(next.difference(now), _checkDay);
+    if (DateUtils.isSameDay(now, _day)) return;
+    setState(() {
+      _day = DateUtils.dateOnly(now);
+      today = null;
+      error = null;
+    });
+    if (isShown) load();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _checkDay();
+  }
+
   List<BangumiSubject>? today;
 
   Set<int> watching = {};
@@ -291,9 +321,36 @@ class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget> {
 
   bool get isShown => isHomeBangumiCalendarShown;
 
+  String get _todayStorageKey =>
+      'home.bangumiCalendar.today.${_day.year}-${_day.month}-${_day.day}';
+
+  String _watchingStorageKey(String? user) =>
+      'home.bangumiCalendar.watching.${user ?? ''}';
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _checkDay();
+    final storage = PageStorage.maybeOf(context);
+    final cachedToday = storage?.readState(context, identifier: _todayStorageKey);
+    if (cachedToday is List<BangumiSubject>) {
+      today = cachedToday;
+      Future.microtask(() {
+        if (mounted) widget.onCountChanged?.call(cachedToday.length);
+      });
+    }
+    final user = BangumiManager().isLoggedIn
+        ? BangumiManager().user?.username
+        : null;
+    final cachedWatching = storage?.readState(
+      context,
+      identifier: _watchingStorageKey(user),
+    );
+    if (cachedWatching is Set<int>) {
+      watching = cachedWatching;
+      watchingOf = user;
+    }
     appdata.settings.addListener(onSettingsChanged);
     ComicSourceManager().addListener(onSettingsChanged);
     BangumiManager().addListener(onAccountChanged);
@@ -304,6 +361,8 @@ class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget> {
 
   @override
   void dispose() {
+    _midnight?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     appdata.settings.removeListener(onSettingsChanged);
     ComicSourceManager().removeListener(onSettingsChanged);
     BangumiManager().removeListener(onAccountChanged);
@@ -344,6 +403,11 @@ class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget> {
       var watching = await manager.watching();
       // Not for an account logged out of meanwhile.
       if (mounted && watchingOf == user) {
+        PageStorage.maybeOf(context)?.writeState(
+          context,
+          watching,
+          identifier: _watchingStorageKey(user),
+        );
         setState(() => this.watching = watching);
       }
     } catch (e) {
@@ -352,10 +416,18 @@ class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget> {
   }
 
   Future<void> load() async {
+    if (_loading) return;
+    _loading = true;
     try {
-      var calendar = await BangumiManager().calendar();
-      var day = calendar[DateTime.now().weekday - 1];
+      var calendar =
+          await (widget.loadCalendar ?? BangumiManager().calendar)();
+      var day = calendar[_day.weekday - 1];
       if (mounted) {
+        PageStorage.maybeOf(context)?.writeState(
+          context,
+          day,
+          identifier: _todayStorageKey,
+        );
         setState(() => today = day);
         widget.onCountChanged?.call(day.length);
       }
@@ -365,6 +437,8 @@ class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget> {
         setState(() => error = e.toString());
       }
       return;
+    } finally {
+      _loading = false;
     }
     await loadWatching();
   }
@@ -383,7 +457,7 @@ class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget> {
         onTap: () => context.to(() => const BangumiCalendarPage()),
         leadingActions: [
           const SizedBox(width: 8),
-          AppBadge(_weekdays[DateTime.now().weekday - 1].tl),
+          AppBadge(_weekdays[_day.weekday - 1].tl),
         ],
         actions: [
           IconButton(
@@ -408,7 +482,7 @@ class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget> {
               const SizedBox(
                 height: 168,
                 child: AppLoadingView(),
-              )
+              ).paddingHorizontal(8).paddingTop(8).paddingBottom(12)
             else if (today.isNotEmpty)
               // Same frame as the Local section: covers start under the
               // divider's 16dp inset, a gap below it, clipped inside the card.

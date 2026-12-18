@@ -408,70 +408,45 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
       return;
     }
 
-    if (_images == null) {
-      if (comic!.chapters == null) {
-        _message = "Fetching image list...";
-        notifyListeners();
-        var res = await _runWithRetry(() async {
-          var r = await source.loadComicPages!(comicId, null);
-          if (r.error) {
-            throw r.errorMessage!;
-          } else {
-            return r.data;
-          }
-        });
-        if (!isCurrent()) {
-          return;
-        }
-        if (res.error) {
-          Log.error("Download", res.errorMessage!);
-          _setError("Error: ${res.errorMessage}");
-          return;
-        } else {
-          _images = {'': res.data};
-          _totalCount = _images!['']!.length;
-        }
-      } else {
-        _images = {};
-        _totalCount = 0;
-        int cpCount = 0;
-        int totalCpCount =
-            chapters?.length ?? comic!.chapters!.allChapters.length;
-        for (var i in comic!.chapters!.allChapters.keys) {
-          if (chapters != null && !chapters!.contains(i)) {
-            continue;
-          }
-          if (_images![i] != null) {
-            _totalCount += _images![i]!.length;
-            continue;
-          }
-          _message = "Fetching image list ($cpCount/$totalCpCount)...";
-          notifyListeners();
-          var res = await _runWithRetry(() async {
-            var r = await source.loadComicPages!(comicId, i);
-            if (r.error) {
-              throw r.errorMessage!;
-            } else {
-              return r.data;
-            }
-          });
-          if (!isCurrent()) {
-            return;
-          }
-          if (res.error) {
-            Log.error("Download", res.errorMessage!);
-            _setError("Error: ${res.errorMessage}");
-            return;
-          } else {
-            _images![i] = res.data;
-            _totalCount += _images![i]!.length;
-          }
-        }
-      }
-      _message = "$_downloadedCount/$_totalCount";
-      notifyListeners();
-      await DownloadQueue().save();
+    final available = comic!.chapters?.allChapters;
+    final requested = chapters?.toSet();
+    final targets = available == null
+        ? ['']
+        : available.keys.where((id) => requested == null || requested.contains(id)).toList();
+    if (targets.isEmpty || (available != null && requested != null && requested.length != targets.length)) {
+      _setError('Error: Missing chapters');
+      return;
     }
+    // Older checkpoints can contain only the first few image lists. Keep
+    // completed lists, but never enter the download loop until all are ready.
+    final lists = _images ??= {};
+    for (final (index, id) in targets.indexed) {
+      if (lists[id]?.isNotEmpty == true) continue;
+      if (!isCurrent()) return;
+      _message = available == null
+          ? 'Fetching image list...'
+          : 'Fetching image list ($index/${targets.length})...';
+      notifyListeners();
+      final result = await _runWithRetry(() async {
+        if (!isCurrent()) throw StateError('Comic download paused');
+        final response = await source.loadComicPages!(comicId, available == null ? null : id);
+        if (response.error) throw response.errorMessage!;
+        if (response.data.isEmpty) throw StateError('Empty image list');
+        return response.data;
+      });
+      if (!isCurrent()) return;
+      if (result.error) {
+        _setError('Error: ${result.errorMessage}');
+        return;
+      }
+      lists[id] = result.data;
+    }
+    _images = {for (final id in targets) id: lists[id]!};
+    _totalCount = _images!.values.fold<int>(0, (sum, images) => sum + images.length);
+    _message = '$_downloadedCount/$_totalCount';
+    notifyListeners();
+    await DownloadQueue().save();
+    if (!isCurrent()) return;
 
     if (BackgroundTransfers.instance.supported) {
       final session = _iosSession!;
@@ -509,6 +484,7 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
         _downloadedCount++;
         _message = "$_downloadedCount/$_totalCount";
         await DownloadQueue().save();
+        if (!isCurrent()) return;
       }
       _index = 0;
       _chapter++;
@@ -800,7 +776,7 @@ class ArchiveDownloadTask extends DownloadTask {
 
   /// Download comic by archive url
   ///
-  /// Currently only support zip file and comics without chapters
+  /// ZIP archives are imported as a single local volume.
   ArchiveDownloadTask(this.archiveUrl, this.comic) {
     source = ComicSource.find(comic.sourceKey)!;
   }
@@ -821,15 +797,30 @@ class ArchiveDownloadTask extends DownloadTask {
     Log.error("Download", message);
   }
 
+  late final String _archivePath = FilePath.join(App.dataPath,
+      'archive_${transferIdentity([comic.sourceKey, comic.id, archiveUrl])}.zip');
+  int _generation = 0;
+  Future<void> _pending = Future.value();
+  bool _cancelled = false;
+
   @override
   void cancel() async {
+    if (_cancelled) return;
+    _cancelled = true;
     _isRunning = false;
-    await _downloader?.stop();
-    if (path != null) {
-      Directory(path!).deleteIgnoreError(recursive: true);
+    _generation++;
+    try {
+      await _downloader?.stop();
+      await _pending;
+      await BackgroundTransfers.instance.remove(_archivePath);
+      await File(_archivePath).deleteIgnoreError();
+      await File('$_archivePath.download').deleteIgnoreError();
+    } catch (e, stack) {
+      Log.error('Download', 'Failed to clean up archive: $e', stack);
+    } finally {
+      // A restored task's old path may point into an existing local library.
+      DownloadQueue().remove(this);
     }
-    path = null;
-    DownloadQueue().remove(this);
   }
 
   @override
@@ -860,6 +851,7 @@ class ArchiveDownloadTask extends DownloadTask {
   void pause() {
     _isRunning = false;
     _message = "Paused";
+    _generation++;
     _downloader?.stop();
     notifyListeners();
   }
@@ -869,88 +861,75 @@ class ArchiveDownloadTask extends DownloadTask {
       _expectedBytes == 0 ? 0 : _currentBytes / _expectedBytes;
 
   @override
-  void resume() async {
-    if (_isRunning) {
-      return;
-    }
+  void resume() {
+    if (_isRunning || _cancelled) return;
     _isError = false;
     _isRunning = true;
-    notifyListeners();
     _message = "Downloading...";
+    final generation = ++_generation;
+    _pending = _pending.then((_) => _run(generation));
+    notifyListeners();
+  }
 
-    if (path == null) {
-      var dir = await LocalManager().findValidDirectory(
-        comic.id,
-        comicType,
-        comic.title,
-      );
-      if (!(await dir.exists())) {
-        try {
-          await dir.create();
-        } catch (e) {
-          _setError("Error: $e");
-          return;
-        }
-      }
-      path = dir.path;
-    }
-
-    var archiveFile =
-        File(FilePath.join(App.dataPath, "archive_downloading.zip"));
-
-    Log.info("Download", "Downloading $archiveUrl");
-
-    _downloader = FileDownloader(archiveUrl, archiveFile.path);
-
-    bool isDownloaded = false;
-
+  Future<void> _run(int generation) async {
+    if (generation != _generation) return;
+    Directory? created;
     try {
-      await for (var status in _downloader!.start()) {
+      if (LocalManager().find(id, comicType) != null) {
+        throw StateError('The comic is downloaded'.tl);
+      }
+      final downloader = _downloader = FileDownloader(archiveUrl, _archivePath);
+      var finished = false;
+      await for (final status in downloader.start()) {
+        if (generation != _generation) return;
         _currentBytes = status.downloadedBytes;
         _expectedBytes = status.totalBytes;
-        _message =
-            "${bytesToReadableString(_currentBytes)}/${bytesToReadableString(_expectedBytes)}";
+        _message = "${bytesToReadableString(_currentBytes)}/${bytesToReadableString(_expectedBytes)}";
         _speed = status.bytesPerSecond;
-        isDownloaded = status.isFinished;
+        finished = status.isFinished;
         notifyListeners();
       }
+      if (generation != _generation) return;
+      if (!finished) throw StateError('Incomplete archive');
+      if (LocalManager().find(id, comicType) != null) {
+        throw StateError('The comic is downloaded'.tl);
+      }
+      // Allocate only after the download. Never extract into a restored path.
+      created = await LocalManager().findValidDirectory(id, comicType, comic.title);
+      if (generation != _generation) return;
+      await _extractArchive(_archivePath, created.path);
+      if (generation != _generation) return;
+      if (LocalManager().find(id, comicType) != null) {
+        throw StateError('The comic is downloaded'.tl);
+      }
+      path = created.path;
+      DownloadQueue().complete(this);
+      created = null;
+      await File(_archivePath).deleteIgnoreError();
     } catch (e) {
-      _setError("Error: $e");
-      return;
+      if (generation == _generation) _setError('Error: $e');
+    } finally {
+      _downloader = null;
+      if (created != null && LocalManager().find(id, comicType) == null) {
+        await created.deleteIgnoreError(recursive: true);
+      }
     }
-
-    if (!_isRunning) {
-      return;
-    }
-
-    if (!isDownloaded) {
-      _setError("Error: Download failed");
-      return;
-    }
-
-    try {
-      await _extractArchive(archiveFile.path, path!);
-    } catch (e) {
-      _setError("Failed to extract archive: $e");
-      return;
-    }
-
-    await archiveFile.deleteIgnoreError();
-
-    DownloadQueue().complete(this);
   }
 
   static Future<void> _extractArchive(String archive, String outDir) async {
     var out = Directory(outDir);
     if (out is AndroidDirectory) {
       // Saf directory can't be accessed by native code.
-      var cacheDir = FilePath.join(App.cachePath, "archive_downloading");
-      Directory(cacheDir).forceCreateSync();
-      await Isolate.run(() {
-        ZipFile.openAndExtract(archive, cacheDir);
-      });
-      await copyDirectoryIsolate(Directory(cacheDir), Directory(outDir));
-      await Directory(cacheDir).deleteIgnoreError(recursive: true);
+      final temp = await Directory(App.cachePath).createTemp('archive_');
+      final cacheDir = temp.path;
+      try {
+        await Isolate.run(() {
+          ZipFile.openAndExtract(archive, cacheDir);
+        });
+        await copyDirectoryIsolate(temp, out);
+      } finally {
+        await temp.deleteIgnoreError(recursive: true);
+      }
     } else {
       await Isolate.run(() {
         ZipFile.openAndExtract(archive, outDir);

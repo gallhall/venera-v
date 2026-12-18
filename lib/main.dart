@@ -200,6 +200,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     );
     final pureBlack = brightness == Brightness.dark &&
         appdata.settings['pureBlackDarkMode'] == true;
+    final radiusScale =
+        radiusScaleOf(appdata.settings['uiCornerRadius'] as String?);
     if (pureBlack) {
       scheme = scheme.copyWith(
         surface: Colors.black,
@@ -223,7 +225,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.md),
+            borderRadius: BorderRadius.circular(AppRadius.md * radiusScale),
           ),
         ),
       ),
@@ -231,7 +233,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         elevation: 0,
         color: scheme.surfaceContainerLow,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
+          borderRadius: BorderRadius.circular(AppRadius.lg * radiusScale),
         ),
       ),
       dialogTheme: DialogThemeData(
@@ -239,21 +241,23 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xl),
+          borderRadius: BorderRadius.circular(AppRadius.xl * radiusScale),
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
         backgroundColor: scheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.xl * radiusScale),
+          ),
         ),
       ),
       popupMenuTheme: PopupMenuThemeData(
         color: scheme.surfaceContainer,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: BorderRadius.circular(AppRadius.md * radiusScale),
         ),
       ),
       scaffoldBackgroundColor: pureBlack ? Colors.black : null,
@@ -281,7 +285,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       if (appdata.settings['color'] != 'system' ||
           light == null ||
           dark == null) {
-        primary = themeSeeds[appdata.settings['color']] ?? Colors.blue;
+        primary = resolveThemeSeed(appdata.settings, light?.primary);
       } else {
         primary = light.primary;
         secondary = light.secondary;
@@ -351,6 +355,16 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                     ),
                   ),
                   child: widget);
+            }
+            final fontScale = fontScaleOf(appdata.settings['fontSizeScale']);
+            if (fontScale != 1.0) {
+              final mq = MediaQuery.of(context);
+              widget = MediaQuery(
+                data: mq.copyWith(
+                  textScaler: TextScaler.linear(mq.textScaler.scale(1.0) * fontScale),
+                ),
+                child: widget,
+              );
             }
 
             widget = OverlayWidget(widget);

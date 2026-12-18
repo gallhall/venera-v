@@ -88,33 +88,47 @@ class _DownloadingPageState extends State<DownloadingPage> {
   @override
   Widget build(BuildContext context) {
     position();
-    return SubPage(title: (anime ? 'Cache management' : 'Downloading').tl,
+    return SubPage(title: 'Downloads'.tl,
       body: Column(children: [
         Padding(padding: const EdgeInsets.all(AppSpacing.md),
-          child: SegmentedButton<bool>(
-            style: SegmentedButton.styleFrom(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.md),
+          child: SizedBox(
+            width: 240 * MediaQuery.textScalerOf(context).scale(14) / 14,
+            child: SegmentedButton<bool>(
+              expandedInsets: EdgeInsets.zero,
+              style: SegmentedButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
               ),
+              segments: [
+                ButtonSegment(value: false, label: Text('Comics'.tl)),
+                ButtonSegment(value: true, label: Text('Anime'.tl)),
+              ],
+              selected: {anime},
+              onSelectionChanged: (value) => setState(() => anime = value.single),
             ),
-            segments: [
-              ButtonSegment(value: false, label: Text('Comics'.tl)),
-              ButtonSegment(value: true, label: Text('Anime'.tl)),
-            ],
-            selected: {anime},
-            onSelectionChanged: (value) => setState(() => anime = value.single),
           ),
         ),
         if (DownloadQueue().unrestored.isNotEmpty) buildUnrestored(),
-        Expanded(child: anime ? buildCache() : ListView(children: [
-          if (comics.isEmpty)
-            AppEmptyView(text: 'No downloads'.tl, icon: PhosphorIconsRegular.checkCircle)
-          else ...[
-            buildTop(),
-            for (var task in comics) _DownloadTaskTile(key: ValueKey(task), task: task),
-          ],
-        ])),
+        Expanded(child: anime ? buildCache() : buildComics()),
       ]));
+  }
+
+  Widget buildEmpty() => AppEmptyView(
+    text: 'No downloads'.tl,
+    icon: PhosphorIconsRegular.checkCircle,
+  );
+
+  Widget buildComics() {
+    final tasks = comics;
+    if (tasks.isEmpty) return buildEmpty();
+    return ListView(
+      key: const PageStorageKey('download-comics'),
+      children: [
+        buildTop(),
+        for (final task in tasks) _DownloadTaskTile(key: ValueKey(task), task: task),
+      ],
+    );
   }
 
   /// Downloads kept as they were saved because their source is missing or
@@ -155,13 +169,26 @@ class _DownloadingPageState extends State<DownloadingPage> {
       return AppErrorView(message: cache.error.toString(), retry: cache.refresh);
     }
     if (cache.snapshot.groups.isEmpty) {
-      return AppEmptyView(text: 'No downloads'.tl, icon: PhosphorIconsRegular.checkCircle);
+      return buildEmpty();
     }
-    return SingleChildScrollView(child: Column(children: [
+    final failed = cache.snapshot.entries.where(
+      (entry) => !entry.completed && entry.failure != null && entry.task != null,
+    ).toList();
+    return SingleChildScrollView(key: const PageStorageKey('download-anime'), child: Column(children: [
       AppCard(padding: const EdgeInsets.all(AppSpacing.lg), child: Wrap(
         spacing: AppSpacing.lg, runSpacing: AppSpacing.sm, children: [
           Text('${'Download speed'.tl}: ${bytesToReadableString(cache.snapshot.speed)}/s', style: ts.s14),
           Text('${'Disk usage'.tl}: ${bytesToReadableString(cache.snapshot.diskUsage)}', style: ts.s14),
+          if (failed.isNotEmpty)
+            TextButton.icon(
+              onPressed: () {
+                for (final entry in failed) {
+                  entry.task?.retryEpisode(entry.chapterId);
+                }
+              },
+              icon: const Icon(PhosphorIconsRegular.arrowClockwise),
+              label: Text('Retry failed (@count)'.tlParams({'count': failed.length})),
+            ),
         ])),
       for (var group in cache.snapshot.groups) buildGroup(group),
       SizedBox(height: context.padding.bottom + AppSpacing.lg),
@@ -211,7 +238,8 @@ class _DownloadingPageState extends State<DownloadingPage> {
                 entry.task?.resumeEpisode(entry.chapterId);
               }
             }),
-          TextButton.icon(icon: const Icon(PhosphorIconsRegular.trash, size: 18), label: Text('Delete all'.tl),
+          TextButton.icon(
+            icon: Icon(PhosphorIconsRegular.trash, size: 18, color: context.colorScheme.onSurface), label: Text('Delete all'.tl),
             onPressed: () async {
               var confirmed = false;
               await showConfirmDialog(context: context, title: 'Delete all'.tl,
@@ -239,29 +267,39 @@ class _DownloadingPageState extends State<DownloadingPage> {
   }
 
   Widget buildTop() {
-    var first = DownloadQueue().firstInLine;
-    final paused = first?.isPaused == true;
-    final error = first?.isError == true;
-    return AppCard(padding: const EdgeInsets.all(16), child: Row(children: [
-      AppIconBox(
-        error ? PhosphorIconsRegular.warningCircle : paused ? PhosphorIconsRegular.pause : PhosphorIconsRegular.downloadSimple,
-        color: error ? context.colorScheme.errorContainer : null,
-        iconColor: error ? context.colorScheme.onErrorContainer : null,
-      ),
-      const SizedBox(width: 12),
-      Expanded(child: Text(error ? 'Error'.tl : paused ? 'Paused'.tl :
-        '${bytesToReadableString(first?.speed ?? 0)}/s',
-        style: ts.s16.copyWith(fontWeight: FontWeight.w600))),
-      if (first != null) FilledButton.tonalIcon(
-        icon: Icon(paused || error ? PhosphorIconsRegular.play : PhosphorIconsRegular.pause, size: 18),
-        label: Text((paused || error ? 'Start' : 'Pause').tl), onPressed: () {
-          if (paused || error) {
-            first.resume();
-          } else {
-            first.pause();
-          }
-        }),
-    ]));
+    final queue = DownloadQueue();
+    final active = queue.serialActive;
+    final failed = comics.where((t) => t.isError && !queue.isQueued(t)).length;
+    final waiting = comics.where(queue.isQueued).length;
+    return AppCard(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          AppIconBox(active ? PhosphorIconsRegular.downloadSimple
+              : failed > 0 ? PhosphorIconsRegular.warningCircle : PhosphorIconsRegular.pause),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(child: Text([
+            'Tasks: @count'.tlParams({'count': comics.length}),
+            if (waiting > 0) '${'Queued'.tl} $waiting',
+            if (active) '${bytesToReadableString(queue.firstInLine?.speed ?? 0)}/s',
+          ].join(' · '), style: ts.s14.copyWith(fontWeight: FontWeight.w600))),
+        ]),
+        const SizedBox(height: AppSpacing.sm),
+        Wrap(spacing: AppSpacing.sm, runSpacing: AppSpacing.xs, children: [
+          FilledButton.tonalIcon(
+            icon: Icon(active ? PhosphorIconsRegular.pause : PhosphorIconsRegular.play, size: 18),
+            label: Text((active ? 'Pause all' : 'Resume all').tl),
+            onPressed: active ? queue.pauseSerial : queue.resumeSerial,
+          ),
+          if (failed > 0)
+            TextButton.icon(
+              onPressed: queue.retryFailedComics,
+              icon: const Icon(PhosphorIconsRegular.arrowClockwise),
+              label: Text('Retry failed (@count)'.tlParams({'count': failed})),
+            ),
+        ]),
+      ]),
+    );
   }
 }
 
@@ -306,6 +344,15 @@ class _DownloadTaskTileState extends State<_DownloadTaskTile> {
 
   @override
   Widget build(BuildContext context) {
+    final queue = DownloadQueue();
+    final waiting = queue.isQueued(task);
+    final retrying = queue.hasPendingRetry(task);
+    final failed = task.isError && !waiting;
+    final canPause = waiting || !task.isPaused;
+    final status = waiting ? 'Queued'.tl
+        : retrying ? 'Retrying automatically...'.tl
+        : failed ? task.message
+        : task.isPaused ? 'Paused'.tl : task.message;
     final colors = context.colorScheme;
     return AppCard(
       padding: const EdgeInsets.all(12),
@@ -324,6 +371,7 @@ class _DownloadTaskTileState extends State<_DownloadTaskTile> {
                 ? null
                 : Image(
                     image: CachedImageProvider(task.cover!),
+                    errorBuilder: (_, _, _) => const Icon(PhosphorIconsRegular.imageBroken),
                     filterQuality: FilterQuality.medium,
                     fit: BoxFit.cover,
                   ),
@@ -341,43 +389,57 @@ class _DownloadTaskTileState extends State<_DownloadTaskTile> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  task.isPaused && !task.isError ? "Paused".tl : task.message,
+                  status,
                   style: ts.s12.copyWith(
-                    color: task.isError ? colors.error : colors.onSurfaceVariant,
+                    color: failed ? colors.error : colors.onSurfaceVariant,
                   ),
                   maxLines: 3,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 8),
                 LinearProgressIndicator(
-                  value: task.progress,
+                  value: task.progress.clamp(0.0, 1.0),
                   minHeight: 6,
                   borderRadius: BorderRadius.circular(AppRadius.xs),
-                  color: task.isError
+                  color: failed
                       ? colors.error
                       : task.isPaused ? colors.outline : colors.primary,
                   backgroundColor: colors.surfaceContainerHighest,
                 ),
                 const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     if (task.progress > 0)
-                      Expanded(
-                        child: Text(
-                          '${(task.progress.clamp(0, 1) * 100).floor()}%',
-                          style: ts.s12.copyWith(color: colors.onSurfaceVariant),
-                        ),
+                      Text('${(task.progress.clamp(0, 1) * 100).floor()}%',
+                        style: ts.s12.copyWith(color: colors.onSurfaceVariant)),
+                    if (!identical(queue.firstInLine, task))
+                      IconButton(
+                        tooltip: 'Move To First'.tl,
+                        icon: const Icon(PhosphorIconsRegular.arrowLineUp, size: 20),
+                        onPressed: () => queue.moveToFirst(task),
                       ),
                     IconButton(
-                      tooltip: "Move To First".tl,
-                      icon: const Icon(PhosphorIconsRegular.arrowLineUp, size: 20),
-                      onPressed: () => DownloadQueue().moveToFirst(task),
+                      tooltip: (canPause ? 'Pause' : failed ? 'Retry' : 'Resume').tl,
+                      icon: Icon(canPause ? PhosphorIconsRegular.pause
+                          : failed ? PhosphorIconsRegular.arrowClockwise
+                          : PhosphorIconsRegular.play, size: 20),
+                      onPressed: () => canPause ? queue.pauseTask(task) : queue.resumeTask(task),
                     ),
                     IconButton(
-                      tooltip: "Cancel".tl,
+                      tooltip: 'Cancel download'.tl,
                       icon: const Icon(PhosphorIconsRegular.x, size: 20),
-                      onPressed: () => task.cancel(),
+                      onPressed: () => showConfirmDialog(
+                        context: context,
+                        title: 'Cancel download'.tl,
+                        content: task.title,
+                        confirmText: 'Confirm'.tl,
+                        btnColor: colors.error,
+                        onConfirm: () {
+                          if (queue.tasks.contains(task)) task.cancel();
+                        },
+                      ),
                     ),
                   ],
                 ),

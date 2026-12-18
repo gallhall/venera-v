@@ -124,8 +124,28 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       var seconds = appdata.settings['videoAutoSwitchTimeout'];
       return Duration(seconds: seconds is int ? seconds : 20);
     },
+    preferredStream: (sourceKey, videoId) => AnimePlaybackMemory.readStream(
+      appdata.implicitData,
+      LineMemory.key(sourceKey, videoId),
+    ),
+    onStreamPicked: (sourceKey, videoId, streamName) {
+      AnimePlaybackMemory.rememberStream(
+        appdata.implicitData,
+        LineMemory.key(sourceKey, videoId),
+        streamName,
+      );
+      appdata.writeImplicitData();
+    },
     onEvent: onEpisodeEvent,
   );
+
+  String get _animeMemoryKey {
+    final subjectId =
+        bangumi?.subject.id ?? WorkSubject().of(sourceKey, details.id)?.id;
+    return subjectId != null
+        ? bangumiHistoryId(subjectId)
+        : LineMemory.key(sourceKey, details.id);
+  }
 
   String get sourceKey => playback.sourceKey;
   ComicDetails get details => playback.details;
@@ -638,7 +658,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     playback.addListener(playbackChanged);
     danmaku.addListener(updateDanmakuControls);
     var savedRate = appdata.settings['videoPlaybackRate'];
-    if (savedRate is num) rate = savedRate.toDouble();
+    rate =
+        AnimePlaybackMemory.readRate(appdata.implicitData, _animeMemoryKey) ??
+        (savedRate is num ? savedRate.toDouble() : 1.0);
     if (ensureMediaKit() == null) {
       return;
     }
@@ -657,6 +679,16 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       engineError = e.toString();
       return null;
     }
+    p.preferredSubtitle = () =>
+        AnimePlaybackMemory.readSubtitle(appdata.implicitData, _animeMemoryKey);
+    p.onSubtitleSelected = (chosen) {
+      AnimePlaybackMemory.rememberSubtitle(
+        appdata.implicitData,
+        _animeMemoryKey,
+        chosen,
+      );
+      appdata.writeImplicitData();
+    };
     subscriptions.addAll([
       // Engine warnings say why a stream failed, e.g. which request.
       p.logs.listen((line) => Log.info('Video', line)),
@@ -976,8 +1008,12 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
   void setRate(double value) {
     player?.setRate(value);
-    appdata.settings['videoPlaybackRate'] = value;
-    appdata.saveData();
+    AnimePlaybackMemory.rememberRate(
+      appdata.implicitData,
+      _animeMemoryKey,
+      value,
+    );
+    appdata.writeImplicitData();
   }
 
   Future<void> showPlayerSettings(BuildContext context) {
@@ -1013,6 +1049,30 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  for (final option in [
+                    ('videoSeekSeconds', 'Double-tap and J/L seek step', PlaybackPreferences.seekOptions, PlaybackPreferences.seekSeconds),
+                    ('videoHideSeconds', 'Hide controls after', PlaybackPreferences.hideOptions, PlaybackPreferences.hideSeconds),
+                  ])
+                    InlineSelectTile<int>(
+                      title: Text(option.$2.tl),
+                      options: {for (final n in option.$3) n: '@n seconds'.tlParams({'n': n})},
+                      selected: option.$4,
+                      onChanged: (v) {
+                        appdata.settings[option.$1] = v;
+                        appdata.saveData();
+                        setDialogState(() {});
+                      },
+                    ),
+                  InlineSelectTile<double>(
+                    title: Text('Long press speed'.tl),
+                    options: {for (final speed in PlaybackPreferences.speedOptions) speed: '${speed}x'},
+                    selected: PlaybackPreferences.holdSpeed,
+                    onChanged: (v) {
+                      appdata.settings['videoHoldSpeed'] = v;
+                      appdata.saveData();
+                      setDialogState(() {});
+                    },
+                  ),
                   Text("Video fit".tl, style: ts.s14)
                       .paddingHorizontal(16)
                       .paddingTop(16),

@@ -31,6 +31,10 @@ class _ExploreSettingsState extends State<ExploreSettings> {
               max: 1.5,
             ),
             _PopupWindowSetting(
+              item: _Item.homeLayout,
+              builder: setHomeLayoutWidget,
+            ),
+            _PopupWindowSetting(
               item: _Item.explorePages,
               builder: setExplorePagesWidget,
             ),
@@ -45,6 +49,11 @@ class _ExploreSettingsState extends State<ExploreSettings> {
             _PopupWindowSetting(
               item: _Item.searchSources,
               builder: setSearchSourcesWidget,
+            ),
+            _SwitchSetting(
+              item: _Item.smartSortSearchSources,
+              subtitle: 'Automatically order search sources by measured speed'.tl,
+              settingKey: 'smartSortSearchSources',
             ),
             _SwitchSetting(
               item: _Item.showFavoriteStatusOnComicTile,
@@ -149,9 +158,11 @@ class _ManageBlockingWordViewState extends State<_ManageBlockingWordView> {
             title: Text(appdata.settings["blockedWords"][index]),
             trailing: IconButton(
               tooltip: 'Delete'.tl,
-              icon: const Icon(PhosphorIconsRegular.x),
+              color: Theme.of(context).colorScheme.error,
+              icon: const Icon(PhosphorIconsRegular.trash),
               onPressed: () {
-                appdata.settings["blockedWords"].removeAt(index);
+                appdata.settings["blockedWords"] =
+                    List.of(appdata.settings["blockedWords"] as List)..removeAt(index);
                 appdata.saveData();
                 setState(() {});
               },
@@ -189,14 +200,20 @@ class _ManageBlockingWordViewState extends State<_ManageBlockingWordView> {
             actions: [
               FilledButton(
                 onPressed: () {
-                  if (appdata.settings["blockedWords"]
-                      .contains(controller.text)) {
+                  final word = controller.text.trim();
+                  if (word.isEmpty) {
+                    setState(() => error = "Cannot be empty".tl);
+                    return;
+                  }
+                  if (appdata.settings["blockedWords"].contains(word)) {
                     setState(() {
                       error = "Keyword already exists".tl;
                     });
                     return;
                   }
-                  appdata.settings["blockedWords"].add(controller.text);
+                  appdata.settings["blockedWords"] = [
+                    ...appdata.settings["blockedWords"] as List, word,
+                  ];
                   appdata.saveData();
                   this.setState(() {});
                   context.pop();
@@ -209,20 +226,6 @@ class _ManageBlockingWordViewState extends State<_ManageBlockingWordView> {
       },
     );
   }
-}
-
-Widget setExplorePagesWidget() {
-  var pages = <String, String>{};
-  for (var c in ComicSource.all()) {
-    for (var page in c.explorePages) {
-      pages[page.title] = page.title.ts(c.key);
-    }
-  }
-  return _MultiPagesFilter(
-    title: "Explore Pages".tl,
-    settingsIndex: "explore_pages",
-    pages: pages,
-  );
 }
 
 Widget setCategoryPagesWidget() {
@@ -265,6 +268,7 @@ Widget setSearchSourcesWidget({bool comicsOnly = false}) {
     settingsIndex: "searchSources",
     pages: pages,
     visiblePagesOnly: comicsOnly,
+    showSpeedTools: true,
   );
 }
 
@@ -296,9 +300,11 @@ class _ManageBlockingCommentWordViewState extends State<_ManageBlockingCommentWo
             title: Text(appdata.settings["blockedCommentWords"][index]),
             trailing: IconButton(
               tooltip: 'Delete'.tl,
-              icon: const Icon(PhosphorIconsRegular.x),
+              color: Theme.of(context).colorScheme.error,
+              icon: const Icon(PhosphorIconsRegular.trash),
               onPressed: () {
-                appdata.settings["blockedCommentWords"].removeAt(index);
+                appdata.settings["blockedCommentWords"] =
+                    List.of(appdata.settings["blockedCommentWords"] as List)..removeAt(index);
                 appdata.saveData();
                 setState(() {});
               },
@@ -336,14 +342,20 @@ class _ManageBlockingCommentWordViewState extends State<_ManageBlockingCommentWo
             actions: [
               FilledButton(
                 onPressed: () {
-                  if (appdata.settings["blockedCommentWords"]
-                      .contains(controller.text)) {
+                  final word = controller.text.trim();
+                  if (word.isEmpty) {
+                    setState(() => error = "Cannot be empty".tl);
+                    return;
+                  }
+                  if (appdata.settings["blockedCommentWords"].contains(word)) {
                     setState(() {
                       error = "Keyword already exists".tl;
                     });
                     return;
                   }
-                  appdata.settings["blockedCommentWords"].add(controller.text);
+                  appdata.settings["blockedCommentWords"] = [
+                    ...appdata.settings["blockedCommentWords"] as List, word,
+                  ];
                   appdata.saveData();
                   this.setState(() {});
                   context.pop();

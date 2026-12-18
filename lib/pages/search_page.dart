@@ -9,6 +9,7 @@ import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/bangumi/playback_context.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
+import 'package:venera/foundation/comic_source/source_speed.dart';
 import 'package:venera/foundation/global_state.dart';
 import 'package:venera/pages/aggregated_search_page.dart';
 import 'package:venera/pages/search_result_page.dart';
@@ -39,6 +40,7 @@ class _SearchPageState extends State<SearchPage> {
   String enabledSourceState = "";
 
   bool aggregatedSearch = false;
+  bool testingSpeed = false;
 
   var focusNode = FocusNode();
 
@@ -186,6 +188,7 @@ class _SearchPageState extends State<SearchPage> {
       onSearch: search,
     );
     appdata.settings.addListener(updateSearchSourcesIfNeeded);
+    SourceSpeedRegistry().addListener(updateSearchSourcesIfNeeded);
     super.initState();
   }
 
@@ -193,6 +196,7 @@ class _SearchPageState extends State<SearchPage> {
   void dispose() {
     focusNode.dispose();
     appdata.settings.removeListener(updateSearchSourcesIfNeeded);
+    SourceSpeedRegistry().removeListener(updateSearchSourcesIfNeeded);
     super.dispose();
   }
 
@@ -210,11 +214,36 @@ class _SearchPageState extends State<SearchPage> {
     var oldEnabled = enabledSourceState;
     findSearchSources();
     if (old.isEqualTo(searchSources) && oldEnabled == enabledSourceState) {
+      if (mounted) setState(() {});
       return;
     }
     suggestions.clear();
     useDefaultOptions();
     setState(() {});
+  }
+
+  Future<void> testSearchSpeed() async {
+    if (testingSpeed || searchSources.isEmpty) return;
+    setState(() => testingSpeed = true);
+    try {
+      final targets = [
+        for (final key in searchSources)
+          if (ComicSource.find(key) case final source?) source,
+      ];
+      await measureSearchSources(
+        targets,
+        cancelled: () => !mounted,
+        onResult: (_, _) {
+          if (mounted) setState(() {});
+        },
+      );
+      if (mounted && appdata.settings['smartSortSearchSources'] != true) {
+        appdata.settings['smartSortSearchSources'] = true;
+        appdata.saveData();
+      }
+    } finally {
+      if (mounted) setState(() => testingSpeed = false);
+    }
   }
 
   void manageSearchSources() {
@@ -329,6 +358,16 @@ class _SearchPageState extends State<SearchPage> {
         title: "Search in".tl,
         actions: [
           IconButton(
+            tooltip: 'Speed test & sort'.tl,
+            icon: testingSpeed
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(PhosphorIconsRegular.gauge),
+            onPressed: testingSpeed ? null : testSearchSpeed,
+          ),
+          IconButton(
             tooltip: "Settings".tl,
             icon: const Icon(PhosphorIconsRegular.gearSix),
             onPressed: manageSearchSources,
@@ -342,19 +381,27 @@ class _SearchPageState extends State<SearchPage> {
               runSpacing: AppSpacing.xs,
               children: sources
                   .map(
-                    (e) => AppChoiceChip(
-                      label: e.name,
-                      selected: searchTarget == e.key || aggregatedSearch,
-                      onSelected: (_) {
-                        if (aggregatedSearch) {
-                          return;
-                        }
-                        setState(() {
-                          searchTarget = e.key;
-                          useDefaultOptions();
-                        });
-                      },
-                    ),
+                    (e) {
+                      final speed = SourceSpeedRegistry()[e.key];
+                      final suffix = speed == null
+                          ? ''
+                          : speed.ok
+                          ? ' · ${speed.elapsedMs}ms'
+                          : ' · ${'Failed'.tl}';
+                      return AppChoiceChip(
+                        label: '${e.name}$suffix',
+                        selected: searchTarget == e.key || aggregatedSearch,
+                        onSelected: (_) {
+                          if (aggregatedSearch) {
+                            return;
+                          }
+                          setState(() {
+                            searchTarget = e.key;
+                            useDefaultOptions();
+                          });
+                        },
+                      );
+                    },
                   )
                   .toList(),
             ),
@@ -365,6 +412,19 @@ class _SearchPageState extends State<SearchPage> {
               title: Text("Aggregated Search".tl),
               value: aggregatedSearch,
               onChanged: (value) => setState(() => aggregatedSearch = value),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              visualDensity: VisualDensity.compact,
+              title: Text("Smart sort by speed".tl),
+              value: appdata.settings['smartSortSearchSources'] == true,
+              onChanged: (value) {
+                setState(() {
+                  appdata.settings['smartSortSearchSources'] = value;
+                });
+                appdata.saveData();
+              },
             ),
           ],
         ),
@@ -716,9 +776,7 @@ class _SearchHistoryState extends State<_SearchHistory> {
             );
           },
         ),
-        MenuEntry(
-          icon: PhosphorIconsRegular.trash,
-          text: 'Delete'.tl,
+        MenuEntry.delete(context,
           onClick: () {
             final keyword = appdata.searchHistory[index];
             final position = index;

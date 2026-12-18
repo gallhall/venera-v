@@ -8,6 +8,10 @@ import 'package:flutter/services.dart';
 abstract final class AppChannel {
   static const _channel = MethodChannel('venera/method_channel');
 
+  /// Windows: override the installed shortcut icon for the running window.
+  static Future<void> setTaskbarIcon(String asset) =>
+      _channel.invokeMethod<void>('setTaskbarIcon', asset);
+
   /// Windows: tells the monitor thread that the app is still running.
   static Future<void> heartBeat() => _channel.invokeMethod<void>('heartBeat');
 

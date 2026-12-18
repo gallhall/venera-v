@@ -1010,6 +1010,7 @@ class _SuspectsPageState extends State<SuspectsPage> with _FollowsSync {
                       child: Text('Keep'.tl),
                     ),
                     TextButton(
+                      style: TextButton.styleFrom(foregroundColor: context.colorScheme.error),
                       onPressed: c.running ? null : () {
                         confirmDeletion(store!, ek);
                         c.changed();

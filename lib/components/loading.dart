@@ -114,6 +114,14 @@ abstract class LoadingState<T extends StatefulWidget, S extends Object>
 
 abstract class MultiPageLoadingState<T extends StatefulWidget, S extends Object>
     extends State<T> {
+  bool get keepPages => false;
+
+  void _savePages() {
+    if (!keepPages) return;
+    PageStorage.of(context).writeState(context,
+        data == null ? null : (items: data!, page: _page, max: _maxPage));
+  }
+
   int _generation = 0;
   bool _isFirstLoading = true;
 
@@ -164,6 +172,7 @@ abstract class MultiPageLoadingState<T extends StatefulWidget, S extends Object>
             _maxPage = _page - 1;
           }
           data!.addAll(value.data);
+          _savePages();
         } else {
           _nextPageError = value.errorMessage ?? "Failed to load".tl;
           _nextPageCause = value.errorCause;
@@ -198,6 +207,7 @@ abstract class MultiPageLoadingState<T extends StatefulWidget, S extends Object>
       _isFirstLoading = true;
       _isLoading = false;
       data = null;
+      _savePages();
       _error = null;
       _errorCause = null;
       _nextPageError = null;
@@ -233,6 +243,7 @@ abstract class MultiPageLoadingState<T extends StatefulWidget, S extends Object>
           setState(() {
             _isFirstLoading = false;
             data = List.of(value.data);
+            _savePages();
           });
         } else {
           setState(() {
@@ -247,8 +258,18 @@ abstract class MultiPageLoadingState<T extends StatefulWidget, S extends Object>
 
   @override
   void initState() {
-    firstLoad();
     super.initState();
+    if (keepPages) {
+      final saved = PageStorage.of(context).readState(context);
+      if (saved is ({List<S> items, int page, int? max})) {
+        data = saved.items;
+        _page = saved.page;
+        _maxPage = saved.max;
+        _isFirstLoading = false;
+        return;
+      }
+    }
+    firstLoad();
   }
 
   Widget buildLoading(BuildContext context) {

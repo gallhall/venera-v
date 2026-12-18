@@ -175,7 +175,8 @@ abstract mixin class _ComicPageActions {
       return;
     }
 
-    if (comicSource.archiveDownloader != null) {
+    if (comicSource.archiveDownloader != null &&
+        LocalManager().find(comic.id, comic.comicType) == null) {
       final method = await showOptionsSheet<int>(
         App.rootContext,
         title: "Download".tl,

@@ -26,43 +26,40 @@ class _CategoriesPageState extends State<CategoriesPage>
 
   late TabController controller;
 
-  void onSettingsChanged() {
-    var categories = List.from(
-      appdata.settings["categories"],
-    ).whereType<String>().toList();
-    var allCategories = ComicSource.enabled()
-        .map((e) => e.categoryData?.key)
-        .where((element) => element != null)
-        .map((e) => e!)
+  List<String> configuredCategories() {
+    final available = ComicSource.enabled()
+        .map((source) => source.categoryData?.key)
+        .whereType<String>()
+        .toSet();
+    return List.from(appdata.settings['categories'])
+        .whereType<String>()
+        .where(available.contains)
+        .toSet()
         .toList();
-    categories = categories
-        .where((element) => allCategories.contains(element))
-        .toList();
-    if (!categories.isEqualTo(this.categories)) {
+  }
+
+  void onSourcesChanged() => onSettingsChanged(sourcesChanged: true);
+
+  void onSettingsChanged({bool sourcesChanged = false}) {
+    final next = configuredCategories();
+    if (!next.isEqualTo(categories)) {
       setState(() {
-        this.categories = categories;
+        categories = next;
+        controller.dispose();
+        controller = TabController(length: categories.length, vsync: this);
       });
-      controller.dispose();
-      controller = TabController(length: categories.length, vsync: this);
+    } else if (sourcesChanged) {
+      setState(() {});
     }
   }
 
   @override
   void initState() {
     super.initState();
-    var categories = List.from(
-      appdata.settings["categories"],
-    ).whereType<String>().toList();
-    var allCategories = ComicSource.enabled()
-        .map((e) => e.categoryData?.key)
-        .where((element) => element != null)
-        .map((e) => e!)
-        .toList();
-    this.categories = categories
-        .where((element) => allCategories.contains(element))
-        .toList();
+    categories = configuredCategories();
+    ComicSourceManager().addListener(onSourcesChanged);
     appdata.settings.addListener(onSettingsChanged);
-    controller = TabController(length: this.categories.length, vsync: this);
+    controller = TabController(length: categories.length, vsync: this);
   }
 
   void addPage() {
@@ -71,9 +68,10 @@ class _CategoriesPageState extends State<CategoriesPage>
 
   @override
   void dispose() {
-    super.dispose();
     controller.dispose();
+    ComicSourceManager().removeListener(onSourcesChanged);
     appdata.settings.removeListener(onSettingsChanged);
+    super.dispose();
   }
 
   Widget buildEmpty() {
@@ -114,7 +112,8 @@ class _CategoriesPageState extends State<CategoriesPage>
         children: [
           AppTabBar(
             controller: controller,
-            key: PageStorageKey(categories.toString()),
+            key: const PageStorageKey('category-tabs'),
+            rememberTabByKey: true,
             tabs: categories.map((e) {
               String title = e;
               try {
@@ -133,7 +132,10 @@ class _CategoriesPageState extends State<CategoriesPage>
           Expanded(
             child: TabBarView(
               controller: controller,
-              children: categories.map((e) => _CategoryPage(e)).toList(),
+              children: [
+                for (final id in categories)
+                  _CategoryPage(id, key: PageStorageKey('category-$id')),
+              ],
             ),
           ),
         ],
@@ -147,10 +149,23 @@ class _CategoriesPageState extends State<CategoriesPage>
 
 typedef ClickTagCallback = void Function(String, String?);
 
-class _CategoryPage extends StatelessWidget {
-  const _CategoryPage(this.category);
-
+class _CategoryPage extends StatefulWidget {
+  const _CategoryPage(this.category, {super.key});
   final String category;
+
+  @override
+  State<_CategoryPage> createState() => _CategoryPageState();
+}
+
+class _CategoryPageState extends State<_CategoryPage> with MainPageScroll<_CategoryPage> {
+  String get category => widget.category;
+  @override
+  int get navigationIndex => 3;
+  @override
+  bool get activeTab {
+    final parent = context.findAncestorStateOfType<_CategoriesPageState>();
+    return parent != null && parent.categories.elementAtOrNull(parent.controller.index) == category;
+  }
 
   CategoryData get data => getCategoryDataWithKey(category);
 
@@ -220,6 +235,7 @@ class _CategoryPage extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 1200),
         child: SingleChildScrollView(
+          controller: scrollController,
           padding: EdgeInsets.only(top: 8, bottom: context.padding.bottom + 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

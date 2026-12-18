@@ -8,8 +8,11 @@ import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/consts.dart';
 import 'package:venera/foundation/history.dart';
+import 'package:venera/foundation/favorites.dart';
+import 'package:venera/foundation/home_layout.dart';
 import 'package:venera/foundation/local.dart';
 import 'package:venera/foundation/log.dart';
+import 'package:venera/foundation/theme_colors.dart';
 import 'package:venera/foundation/watch_later.dart';
 import 'package:venera/pages/bangumi/bangumi_calendar_page.dart';
 import 'package:venera/pages/comic_details_page/comic_page.dart';
@@ -19,6 +22,7 @@ import 'package:venera/pages/follow_updates_page.dart';
 import 'package:venera/pages/history_page.dart';
 import 'package:venera/pages/image_favorites_page/image_favorites_page.dart';
 import 'package:venera/pages/search_page.dart';
+import 'package:venera/pages/settings/settings_page.dart';
 import 'package:venera/pages/sync_page.dart';
 import 'package:venera/foundation/sync/sync_controller.dart';
 import 'package:venera/pages/watch_later_page.dart';
@@ -30,6 +34,20 @@ import 'local_comics_page.dart';
 import 'local_import.dart';
 import 'package:venera/network/download_queue.dart';
 
+({List<History> recent, int count}) visibleHomeHistory(HistoryManager manager) {
+  if ((appdata.settings['blockedWords'] as List).isEmpty) {
+    return (recent: manager.getRecent(), count: manager.count());
+  }
+  final recent = <History>[];
+  var count = 0;
+  for (final item in manager.getAll()) {
+    if (isBlocked(item) != null) continue;
+    count++;
+    if (recent.length < 20) recent.add(item);
+  }
+  return (recent: recent, count: count);
+}
+
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
 
@@ -37,22 +55,47 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with MainPageScroll<HomePage> {
+  @override
+  int get navigationIndex => 0;
+
   ImageFavoritesComputed? imageFavorites;
-  int followCount = 0;
+  int? followCount;
   int? animeCount;
   int imageRequest = 0;
+  ({List<History> recent, int count})? _history;
+  ({List<History> recent, int count}) get history =>
+      _history ??= visibleHomeHistory(HistoryManager());
+
+  void invalidateHistory() => _history = null;
+
   late final changes = Listenable.merge([
     LocalManager(),
+    LocalFavoritesManager(),
     DownloadQueue(),
     ComicSourceManager(),
     appdata.settings,
     HistoryManager(),
   ]);
 
+  int _currentFollowCount() {
+    final folder = appdata.settings['followUpdatesFolder'];
+    if (folder is! String ||
+        !LocalFavoritesManager().isInitialized ||
+        !LocalFavoritesManager().folderNames.contains(folder)) {
+      return 0;
+    }
+    return LocalFavoritesManager().countUpdates(folder);
+  }
+
   @override
   void initState() {
     super.initState();
+    HistoryManager().addListener(invalidateHistory);
+    appdata.settings.addListener(invalidateHistory);
+    imageFavorites = PageStorage.maybeOf(context)?.readState(
+      context, identifier: 'home.imageFavorites',
+    ) as ImageFavoritesComputed?;
     refreshImageFavorites();
     ImageFavoriteManager().addListener(refreshImageFavorites);
   }
@@ -62,6 +105,9 @@ class _HomePageState extends State<HomePage> {
     try {
       final computed = await ImageFavoriteManager.computeImageFavorites();
       if (mounted && request == imageRequest) {
+        PageStorage.maybeOf(context)?.writeState(
+          context, computed, identifier: 'home.imageFavorites',
+        );
         setState(() => imageFavorites = computed);
       }
     } catch (e, stack) {
@@ -71,6 +117,8 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    HistoryManager().removeListener(invalidateHistory);
+    appdata.settings.removeListener(invalidateHistory);
     ImageFavoriteManager().removeListener(refreshImageFavorites);
     super.dispose();
   }
@@ -83,36 +131,57 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _section(HomeSection section) => switch (section) {
+    HomeSection.sync => const _SyncCard(),
+    HomeSection.resume => _ContinueCard(history.recent),
+    HomeSection.shortcuts => _HomeBentoGrid(
+      followCount: HomeSection.updates.visible(appdata.settings)
+          ? (followCount ?? _currentFollowCount())
+          : _currentFollowCount(),
+      animeCount: animeCount,
+      imageCount: imageFavorites?.count,
+    ),
+    HomeSection.history => _History(history.recent, history.count),
+    HomeSection.later => const _WatchLater(),
+    HomeSection.calendar => BangumiCalendarWidget(
+      key: const PageStorageKey('calendar'),
+      onCountChanged: (count) {
+        if (mounted && animeCount != count) setState(() => animeCount = count);
+      },
+    ),
+    HomeSection.local => const _Local(),
+    HomeSection.updates => FollowUpdatesWidget(
+      onCountChanged: (count) {
+        if (mounted && followCount != count) setState(() => followCount = count);
+      },
+    ),
+    HomeSection.images => ImageFavorites(computed: imageFavorites),
+  };
+
   Widget buildHome(BuildContext context) {
+    final sections = HomeSection.ordered(appdata.settings)
+        .where((section) => section.visible(appdata.settings))
+        .where((section) => section != HomeSection.calendar || isHomeBangumiCalendarShown);
     var widget = SmoothCustomScrollView(
+      key: const PageStorageKey('home'),
+      controller: scrollController,
       slivers: [
         SliverPadding(padding: EdgeInsets.only(top: context.padding.top)),
         const HomeSearchBar(),
-        const _SyncCard(),
-        _ContinueCard(),
-        _HomeBentoGrid(
-          followCount: followCount,
-          animeCount: animeCount,
-          imageCount: imageFavorites?.count,
-        ),
-        const _History(),
-        const _WatchLater(),
-        BangumiCalendarWidget(
-          onCountChanged: (count) {
-            if (mounted && animeCount != count) {
-              setState(() => animeCount = count);
-            }
-          },
-        ),
-        const _Local(),
-        FollowUpdatesWidget(
-          onCountChanged: (count) {
-            if (mounted && followCount != count) {
-              setState(() => followCount = count);
-            }
-          },
-        ),
-        ImageFavorites(computed: imageFavorites),
+        if (sections.isEmpty)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: AppEmptyView(
+              icon: PhosphorIconsRegular.house,
+              text: 'All home sections are hidden'.tl,
+              action: FilledButton.tonal(
+                onPressed: () => showSubPage(context, setHomeLayoutWidget()),
+                child: Text('Home layout'.tl),
+              ),
+            ),
+          ),
+        for (final section in sections)
+          KeyedSubtree(key: ValueKey(section), child: _section(section)),
       ],
     );
     return Center(
@@ -131,6 +200,8 @@ class HomeSearchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radiusScale =
+        radiusScaleOf(appdata.settings['uiCornerRadius'] as String?);
     return SliverToBoxAdapter(
       child: Container(
         height: App.isMobile ? 54 : 48,
@@ -138,9 +209,9 @@ class HomeSearchBar extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Material(
           color: context.colorScheme.surfaceContainer,
-          borderRadius: BorderRadius.circular(AppRadius.lg),
+          borderRadius: BorderRadius.circular(AppRadius.lg * radiusScale),
           child: InkWell(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
+            borderRadius: BorderRadius.circular(AppRadius.lg * radiusScale),
             onTap: () {
               context.to(() => const SearchPage());
             },
@@ -337,11 +408,11 @@ class _SyncDataWidgetState extends State<_SyncDataWidget> {
 }
 
 class _ContinueCard extends StatelessWidget {
-  const _ContinueCard();
+  const _ContinueCard(this.recent);
+  final List<History> recent;
 
   @override
   Widget build(BuildContext context) {
-    final recent = HistoryManager().getRecent();
     if (recent.isEmpty) {
       return const SliverToBoxAdapter();
     }
@@ -516,7 +587,7 @@ class _HomeBentoGrid extends StatelessWidget {
     required this.imageCount,
   });
 
-  final int followCount;
+  final int? followCount;
   final int? animeCount;
   final int? imageCount;
 
@@ -581,7 +652,7 @@ class _HomeBentoGrid extends StatelessWidget {
               icon: PhosphorIconsRegular.arrowsClockwise,
               label: 'Follow Updates'.tl,
               count: followCount,
-              updates: followCount,
+              updates: followCount ?? 0,
               onTap: () => context.to(() => const FollowUpdatesPage()),
             ),
         ];
@@ -613,7 +684,7 @@ class _HomeBentoGrid extends StatelessWidget {
                 onTap: tile.onTap,
                 onDownloads: index == 0 && tasks.isNotEmpty ? openDownloads : null,
                 taskCount: tasks.length,
-                paused: tasks.isNotEmpty && tasks.first.isPaused,
+                paused: tasks.isNotEmpty && !DownloadQueue().hasActiveDownloads,
               );
             }, childCount: tiles.length),
           );
@@ -710,39 +781,10 @@ class HomeShortcut extends StatelessWidget {
   }
 }
 
-class _History extends StatefulWidget {
-  const _History();
-
-  @override
-  State<_History> createState() => _HistoryState();
-}
-
-class _HistoryState extends State<_History> {
-  late List<History> history;
-  late int count;
-
-  void onHistoryChange() {
-    if (mounted) {
-      setState(() {
-        history = HistoryManager().getRecent();
-        count = HistoryManager().count();
-      });
-    }
-  }
-
-  @override
-  void initState() {
-    history = HistoryManager().getRecent();
-    count = HistoryManager().count();
-    HistoryManager().addListener(onHistoryChange);
-    super.initState();
-  }
-
-  @override
-  void dispose() {
-    HistoryManager().removeListener(onHistoryChange);
-    super.dispose();
-  }
+class _History extends StatelessWidget {
+  const _History(this.history, this.count);
+  final List<History> history;
+  final int count;
 
   @override
   Widget build(BuildContext context) {
@@ -763,6 +805,7 @@ class _HistoryState extends State<_History> {
                 height: 136,
                 child: HorizontalCoverList(
                   child: ListView.builder(
+                    key: const PageStorageKey('history'),
                     scrollDirection: Axis.horizontal,
                     itemCount: history.length,
                     itemBuilder: (context, index) {
@@ -845,6 +888,7 @@ class _WatchLaterState extends State<_WatchLater> {
           height: 136,
           child: HorizontalCoverList(
             child: ListView.builder(
+              key: const PageStorageKey('watch-later'),
               scrollDirection: Axis.horizontal,
               itemCount: items.length,
               itemBuilder: (context, index) {
@@ -917,6 +961,7 @@ class _LocalState extends State<_Local> {
                 height: 136,
                 child: HorizontalCoverList(
                   child: ListView.builder(
+                    key: const PageStorageKey('local'),
                     scrollDirection: Axis.horizontal,
                     itemCount: local.length,
                     itemBuilder: (context, index) {
@@ -1107,7 +1152,7 @@ class _ImageFavoritesState extends State<ImageFavorites> {
     return KeyedSubtree(
       key: _chartKey,
       child: _FavoritesChart(
-        key: ValueKey(displayType),
+        key: PageStorageKey('image-favorites-chart-$displayType'),
         data: data,
         enableTranslation: displayType != 2,
       ),

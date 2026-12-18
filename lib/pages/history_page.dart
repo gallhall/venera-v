@@ -57,7 +57,9 @@ class _HistoryPageState extends State<HistoryPage> {
 
   /// [comics] narrowed by the search box and the kind chips.
   List<History> get shownComics =>
-      filterHistories(comics, query: query, kind: kind);
+      filterHistories(comics, query: query, kind: kind)
+          .where((item) => isBlocked(item) == null)
+          .toList();
 
   /// Applies a new search or kind, dropping selections that are now hidden
   /// so a multi-select delete never removes entries the user cannot see.
@@ -161,8 +163,10 @@ class _HistoryPageState extends State<HistoryPage> {
     int skipped = 0;
 
     await for (var progress
-        in HistoryManager().refreshAllHistoriesStream()) {
-      if (isCanceled) {
+        in HistoryManager().refreshAllHistoriesStream(
+          cancelled: () => isCanceled || loadingController.closed || !mounted,
+        )) {
+      if (isCanceled || loadingController.closed || !mounted) {
         return;
       }
       if (progress.total > 0) {
@@ -173,6 +177,7 @@ class _HistoryPageState extends State<HistoryPage> {
       skipped = progress.skipped;
     }
 
+    if (isCanceled || loadingController.closed) return;
     loadingController.close();
 
     if (mounted) {
@@ -261,6 +266,7 @@ class _HistoryPageState extends State<HistoryPage> {
         ],
       ),
       IconButton(
+        color: Theme.of(context).colorScheme.error,
         icon: const Icon(PhosphorIconsRegular.trash),
         tooltip: "Delete".tl,
         onPressed: selectedComics.isEmpty
@@ -360,11 +366,7 @@ class _HistoryPageState extends State<HistoryPage> {
                   ),
                 ),
                 title: multiSelectMode
-                    ? Text(
-                        "Selected @c comics".tlParams({
-                          "c": selectedComics.length,
-                        }),
-                      )
+                    ? Text(selectedWorksTitle(selectedComics.keys))
                     : Text('History'.tl),
                 actions: multiSelectMode ? selectActions : normalActions,
               ),
@@ -425,7 +427,7 @@ class _HistoryPageState extends State<HistoryPage> {
                 },
                 menuBuilder: (c) {
                   return [
-                    if (!ComicType.fromKey(c.sourceKey).isBangumi)
+                    if (c.sourceKey != 'local')
                       MenuEntry(
                         icon: PhosphorIconsRegular.arrowClockwise,
                         text: 'Refresh Info'.tl,
@@ -433,10 +435,7 @@ class _HistoryPageState extends State<HistoryPage> {
                           _refreshHistory(c as History);
                         },
                       ),
-                    MenuEntry(
-                      icon: PhosphorIconsRegular.minus,
-                      text: 'Remove'.tl,
-                      color: context.colorScheme.error,
+                    MenuEntry.delete(context,
                       onClick: () {
                         _removeHistory(c as History);
                       },

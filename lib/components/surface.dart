@@ -33,8 +33,10 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
+    final radiusScale =
+        radiusScaleOf(appdata.settings['uiCornerRadius'] as String?);
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppRadius.lg),
+      borderRadius: BorderRadius.circular(AppRadius.lg * radiusScale),
       side: BorderSide(
         color: highlighted
             ? colors.primary

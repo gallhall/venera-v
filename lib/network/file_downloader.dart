@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:dio/io.dart';
 import 'package:venera/network/app_dio.dart';
 import 'package:venera/network/proxy.dart';
-import 'package:venera/utils/ext.dart';
+import 'package:venera/utils/io.dart' show writeStringAtomically;
 import 'file_transfer.dart';
 
 class FileDownloader {
@@ -14,257 +14,227 @@ class FileDownloader {
 
   FileDownloader(this.url, this.savePath, {this.maxConcurrent = 4});
 
-  int _currentBytes = 0;
-
-  int _lastBytes = 0;
-
-  late int _fileSize;
-
   final _dio = Dio();
-
-  RandomAccessFile? _file;
-
-  bool _isWriting = false;
-
-  int _kChunkSize = 16 * 1024 * 1024;
-
-  bool _canceled = false;
   final _iosToken = CancelToken();
-
-  late List<_DownloadBlock> _blocks;
-
-  Future<void> _writeStatus() async {
-    var file = File("$savePath.download");
-    await file.writeAsString(_blocks.map((e) => e.toString()).join("\n"));
-  }
-
-  Future<void> _readStatus() async {
-    var file = File("$savePath.download");
-    if (!await file.exists()) {
-      return;
-    }
-
-    var lines = await file.readAsLines();
-    _blocks = lines.map((e) => _DownloadBlock.fromString(e)).toList();
-  }
-
-  /// create file and write empty bytes
-  Future<void> _prepareFile() async {
-    var file = File(savePath);
-    if (await file.exists()) {
-      if (file.lengthSync() == _fileSize &&
-          File("$savePath.download").existsSync()) {
-        _file = await file.open(mode: FileMode.append);
-        return;
-      } else {
-        await file.delete();
-      }
-    }
-
-    await file.create(recursive: true);
-    _file = await file.open(mode: FileMode.append);
-    await _file!.truncate(_fileSize);
-  }
-
-  Future<void> _createTasks() async {
-    var res = await _dio.head(url);
-    var length = res.headers["content-length"]?.first;
-    _fileSize = length == null ? 0 : int.parse(length);
-
-    await _prepareFile();
-
-    if (File("$savePath.download").existsSync()) {
-      await _readStatus();
-      _currentBytes = _blocks.fold<int>(0,
-          (previousValue, element) => previousValue + element.downloadedBytes);
-    } else {
-      if (_fileSize > 1024 * 1024 * 1024) {
-        _kChunkSize = 64 * 1024 * 1024;
-      } else if (_fileSize > 512 * 1024 * 1024) {
-        _kChunkSize = 32 * 1024 * 1024;
-      }
-
-      _blocks = [];
-      for (var i = 0; i < _fileSize; i += _kChunkSize) {
-        var end = i + _kChunkSize;
-        if (end > _fileSize) {
-          _blocks.add(_DownloadBlock(i, _fileSize, 0, false));
-        } else {
-          _blocks.add(_DownloadBlock(i, i + _kChunkSize, 0, false));
-        }
-      }
-    }
-  }
+  bool _canceled = false;
+  Future<void>? _running;
+  int _received = 0;
+  int _size = 0;
+  File get _status => File('$savePath.download');
 
   Stream<DownloadingStatus> start() {
-    var stream = StreamController<DownloadingStatus>();
-    _download(stream);
-    return stream.stream;
+    final output = StreamController<DownloadingStatus>();
+    _running = _download(output);
+    return output.stream;
   }
 
-  void _reportStatus(StreamController<DownloadingStatus> stream) {
-    stream.add(DownloadingStatus(_currentBytes, _fileSize, 0));
-  }
-
-  void _download(StreamController<DownloadingStatus> resultStream) async {
-    if (await BackgroundTransfers.instance.available) {
-      await _downloadInBackground(resultStream);
-      return;
-    }
+  Future<void> _download(StreamController<DownloadingStatus> output) async {
+    Timer? timer;
     try {
-      var proxy = await getProxy();
+      if (await BackgroundTransfers.instance.available) {
+        await _downloadInBackground(output);
+        return;
+      }
+      final proxy = await getProxy();
+      if (_canceled) return;
       _dio.httpClientAdapter = IOHttpClientAdapter(
-        createHttpClient: () {
-          return HttpClient()
-            ..findProxy = (uri) =>
-                proxy == null || bypassesSystemProxy(uri.host)
-                    ? "DIRECT" : "PROXY $proxy";
-        },
+        createHttpClient: () => HttpClient()
+          ..findProxy = (uri) => proxy == null || bypassesSystemProxy(uri.host)
+              ? 'DIRECT'
+              : 'PROXY $proxy',
+      );
+      await File(savePath).parent.create(recursive: true);
+      var previous = 0;
+      timer = Timer.periodic(const Duration(seconds: 1), (_) {
+        output.add(
+          DownloadingStatus(
+            _received,
+            _size,
+            (_received - previous).clamp(0, _received),
+          ),
+        );
+        previous = _received;
+      });
+      await _transfer();
+      if (_canceled) return;
+      if (_received == 0 || (_size > 0 && _received != _size)) {
+        throw const HttpException('Incomplete archive');
+      }
+      if (await _status.exists()) await _status.delete();
+      output.add(DownloadingStatus(_received, _received, 0, true));
+    } catch (e, stack) {
+      if (!_canceled) output.addError(e, stack);
+    } finally {
+      timer?.cancel();
+      _dio.close(force: true);
+      if (!output.isClosed) await output.close();
+    }
+  }
+
+  Future<void> _transfer() async {
+    Response<void>? head;
+    try {
+      head = await _dio.head<void>(
+        url,
+        options: Options(headers: {'Accept-Encoding': 'identity'}),
+      );
+    } on DioException {
+      // Some hosts only allow GET.
+    }
+    if (_canceled) return;
+    _size = int.tryParse(head?.headers.value('content-length') ?? '') ?? 0;
+    final file = File(savePath);
+    // Only a strong entity tag can safely bind all ranges to the same bytes.
+    final validator = head?.headers.value('etag')?.trim();
+    if (_size > 0 && validator != null && validator.length >= 2 &&
+        validator.startsWith('"') && validator.endsWith('"')) {
+      final identity = transferIdentity([url, _size, validator]);
+      if (await _ranges(file, identity, validator)) return;
+    }
+    if (_canceled) return;
+    // A server that ignores ranges must never be appended to an old partial file.
+    if (await _status.exists()) await _status.delete();
+    _received = 0;
+    final response = await _get();
+    if (response.statusCode != 200) {
+      throw const HttpException('Expected a full archive');
+    }
+    _size = int.tryParse(response.headers.value('content-length') ?? '') ?? 0;
+    final out = await file.open(mode: FileMode.write);
+    try {
+      await for (final bytes in response.data!.stream) {
+        if (_canceled) return;
+        await out.writeFrom(bytes);
+        _received += bytes.length;
+      }
+    } finally {
+      await out.close();
+    }
+  }
+
+  Future<Response<ResponseBody>> _get([String? range, String? validator]) =>
+      _dio.get<ResponseBody>(
+        url,
+        options: Options(
+          responseType: ResponseType.stream,
+          headers: {
+            'Accept-Encoding': 'identity',
+            if (range != null) 'Range': range,
+            if (validator != null)
+              'If-Range': validator,
+          },
+        ),
       );
 
-      // get file size
-      await _createTasks();
-
-      if (_canceled) return;
-
-      // check if file is downloaded
-      if (_currentBytes >= _fileSize) {
-        await _file!.close();
-        _file = null;
-        _reportStatus(resultStream);
-        resultStream.close();
-        return;
+  Future<bool> _ranges(File file, String identity, String validator) async {
+    const chunk = 16 * 1024 * 1024;
+    final blocks = [
+      for (int start = 0; start < _size; start += chunk)
+        _DownloadBlock(start, (start + chunk).clamp(0, _size)),
+    ];
+    if (await file.exists() &&
+        await file.length() == _size &&
+        await _status.exists()) {
+      List<String> lines;
+      try {
+        lines = await _status.readAsLines();
+      } on FormatException {
+        lines = const [];
       }
+      if (lines.length == blocks.length + 1 && lines.first == identity) {
+        for (final (i, block) in blocks.indexed) {
+          final saved = int.tryParse(lines[i + 1]) ?? 0;
+          if (saved >= 0 && saved <= block.end - block.start) {
+            block.bytes = saved;
+            _received += saved;
+          }
+        }
+      }
+    }
+    final out = await file.open(
+      mode: _received == 0 ? FileMode.write : FileMode.append,
+    );
+    var fallback = false;
+    var failed = false;
+    Future<void> writes = Future.value();
+    Future<void> checkpoint() => writeStringAtomically(
+      _status,
+      [identity, for (final block in blocks) block.bytes].join('\n'),
+    );
+    final pending = blocks.where((b) => b.start + b.bytes < b.end).iterator;
 
-      _reportStatus(resultStream);
-
-      Timer.periodic(const Duration(seconds: 1), (timer) {
-        if (_canceled || _currentBytes >= _fileSize) {
-          timer.cancel();
+    Future<void> worker() async {
+      try {
+        while (!failed && !fallback && !_canceled && pending.moveNext()) {
+          final block = pending.current;
+          final start = block.start + block.bytes;
+          final end = block.end - 1;
+          final response = await _get('bytes=$start-$end', validator);
+          final tag = response.headers.value('etag')?.trim();
+          if (response.statusCode != 206 ||
+              (tag != null && tag != validator) ||
+              response.headers.value('content-range') !=
+                  'bytes $start-$end/$_size') {
+            fallback = true;
+            await response.data!.stream.listen(null).cancel();
+            return;
+          }
+          await for (final data in response.data!.stream) {
+            if (_canceled || failed || fallback) return;
+            if (block.start + block.bytes + data.length > block.end) {
+              throw const HttpException('Oversized range');
+            }
+            // Serialize file positioning and writes, with backpressure per worker.
+            await (writes = writes.then((_) async {
+              await out.setPosition(block.start + block.bytes);
+              await out.writeFrom(data);
+              block.bytes += data.length;
+              _received += data.length;
+            }));
+          }
+          if (block.start + block.bytes != block.end) {
+            throw const HttpException('Incomplete range');
+          }
+          await (writes = writes.then((_) => checkpoint()));
+        }
+      } on DioException catch (e) {
+        if (const [400, 405, 416, 501].contains(e.response?.statusCode)) {
+          fallback = true;
           return;
         }
-        resultStream.add(DownloadingStatus(
-            _currentBytes, _fileSize, _currentBytes - _lastBytes));
-        _lastBytes = _currentBytes;
-      });
-
-      // start downloading
-      await _scheduleDownload();
-      if (_canceled) {
-        resultStream.close();
-        return;
-      }
-      await _file!.close();
-      _file = null;
-      await File("$savePath.download").delete();
-
-      // check if download is finished
-      if (_currentBytes < _fileSize) {
-        resultStream
-            .addError(Exception("Download failed: Expected $_fileSize bytes, "
-                "but only $_currentBytes bytes downloaded."));
-        resultStream.close();
-      }
-
-      resultStream.add(DownloadingStatus(_currentBytes, _fileSize, 0, true));
-      resultStream.close();
-    } catch (e, s) {
-      await _file?.close();
-      _file = null;
-      resultStream.addError(e, s);
-      resultStream.close();
-    }
-  }
-
-  Future<void> _scheduleDownload() async {
-    var tasks = <Future>[];
-    while (true) {
-      if (_canceled) return;
-      if (tasks.length >= maxConcurrent) {
-        await Future.any(tasks);
-      }
-      final block = _blocks.firstWhereOrNull((element) =>
-          !element.downloading &&
-          element.end - element.start > element.downloadedBytes);
-      if (block == null) {
-        break;
-      }
-      block.downloading = true;
-      var task = _fetchBlock(block);
-      task.then((value) => tasks.remove(task), onError: (e) {
-        if(_canceled) return;
-        throw e;
-      });
-      tasks.add(task);
-    }
-    await Future.wait(tasks);
-  }
-
-  Future<void> _fetchBlock(_DownloadBlock block) async {
-    final start = block.start;
-    final end = block.end;
-
-    if (start > _fileSize) {
-      return;
-    }
-
-    var options = Options(
-      responseType: ResponseType.stream,
-      headers: {
-        "Range": "bytes=${start + block.downloadedBytes}-${end - 1}",
-        "Accept": "*/*",
-        "Accept-Encoding": "deflate, gzip",
-      },
-      preserveHeaderCase: true,
-    );
-    var res = await _dio.get<ResponseBody>(url, options: options);
-    if (_canceled) return;
-    if (res.data == null) {
-      throw Exception("Failed to block $start-$end");
-    }
-
-    var buffer = <int>[];
-    await for (var data in res.data!.stream) {
-      if (_canceled) return;
-      buffer.addAll(data);
-      if (buffer.length > 16 * 1024) {
-        if (_isWriting) continue;
-        _currentBytes += buffer.length;
-        _isWriting = true;
-        await _file!.setPosition(start + block.downloadedBytes);
-        await _file!.writeFrom(buffer);
-        block.downloadedBytes += buffer.length;
-        buffer.clear();
-        await _writeStatus();
-        _isWriting = false;
+        failed = true;
+        rethrow;
+      } catch (_) {
+        failed = true;
+        rethrow;
       }
     }
 
-    if (buffer.isNotEmpty) {
-      while (_isWriting) {
-        await Future.delayed(const Duration(milliseconds: 10));
-      }
-      _isWriting = true;
-      _currentBytes += buffer.length;
-      await _file!.setPosition(start + block.downloadedBytes);
-      await _file!.writeFrom(buffer);
-      block.downloadedBytes += buffer.length;
-      await _writeStatus();
-      _isWriting = false;
+    try {
+      await out.truncate(_size);
+      await checkpoint();
+      await Future.wait(
+        List.generate(maxConcurrent.clamp(1, blocks.length), (_) => worker()),
+      );
+    } finally {
+      await writes.catchError((_) {});
+      await out.close();
+      if (!fallback) await checkpoint();
     }
-
-    block.downloading = false;
+    return !fallback;
   }
 
   Future<void> stop() async {
     _canceled = true;
     _iosToken.cancel();
+    _dio.close(force: true);
     await BackgroundTransfers.instance.pause(savePath);
-    await _file?.close();
-    _file = null;
+    await _running;
   }
 
-  Future<void> _downloadInBackground(StreamController<DownloadingStatus> output) async {
+  Future<void> _downloadInBackground(
+    StreamController<DownloadingStatus> output,
+  ) async {
     final id = '$savePath:${transferIdentity(url)}';
     final clock = Stopwatch()..start();
     var lastAt = 0;
@@ -275,14 +245,18 @@ class FileDownloader {
       }
       final transferred = await BackgroundTransfers.instance.fetch(
         () => {'id': id, 'path': savePath, 'url': url},
-        cancelToken: _iosToken, retryDirectly: false,
+        cancelToken: _iosToken,
+        retryDirectly: false,
         onProgress: (received, total) {
           final elapsed = clock.elapsedMilliseconds - lastAt;
-          final speed = elapsed > 0 ? ((received - lastBytes) * 1000 / elapsed).round() : 0;
+          final speed = elapsed > 0
+              ? ((received - lastBytes) * 1000 / elapsed).round()
+              : 0;
           output.add(DownloadingStatus(received, total > 0 ? total : 0, speed));
           lastAt = clock.elapsedMilliseconds;
           lastBytes = received;
-        });
+        },
+      );
       if (!transferred) {
         throw const HttpException('Background transfers are unavailable');
       }
@@ -314,8 +288,11 @@ class DownloadingStatus {
   final int bytesPerSecond;
 
   const DownloadingStatus(
-      this.downloadedBytes, this.totalBytes, this.bytesPerSecond,
-      [this.isFinished = false]);
+    this.downloadedBytes,
+    this.totalBytes,
+    this.bytesPerSecond, [
+    this.isFinished = false,
+  ]);
 
   @override
   String toString() {
@@ -324,21 +301,8 @@ class DownloadingStatus {
 }
 
 class _DownloadBlock {
+  _DownloadBlock(this.start, this.end);
   final int start;
   final int end;
-  int downloadedBytes;
-  bool downloading;
-
-  _DownloadBlock(this.start, this.end, this.downloadedBytes, this.downloading);
-
-  @override
-  String toString() {
-    return "$start-$end-$downloadedBytes";
-  }
-
-  _DownloadBlock.fromString(String str)
-      : start = int.parse(str.split("-")[0]),
-        end = int.parse(str.split("-")[1]),
-        downloadedBytes = int.parse(str.split("-")[2]),
-        downloading = false;
+  int bytes = 0;
 }

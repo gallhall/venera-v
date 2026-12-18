@@ -59,10 +59,15 @@ enum _Item {
     'Display mode of comic tile',
   ),
   sizeOfComicTile(_SettingsCategory.explore, 'Size of comic tile'),
+  homeLayout(_SettingsCategory.explore, 'Home layout'),
   explorePages(_SettingsCategory.explore, 'Explore Pages'),
   categoryPages(_SettingsCategory.explore, 'Category Pages'),
   networkFavoritePages(_SettingsCategory.explore, 'Network Favorite Pages'),
   searchSources(_SettingsCategory.explore, 'Search Sources'),
+  smartSortSearchSources(
+    _SettingsCategory.explore,
+    'Smart sort search sources by speed',
+  ),
   showFavoriteStatusOnComicTile(
     _SettingsCategory.explore,
     'Show favorite status on comic tile',
@@ -106,6 +111,8 @@ enum _Item {
   themeMode(_SettingsCategory.appearance, 'Theme Mode'),
   pureBlackDarkMode(_SettingsCategory.appearance, 'Pure black dark mode'),
   themeColor(_SettingsCategory.appearance, 'Theme Color'),
+  fontSizeScale(_SettingsCategory.appearance, 'Font size'),
+  uiCornerRadius(_SettingsCategory.appearance, 'Corner radius'),
   launcherIcon(_SettingsCategory.appearance, 'App icon'),
   proxy(_SettingsCategory.network, 'Proxy'),
   dnsOverrides(_SettingsCategory.network, 'DNS Overrides'),
@@ -126,6 +133,10 @@ enum _Item {
     'Download BT only on Wi-Fi',
   ),
   downloadThreads(_SettingsCategory.downloads, 'Download Threads'),
+  downloadAutoRetry(
+    _SettingsCategory.downloads,
+    'Auto retry failed downloads',
+  ),
   closingWindowDuringDownloads(
     _SettingsCategory.downloads,
     'Closing window during downloads',
@@ -141,6 +152,10 @@ enum _Item {
   showAiringScheduleOnHomePage(
     _SettingsCategory.bangumi,
     'Show airing schedule on home page',
+  ),
+  bangumiUpdateReminders(
+    _SettingsCategory.bangumi,
+    'Watching airing reminders',
   ),
   bangumiEchMode(_SettingsCategory.bangumiNetwork, 'Bangumi ECH mode'),
   bangumiEchDohUrl(_SettingsCategory.bangumiNetwork, 'Bangumi ECH DoH URL'),

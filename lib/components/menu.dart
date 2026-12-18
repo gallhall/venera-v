@@ -107,7 +107,7 @@ class _MenuRoute<T> extends PopupRoute<T> {
       ),
     );
     final size = MediaQuery.sizeOf(context);
-    return CustomSingleChildLayout(
+    final popup = CustomSingleChildLayout(
       delegate: _MenuPosition(location),
       child: transitionDuration == Duration.zero
           ? menu
@@ -125,6 +125,24 @@ class _MenuRoute<T> extends PopupRoute<T> {
               child: menu,
             ),
     );
+    // Pointer-opened menus should not look as if an action was selected.
+    return Focus(
+      autofocus: true,
+      onKeyEvent: (node, event) {
+        if (!node.hasPrimaryFocus || event is KeyUpEvent) {
+          return KeyEventResult.ignored;
+        }
+        final index = switch (event.logicalKey) {
+          LogicalKeyboardKey.arrowDown || LogicalKeyboardKey.home => 0,
+          LogicalKeyboardKey.arrowUp || LogicalKeyboardKey.end => entries.length - 1,
+          _ => null,
+        };
+        if (index == null) return KeyEventResult.ignored;
+        _focus(index);
+        return KeyEventResult.handled;
+      },
+      child: popup,
+    );
   }
 
   Widget buildEntry(MenuEntry entry, int index, BuildContext context) {
@@ -139,7 +157,6 @@ class _MenuRoute<T> extends PopupRoute<T> {
             _focus(entries.length - 1),
       },
       child: InkWell(
-        autofocus: index == 0,
         focusNode: _nodes[index],
         focusColor: context.colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -230,11 +247,25 @@ class MenuEntry {
   final String? section;
   final IconData? icon;
   final Color? color;
+  final bool isDelete;
   final void Function() onClick;
+
+  MenuEntry.delete(BuildContext context, {
+    bool requiresConfirmation = false,
+    String? label,
+    required VoidCallback onClick,
+  }) : this(
+    isDelete: true,
+    text: label ?? 'Delete'.tl,
+    icon: PhosphorIconsRegular.trash,
+    color: requiresConfirmation ? null : Theme.of(context).colorScheme.error,
+    onClick: onClick,
+  );
 
   MenuEntry({
     required this.text,
     this.section,
+    this.isDelete = false,
     this.icon,
     this.color,
     required this.onClick,

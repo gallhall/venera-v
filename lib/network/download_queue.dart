@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart' show ChangeNotifier, VoidCallback, visibleForTesting;
 import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/local.dart';
 import 'package:venera/foundation/log.dart';
@@ -50,9 +51,13 @@ class DownloadQueue with ChangeNotifier {
     required DownloadTask? Function(Map<String, dynamic> json) decode,
     required void Function(DownloadTask task) completed,
     bool Function(DownloadTask task)? parallel,
+    Duration Function(int attempt)? autoRetryDelay,
+    int maxAutoRetries = 3,
   }) : _read = read, _write = write, _discard = discard, _decode = decode,
        _onCompleted = completed,
-       _parallel = parallel ?? ((t) => t is VideoDownloadTask);
+       _parallel = parallel ?? ((t) => t is VideoDownloadTask),
+       _autoRetryDelay = autoRetryDelay ?? ((attempt) => Duration(seconds: 3 << attempt)),
+       _maxAutoRetries = maxAutoRetries;
 
   final String? Function() _read;
   final Future<void> Function(String json) _write;
@@ -60,9 +65,15 @@ class DownloadQueue with ChangeNotifier {
   final DownloadTask? Function(Map<String, dynamic> json) _decode;
   final void Function(DownloadTask task) _onCompleted;
   final bool Function(DownloadTask task) _parallel;
+  final Duration Function(int attempt) _autoRetryDelay;
+  final int _maxAutoRetries;
 
   final _tasks = <DownloadTask>[];
   final _queued = <DownloadTask>{};
+  final _autoRetryAttempts = <DownloadTask, int>{};
+  final _retryTimers = <DownloadTask, Timer>{};
+  final _taskObservers = <DownloadTask, VoidCallback>{};
+  bool _serialPaused = false;
 
   /// Saved tasks that could not be restored, as they were saved: the source
   /// of one is missing or failed to load, say. They are saved again as they
@@ -121,16 +132,161 @@ class DownloadQueue with ChangeNotifier {
   bool get hasActiveDownloads => _tasks.any((task) =>
       !task.isError && (!task.isPaused || _queued.contains(task)));
 
+  bool isQueued(DownloadTask task) => _queued.contains(task);
+  bool hasPendingRetry(DownloadTask task) => _retryTimers.containsKey(task);
+  int autoRetryAttempt(DownloadTask task) => _autoRetryAttempts[task] ?? 0;
+  bool get serialActive => serialTasks.any((t) => !t.isPaused || isQueued(t));
+
+  void _cancelRetryTimer(DownloadTask task, {bool resetAttempts = false}) {
+    _retryTimers.remove(task)?.cancel();
+    if (resetAttempts) _autoRetryAttempts.remove(task);
+  }
+
+  void _syncTaskObservers() {
+    final active = _tasks.toSet();
+    for (final gone in _taskObservers.keys.where((t) => !active.contains(t)).toList()) {
+      gone.removeListener(_taskObservers.remove(gone)!);
+      _cancelRetryTimer(gone, resetAttempts: true);
+    }
+    for (final task in _tasks) {
+      if (_taskObservers.containsKey(task)) continue;
+      void listener() => _onTaskStateChanged(task);
+      _taskObservers[task] = listener;
+      task.addListener(listener);
+    }
+  }
+
+  void _onTaskStateChanged(DownloadTask task) {
+    if (!_tasks.contains(task)) return;
+    if (!task.isError) {
+      return;
+    }
+    if (appdata.settings['downloadAutoRetry'] == false ||
+        _maxAutoRetries <= 0 ||
+        _retryTimers.containsKey(task) ||
+        (!_parallel(task) && _serialPaused)) {
+      return;
+    }
+    final attempt = _autoRetryAttempts[task] ?? 0;
+    if (attempt >= _maxAutoRetries) return;
+    _retryTimers[task] = Timer(_autoRetryDelay(attempt), () {
+      _retryTimers.remove(task);
+      if (!_tasks.contains(task) || !task.isError) return;
+      if (!_parallel(task) && _serialPaused) return;
+      _autoRetryAttempts[task] = attempt + 1;
+      if (_parallel(task)) {
+        task.resume();
+      } else {
+        _queued.add(task);
+        _startWaiting();
+      }
+      notifyListeners();
+    });
+    notifyListeners();
+  }
+
+  void pauseTask(DownloadTask task) {
+    if (!_tasks.contains(task) || _parallel(task)) return;
+    _cancelRetryTimer(task, resetAttempts: true);
+    _queued.remove(task);
+    if (!task.isPaused) task.pause();
+    _startWaiting();
+  }
+
+  void resumeTask(DownloadTask task) {
+    if (!_tasks.contains(task) || _parallel(task) || !task.isPaused) return;
+    _cancelRetryTimer(task, resetAttempts: true);
+    _serialPaused = false;
+    _queued.add(task);
+    _startWaiting();
+  }
+
+  void retryFailedComics() {
+    _serialPaused = false;
+    for (final task in serialTasks.where((t) => t.isError)) {
+      _cancelRetryTimer(task, resetAttempts: true);
+      _queued.add(task);
+    }
+    _startWaiting();
+  }
+
+  // A failed or explicitly paused comic must not block unrelated downloads.
+  // Keep the active task first for the notification and the serial observers.
+  void _startWaiting() {
+    final head = firstInLine;
+    if (head == null || !head.isPaused) {
+      notifyListeners();
+      return;
+    }
+    final next = serialTasks.where(_queued.contains).firstOrNull;
+    if (next == null) {
+      notifyListeners();
+      return;
+    }
+    _queued.remove(next);
+    if (!identical(next, head)) {
+      _tasks.remove(next);
+      _tasks.insert(_tasks.indexOf(head), next);
+      _changed();
+    }
+    next.resume();
+    notifyListeners();
+  }
+
+  void _onHeadChanged() {
+    final head = firstInLine;
+    if (head == null || !head.isError || _queued.isEmpty) return;
+    scheduleMicrotask(() {
+      if (identical(firstInLine, head) && head.isError && _queued.isNotEmpty) {
+        _startWaiting();
+      }
+    });
+  }
+
+  DownloadTask? _observedHead;
+
+  void _observeHead() {
+    final head = firstInLine;
+    if (identical(head, _observedHead)) return;
+    _observedHead?.removeListener(_onHeadChanged);
+    _observedHead = head;
+    head?.addListener(_onHeadChanged);
+  }
+
+  void pauseSerial() {
+    _serialPaused = true;
+    for (final task in serialTasks) {
+      _cancelRetryTimer(task, resetAttempts: true);
+    }
+    _queued.clear();
+    firstInLine?.pause();
+    notifyListeners();
+  }
+
+  void resumeSerial() {
+    _serialPaused = false;
+    for (final task in serialTasks) {
+      _cancelRetryTimer(task, resetAttempts: true);
+    }
+    _queued.addAll(serialTasks.skip(1));
+    firstInLine?.resume();
+    notifyListeners();
+  }
+
   void pauseAll() {
+    _serialPaused = true;
     _queued.clear();
     for (final task in tasks) {
+      _cancelRetryTimer(task, resetAttempts: true);
       task.pause();
     }
     notifyListeners();
   }
 
   void resumeAll() {
+    _serialPaused = false;
     for (final task in tasks) {
+      _cancelRetryTimer(task, resetAttempts: true);
       if (_parallel(task) || identical(task, firstInLine)) {
         _queued.remove(task);
         task.resume();
@@ -191,17 +347,19 @@ class DownloadQueue with ChangeNotifier {
   /// Tasks that have completed, before they leave [tasks].
   Stream<DownloadTask> get completed => _completed.stream;
 
-  /// Queues [task] and starts the queue.
+  /// A new task must not implicitly resume a paused serial queue.
   void add(DownloadTask task) {
+    final head = firstInLine;
     _tasks.add(task);
-    if (!_parallel(task) && !identical(task, firstInLine)) {
+    if (!_parallel(task) && head != null && !_serialPaused) {
       _queued.add(task);
     }
     _changed();
-    if (_parallel(task)) {
+    if (_parallel(task) || head == null) {
+      if (!_parallel(task)) _serialPaused = false;
       task.resume();
-    } else {
-      firstInLine!.resume();
+    } else if (head.isPaused && !_serialPaused) {
+      _startWaiting();
     }
   }
 
@@ -218,14 +376,12 @@ class DownloadQueue with ChangeNotifier {
   void remove(DownloadTask task) => _leave(task);
 
   void _leave(DownloadTask task) {
+    _cancelRetryTimer(task, resetAttempts: true);
     var wasFirst = identical(firstInLine, task);
     _tasks.remove(task);
     _queued.remove(task);
     _changed();
-    if (wasFirst) {
-      _queued.remove(firstInLine);
-      firstInLine?.resume();
-    }
+    if (wasFirst) _startWaiting();
   }
 
   /// Puts [task] first. A comic task takes the place of the one in line,
@@ -253,6 +409,8 @@ class DownloadQueue with ChangeNotifier {
   }
 
   void _changed() {
+    _syncTaskObservers();
+    _observeHead();
     notifyListeners();
     save();
   }
@@ -320,6 +478,9 @@ class DownloadQueue with ChangeNotifier {
         _unrestored.add(e);
       }
     }
+    _serialPaused = serialTasks.isNotEmpty;
+    _syncTaskObservers();
+    _observeHead();
     if (_unrestored.isNotEmpty) {
       Log.warning('DownloadQueue',
           '${_unrestored.length} tasks are kept until they can be restored');

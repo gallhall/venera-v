@@ -15,6 +15,22 @@ class _AppearanceSettingsState extends State<AppearanceSettings> {
     App.forceRebuild();
   }
 
+  Future<void> _pickCustomColor(BuildContext context) async {
+    final picked = await showDialog<Color>(
+      context: context,
+      builder: (dialog) => _CustomThemeColorDialog(
+        initial: customThemeSeed(appdata.settings),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      appdata.settings['color'] = 'custom';
+      appdata.settings['customThemeColor'] = picked.toARGB32();
+    });
+    appdata.saveData();
+    App.forceRebuild();
+  }
+
   @override
   Widget build(BuildContext context) {
     return AppContentWidth(
@@ -52,9 +68,42 @@ class _AppearanceSettingsState extends State<AppearanceSettings> {
                   'green': 'Green'.tl,
                   'orange': 'Orange'.tl,
                   'blue': 'Blue'.tl,
+                  'custom': 'Custom'.tl,
                 },
                 swatches: true,
-                onChanged: (value) => _choose('color', value),
+                onChanged: (value) {
+                  if (value == 'custom') {
+                    _pickCustomColor(context);
+                  } else {
+                    _choose('color', value);
+                  }
+                },
+              ),
+              InlineSelectTile<double>(
+                key: _Item.fontSizeScale.key,
+                title: Text(_Item.fontSizeScale.label),
+                options: {
+                  0.9: 'Small'.tl,
+                  1.0: 'Standard'.tl,
+                  1.1: 'Large'.tl,
+                  1.2: 'Extra large'.tl,
+                },
+                selected: fontScaleOf(appdata.settings['fontSizeScale']),
+                onChanged: (value) {
+                  setState(() => appdata.settings['fontSizeScale'] = value);
+                  appdata.saveData();
+                  App.forceRebuild();
+                },
+              ),
+              _SelectSetting(
+                item: _Item.uiCornerRadius,
+                settingKey: 'uiCornerRadius',
+                optionTranslation: {
+                  'sharp': 'Sharp'.tl,
+                  'standard': 'Standard'.tl,
+                  'rounded': 'Rounded'.tl,
+                },
+                onChanged: App.forceRebuild,
               ),
             ],
           ),
@@ -318,7 +367,8 @@ class _ThemeChoices extends StatelessWidget {
 
   Widget _swatch(BuildContext context, String key) {
     final active = key == selected;
-    final color = themeSeeds[key];
+    final isCustom = key == 'custom';
+    final color = isCustom ? customThemeSeed(appdata.settings) : themeSeeds[key];
     final ink = color == null || color.computeLuminance() < .18
         ? Colors.white
         : Colors.black87;
@@ -354,6 +404,8 @@ class _ThemeChoices extends StatelessWidget {
         ),
         child: active
             ? Icon(PhosphorIconsRegular.check, color: ink, size: 17)
+            : isCustom
+            ? Icon(PhosphorIconsRegular.palette, color: ink, size: 17)
             : null,
       ),
     );
@@ -488,4 +540,161 @@ class _RightHalf extends CustomClipper<Rect> {
 
   @override
   bool shouldReclip(_RightHalf oldClipper) => false;
+}
+
+class _CustomThemeColorDialog extends StatefulWidget {
+  const _CustomThemeColorDialog({required this.initial});
+
+  final Color initial;
+
+  @override
+  State<_CustomThemeColorDialog> createState() => _CustomThemeColorDialogState();
+}
+
+class _CustomThemeColorDialogState extends State<_CustomThemeColorDialog> {
+  static const _presets = <Color>[
+    Color(0xFF009688),
+    Color(0xFF3F51B5),
+    Color(0xFF00BCD4),
+    Color(0xFFFFC107),
+    Color(0xFFFF5722),
+    Color(0xFF795548),
+    Color(0xFFE91E63),
+    Color(0xFF8BC34A),
+  ];
+
+  late HSLColor hsl = HSLColor.fromColor(widget.initial);
+  late final TextEditingController hex = TextEditingController(
+    text: _formatHex(widget.initial),
+  );
+
+  static String _formatHex(Color c) =>
+      c.toARGB32().toRadixString(16).padLeft(8, '0').substring(2).toUpperCase();
+
+  @override
+  void dispose() {
+    hex.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = hsl.toColor();
+    return ContentDialog(
+      title: 'Custom theme color'.tl,
+      content: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: current,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: context.colorScheme.outlineVariant),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
+                    controller: hex,
+                    decoration: const InputDecoration(
+                      labelText: 'Hex',
+                      prefixText: '#',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                    maxLength: 6,
+                    onChanged: (value) {
+                      final parsed = int.tryParse(value.trim(), radix: 16);
+                      if (value.trim().length == 6 && parsed != null) {
+                        setState(() {
+                          hsl = HSLColor.fromColor(Color(0xFF000000 | parsed));
+                        });
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final color in _presets)
+                  InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => setState(() {
+                      hsl = HSLColor.fromColor(color);
+                      hex.text = _formatHex(color);
+                    }),
+                    child: Container(
+                      width: 28,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: current.toARGB32() == color.toARGB32()
+                              ? context.colorScheme.onSurface
+                              : Colors.transparent,
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text('Hue'.tl, style: ts.s12),
+            Slider(
+              value: hsl.hue,
+              min: 0,
+              max: 360,
+              onChanged: (v) => setState(() {
+                hsl = hsl.withHue(v);
+                hex.text = _formatHex(hsl.toColor());
+              }),
+            ),
+            Text('Saturation'.tl, style: ts.s12),
+            Slider(
+              value: hsl.saturation,
+              min: 0,
+              max: 1,
+              onChanged: (v) => setState(() {
+                hsl = hsl.withSaturation(v);
+                hex.text = _formatHex(hsl.toColor());
+              }),
+            ),
+            Text('Lightness'.tl, style: ts.s12),
+            Slider(
+              value: hsl.lightness,
+              min: 0.15,
+              max: 0.85,
+              onChanged: (v) => setState(() {
+                hsl = hsl.withLightness(v);
+                hex.text = _formatHex(hsl.toColor());
+              }),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text('Cancel'.tl),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, hsl.toColor()),
+          child: Text('Confirm'.tl),
+        ),
+      ],
+    );
+  }
 }

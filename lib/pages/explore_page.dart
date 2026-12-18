@@ -30,23 +30,24 @@ class _ExplorePageState extends State<ExplorePage>
 
   late List<String> pages;
 
-  static const bangumiPage = '__bangumi_trending__';
+  static const bangumiPage = ExploreCatalog.trending;
   final trendingKey = GlobalKey<BangumiTrendingPageState>();
 
-  List<String> withBangumi(List<String> values) => [
-    if (ComicSource.enabled().any((s) => s.isVideoSource)) bangumiPage,
-    ...values,
-  ];
+  late ExploreCatalog catalog;
 
-  void onSettingsChanged() {
-    var explorePages = List<String>.from(appdata.settings["explore_pages"]);
-    var all = ComicSource.enabled()
-        .map((e) => e.explorePages)
-        .expand((e) => e.map((e) => e.title))
-        .toList();
-    explorePages = withBangumi(
-      explorePages.where((e) => all.contains(e)).toList(),
-    );
+  List<String> configuredPages() {
+    final sources = ComicSource.enabled();
+    catalog = ExploreCatalog(sources);
+    return catalog.configured(appdata.settings);
+  }
+
+  void onSourcesChanged() {
+    // Replacements can change the loader without changing the tab ID.
+    onSettingsChanged(sourcesChanged: true);
+  }
+
+  void onSettingsChanged({bool sourcesChanged = false}) {
+    final explorePages = configuredPages();
     if (!pages.isEqualTo(explorePages)) {
       setState(() {
         pages = explorePages;
@@ -56,6 +57,8 @@ class _ExplorePageState extends State<ExplorePage>
           vsync: this,
         );
       });
+    } else if (sourcesChanged) {
+      setState(() {});
     }
   }
 
@@ -67,7 +70,7 @@ class _ExplorePageState extends State<ExplorePage>
   }
 
   void onNaviItemTapped(int index) {
-    if (index == 2 && pages.isNotEmpty) {
+    if (index == 2 && naviPane?.currentPage == index && pages.isNotEmpty) {
       final page = controller.index;
       if (page < 0 || page >= pages.length) return;
       if (pages[page] == bangumiPage) {
@@ -88,12 +91,8 @@ class _ExplorePageState extends State<ExplorePage>
 
   @override
   void initState() {
-    pages = List<String>.from(appdata.settings["explore_pages"]);
-    var all = ComicSource.enabled()
-        .map((e) => e.explorePages)
-        .expand((e) => e.map((e) => e.title))
-        .toList();
-    pages = withBangumi(pages.where((e) => all.contains(e)).toList());
+    pages = configuredPages();
+    ComicSourceManager().addListener(onSourcesChanged);
     controller = TabController(
       length: pages.length,
       vsync: this,
@@ -113,6 +112,7 @@ class _ExplorePageState extends State<ExplorePage>
   void dispose() {
     controller.dispose();
     appdata.settings.removeListener(onSettingsChanged);
+    ComicSourceManager().removeListener(onSourcesChanged);
     naviPane?.removeNaviItemTapListener(onNaviItemTapped);
     super.dispose();
   }
@@ -142,18 +142,23 @@ class _ExplorePageState extends State<ExplorePage>
 
   Tab buildTab(String i) {
     if (i == bangumiPage) return Tab(text: 'Trending anime'.tl, key: Key(i));
-    var comicSource = ComicSource.enabled()
-        .firstWhere((e) => e.explorePages.any((e) => e.title == i));
-    return Tab(text: i.ts(comicSource.key), key: Key(i));
+    return Tab(text: catalog.label(i), key: Key(i));
   }
 
   Widget buildBody(String i) => Material(
+    key: ValueKey(i),
     child: i == bangumiPage
         ? BangumiTrendingPage(key: trendingKey)
         : Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 1200),
-              child: _SingleExplorePage(i, key: PageStorageKey(i)),
+              child: _SingleExplorePage(
+                i,
+                catalog.entries[i]!,
+                // A new page definition can bind a different source index.
+                // Replace its pager and isolate its stored pages and offset.
+                key: PageStorageKey((i, catalog.entries[i]!.page)),
+              ),
             ),
           ),
   );
@@ -162,15 +167,16 @@ class _ExplorePageState extends State<ExplorePage>
     var msg = "No Explore Pages".tl;
     msg += '\n';
     VoidCallback onTap;
-    if (ComicSource.enabled().isEmpty) {
-      msg += (ComicSource.isEmpty
-          ? "Please add some sources"
-          : "Please enable a source").tl;
+    if (ComicSource.isEmpty) {
+      msg += "Please add some sources".tl;
       onTap = () {
         context.to(() => ComicSourcePage());
       };
+    } else if (ComicSource.enabled().isEmpty) {
+      msg += "Please enable a source".tl;
+      onTap = () => context.to(() => ComicSourcePage());
     } else {
-      msg += "Please check your settings".tl;
+      msg += "Choose which pages to show".tl;
       onTap = addPage;
     }
     return Center(
@@ -193,12 +199,13 @@ class _ExplorePageState extends State<ExplorePage>
 
     Widget tabBar = Material(
       child: AppTabBar(
-        key: PageStorageKey(pages.toString()),
+        key: const PageStorageKey('explore-tabs'),
+        rememberTabByKey: true,
         tabs: pages.map((e) => buildTab(e)).toList(),
         controller: controller,
         actionButton: TabActionButton(
-          icon: const Icon(PhosphorIconsRegular.plus),
-          text: "Add".tl,
+          icon: const Icon(PhosphorIconsRegular.slidersHorizontal),
+          text: "Manage".tl,
           onPressed: addPage,
         ),
       ),
@@ -284,9 +291,10 @@ class _ExplorePageState extends State<ExplorePage>
 }
 
 class _SingleExplorePage extends StatefulWidget {
-  const _SingleExplorePage(this.title, {super.key});
+  const _SingleExplorePage(this.id, this.entry, {super.key});
 
-  final String title;
+  final String id;
+  final ({ComicSource source, ExplorePageData page}) entry;
 
   @override
   State<_SingleExplorePage> createState() => _SingleExplorePageState();
@@ -294,43 +302,14 @@ class _SingleExplorePage extends StatefulWidget {
 
 class _SingleExplorePageState extends AutomaticGlobalState<_SingleExplorePage>
     with AutomaticKeepAliveClientMixin<_SingleExplorePage> {
-  late final ExplorePageData data;
-
-  late final String comicSourceKey;
-
-  bool _wantKeepAlive = true;
-
-  var scrollController = ScrollController();
-
+  ExplorePageData get data => widget.entry.page;
+  String get comicSourceKey => widget.entry.source.key;
+  final scrollController = ScrollController();
   VoidCallback? refreshHandler;
-
-  void onSettingsChanged() {
-    var explorePages = appdata.settings["explore_pages"];
-    if (!explorePages.contains(widget.title)) {
-      _wantKeepAlive = false;
-      updateKeepAlive();
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    for (var source in ComicSource.enabled()) {
-      for (var d in source.explorePages) {
-        if (d.title == widget.title) {
-          data = d;
-          comicSourceKey = source.key;
-          return;
-        }
-      }
-    }
-    appdata.settings.addListener(onSettingsChanged);
-    throw "Explore Page ${widget.title} Not Found!";
-  }
 
   @override
   void dispose() {
-    appdata.settings.removeListener(onSettingsChanged);
+    scrollController.dispose();
     super.dispose();
   }
 
@@ -375,7 +354,7 @@ class _SingleExplorePageState extends AutomaticGlobalState<_SingleExplorePage>
   }
 
   @override
-  Object? get key => widget.title;
+  Object? get key => widget.id;
 
   @override
   void refresh() {
@@ -383,7 +362,7 @@ class _SingleExplorePageState extends AutomaticGlobalState<_SingleExplorePage>
   }
 
   @override
-  bool get wantKeepAlive => _wantKeepAlive;
+  bool get wantKeepAlive => true;
 
   void toTop() {
     if (scrollController.hasClients) {
@@ -414,6 +393,9 @@ class _MixedExplorePage extends StatefulWidget {
 
 class _MixedExplorePageState
     extends MultiPageLoadingState<_MixedExplorePage, Object> {
+  @override
+  bool get keepPages => true;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -452,6 +434,7 @@ class _MixedExplorePageState
   @override
   Widget buildContent(BuildContext context, List<Object> data) {
     return SmoothCustomScrollView(
+      key: const PageStorageKey('mixed-scroll'),
       controller: widget.controller,
       slivers: [
         ...buildSlivers(context, data),
