@@ -1647,7 +1647,7 @@ class _ProgressPainter extends CustomPainter {
       ..color = backgroundColor
       ..style = PaintingStyle.fill;
     canvas.drawRRect(
-      RRect.fromLTRBR(0, 0, size.width, size.height, Radius.circular(AppRadius.lg)),
+      RRect.fromLTRBR(0, 0, size.width, size.height, Radius.circular(AppRadius.pill)),
       paint,
     );
 
@@ -1658,7 +1658,7 @@ class _ProgressPainter extends CustomPainter {
         0,
         size.width * value,
         size.height,
-        Radius.circular(AppRadius.lg),
+        Radius.circular(AppRadius.pill),
       ),
       paint,
     );

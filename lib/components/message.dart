@@ -438,7 +438,7 @@ LoadingDialogController showLoadingDialog(
             showCloseButton: false,
             title: controller._message ?? 'Loading'.tl,
             content: LinearProgressIndicator(
-              borderRadius: BorderRadius.circular(AppRadius.xs),
+              borderRadius: BorderRadius.circular(AppRadius.track),
               value: controller._progress,
               backgroundColor: context.colorScheme.surfaceContainer,
             ).paddingHorizontal(AppSpacing.xl).paddingVertical(AppSpacing.md),

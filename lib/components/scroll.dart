@@ -450,7 +450,7 @@ class _AppScrollBarState extends State<AppScrollBar> {
                                   child: DecoratedBox(
                                     decoration: BoxDecoration(
                                       color: context.colorScheme.outline,
-                                      borderRadius: BorderRadius.circular(AppRadius.xs),
+                                      borderRadius: BorderRadius.circular(AppRadius.track),
                                     ),
                                     child: SizedBox(
                                       width: 8,

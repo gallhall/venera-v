@@ -61,7 +61,7 @@ class _LeftBarState extends State<_LeftBar> implements FolderList {
       decoration: BoxDecoration(
         color: context.colorScheme.surfaceContainerLow,
         borderRadius: widget.withAppbar
-            ? const BorderRadius.horizontal(right: Radius.circular(AppRadius.xl))
+            ? BorderRadius.horizontal(right: Radius.circular(AppRadius.xl))
             : null,
       ),
       clipBehavior: Clip.antiAlias,

@@ -603,10 +603,10 @@ class _CustomThemeColorDialogState extends State<_CustomThemeColorDialog> {
                 Expanded(
                   child: TextField(
                     controller: hex,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Hex',
                       prefixText: '#',
-                      border: OutlineInputBorder(),
+                      border: AppRadius.inputBorder,
                       isDense: true,
                     ),
                     maxLength: 6,

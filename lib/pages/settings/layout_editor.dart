@@ -36,6 +36,38 @@ Widget setHomeLayoutWidget() {
   );
 }
 
+Widget setCategoryPagesWidget() {
+  final rows = <String, _SectionInfo>{
+    for (final source in ComicSource.all())
+      if (source.categoryData case final page?)
+        page.key: (
+          title: page.title,
+          subtitle: source.isEnabled
+              ? source.name
+              : '${source.name} · ${'Disabled'.tl}',
+          icon: PhosphorIconsRegular.squaresFour,
+        ),
+  };
+  final settings = appdata.settings;
+  final selected = (settings['categories'] as List).whereType<String>().toSet();
+  return _LayoutEditor(
+    title: 'Category Pages'.tl,
+    rows: rows,
+    order: {
+      ...(settings['categoryPageOrder'] as List).whereType<String>().where(
+        (key) => rows.containsKey(key) || selected.contains(key),
+      ),
+      ...selected,
+      ...rows.keys,
+    }.toList(),
+    visible: selected,
+    apply: (order, visible) => settings.updateLayout({
+      'categoryPageOrder': List<String>.of(order),
+      'categories': order.where(visible.contains).toList(),
+    }),
+  );
+}
+
 Widget setExplorePagesWidget() {
   final catalog = ExploreCatalog(ComicSource.all());
   final selected = catalog.configured(appdata.settings, editing: true);

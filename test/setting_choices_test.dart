@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'helpers/settings_writes.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/components.dart';
@@ -108,22 +110,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(appdata.settings['color'], 'purple');
     expect(find.text('Purple'.tl), findsOneWidget);
-    for (var i = 0; i < 100; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump(const Duration(milliseconds: 25));
-      final file = File('${dir.path}/appdata.json');
-      try {
-        if (file.existsSync() &&
-            file.readAsStringSync().contains('"color":"purple"')) {
-          return;
-        }
-      } on FileSystemException catch (error) {
-        // Windows can briefly lock the destination during an atomic replace.
-        if (!Platform.isWindows || error.osError?.errorCode != 32) rethrow;
-      }
-    }
-    fail('missing saved color');
+    await waitForSettingsWrites(tester);
+    expect(File('${dir.path}/appdata.json').readAsStringSync(),
+        contains('"color":"purple"'));
   });
 }

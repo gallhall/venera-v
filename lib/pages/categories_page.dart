@@ -124,8 +124,8 @@ class _CategoriesPageState extends State<CategoriesPage>
               return Tab(text: title, key: Key(e));
             }).toList(),
             actionButton: TabActionButton(
-              icon: const Icon(PhosphorIconsRegular.plus),
-              text: "Add".tl,
+              icon: const Icon(PhosphorIconsRegular.slidersHorizontal),
+              text: "Manage".tl,
               onPressed: addPage,
             ),
           ).paddingTop(context.padding.top),

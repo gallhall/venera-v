@@ -77,6 +77,22 @@ class DataSync with ChangeNotifier {
   Timer? _timer;
   int _revision = 0;
   static const _pendingKey = 'pendingFullBackup';
+  static const _successKey = 'lastFullBackupSuccess';
+
+  DateTime? get lastSuccess {
+    final saved = appdata.implicitData[_successKey];
+    if (saved is! Map || saved['account'] != _account) return null;
+    final time = saved['time'];
+    return time is int ? DateTime.fromMillisecondsSinceEpoch(time) : null;
+  }
+
+  void _recordSuccess(String account) {
+    appdata.implicitData[_successKey] = {
+      'account': account,
+      'time': DateTime.now().millisecondsSinceEpoch,
+    };
+  }
+
   static const _lastKey = 'fullBackupFingerprint';
 
   void _listen() {
@@ -346,6 +362,7 @@ class DataSync with ChangeNotifier {
           result.data &&
           _account == account &&
           generation == _restoreGeneration) {
+        _recordSuccess(account);
         if (digest case final String value) {
           _remember(account, value);
         } else {
@@ -469,7 +486,11 @@ class DataSync with ChangeNotifier {
             checkVersion: !allowOlder,
             backupVersion: version,
           );
-          if (applied) Log.info('Data Sync', 'Data downloaded successfully');
+          if (applied && account != null && account == _account) {
+            _recordSuccess(account);
+            _saveState();
+            Log.info('Data Sync', 'Data downloaded successfully');
+          }
           return Res(applied);
         });
       } catch (e, s) {

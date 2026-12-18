@@ -286,7 +286,7 @@ class VideoCacheEpisodeRow extends StatelessWidget {
           if (active) ...[
             const SizedBox(height: AppSpacing.sm),
             LinearProgressIndicator(value: entry.progress,
-              borderRadius: BorderRadius.circular(AppRadius.xs)),
+              borderRadius: BorderRadius.circular(AppRadius.track)),
             const SizedBox(height: AppSpacing.xs),
             Text('${(entry.progress * 100).toStringAsFixed(1)}% \u00b7 '
               '${bytesToReadableString(entry.speed)}/s'

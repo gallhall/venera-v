@@ -400,7 +400,7 @@ class _DownloadTaskTileState extends State<_DownloadTaskTile> {
                 LinearProgressIndicator(
                   value: task.progress.clamp(0.0, 1.0),
                   minHeight: 6,
-                  borderRadius: BorderRadius.circular(AppRadius.xs),
+                  borderRadius: BorderRadius.circular(AppRadius.track),
                   color: failed
                       ? colors.error
                       : task.isPaused ? colors.outline : colors.primary,

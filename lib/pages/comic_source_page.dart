@@ -1267,7 +1267,7 @@ class _LoginPageState extends State<_LoginPage> {
                   TextField(
                     decoration: InputDecoration(
                       labelText: "Username".tl,
-                      border: const OutlineInputBorder(),
+                      border: AppRadius.inputBorder,
                     ),
                     enabled: widget.config.login != null,
                     onChanged: (s) {
@@ -1279,7 +1279,7 @@ class _LoginPageState extends State<_LoginPage> {
                   TextField(
                     decoration: InputDecoration(
                       labelText: "Password".tl,
-                      border: const OutlineInputBorder(),
+                      border: AppRadius.inputBorder,
                     ),
                     obscureText: true,
                     enabled: widget.config.login != null,
@@ -1293,7 +1293,7 @@ class _LoginPageState extends State<_LoginPage> {
                   TextField(
                     decoration: InputDecoration(
                       labelText: field,
-                      border: const OutlineInputBorder(),
+                      border: AppRadius.inputBorder,
                     ),
                     obscureText: true,
                     enabled: widget.config.validateCookies != null,

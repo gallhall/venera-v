@@ -163,7 +163,7 @@ class _CustomSliderState extends State<CustomSlider> {
                             height: 4,
                             decoration: BoxDecoration(
                                 color: theme.inactiveTrackColor,
-                                borderRadius: const BorderRadius.all(Radius.circular(AppRadius.sm))
+                                borderRadius: const BorderRadius.all(Radius.circular(AppRadius.track))
                             ),
                           ),
                         ),
@@ -200,7 +200,7 @@ class _CustomSliderState extends State<CustomSlider> {
                               height: 4,
                               decoration: BoxDecoration(
                                   color: theme.activeTrackColor,
-                                  borderRadius: const BorderRadius.all(Radius.circular(AppRadius.sm))
+                                  borderRadius: const BorderRadius.all(Radius.circular(AppRadius.track))
                               ),
                             ),
                           )

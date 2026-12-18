@@ -58,6 +58,49 @@ void main() {
     expect(await showSwitch(), isFalse);
   });
 
+  testWidgets('desktop settings use the active corners across the sidebar', (
+    tester,
+  ) async {
+    final original = appdata.backupSettingsSnapshot();
+    addTearDown(() => appdata.applyBackupSettings(original));
+    LocalManager().path = 'fixture';
+    for (final (mode, medium, large) in [
+      ('sharp', 1.8, 2.4),
+      ('standard', 12.0, 16.0),
+      ('rounded', 21.0, 28.0),
+    ]) {
+      appdata.settings['uiCornerRadius'] = mode;
+      await tester.pumpWidget(
+        MaterialApp(home: SettingsPage(key: ValueKey(mode), initialPage: 2)),
+      );
+      await tester.pumpAndSettle();
+      final search = tester.widgetList<TextField>(find.byType(TextField))
+          .firstWhere((field) => field.decoration?.hintText == 'Search settings'.tl);
+      final field = search.decoration!.border! as OutlineInputBorder;
+      final row = find.byKey(const ValueKey('Appearance'));
+      final group = tester.widget<Card>(
+        find.ancestor(of: row, matching: find.byType(Card)).first,
+      );
+      final shape = group.shape! as RoundedRectangleBorder;
+      final icon = tester.widgetList<Container>(
+        find.descendant(of: row, matching: find.byType(Container)),
+      ).firstWhere((widget) => widget.decoration is BoxDecoration);
+      final ink = tester.widget<InkWell>(
+        find.descendant(of: row, matching: find.byType(InkWell)).first,
+      );
+      for (final radius in [
+        tester.widget<Material>(row).borderRadius,
+        ink.borderRadius,
+        (icon.decoration! as BoxDecoration).borderRadius,
+      ]) {
+        expect((radius as BorderRadius).topLeft.x, closeTo(medium, .001));
+      }
+      expect(field.borderRadius.topLeft.x, closeTo(large, .001));
+      expect((shape.borderRadius as BorderRadius).topLeft.x, closeTo(large, .001));
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets(
     'desktop settings switch the active section and open the Bilibili account',
     (tester) async {

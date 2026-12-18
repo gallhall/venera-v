@@ -210,10 +210,10 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   void updateSearchSourcesIfNeeded() {
-    var old = searchSources;
+    final previousTarget = searchTarget;
     var oldEnabled = enabledSourceState;
     findSearchSources();
-    if (old.isEqualTo(searchSources) && oldEnabled == enabledSourceState) {
+    if (previousTarget == searchTarget && oldEnabled == enabledSourceState) {
       if (mounted) setState(() {});
       return;
     }

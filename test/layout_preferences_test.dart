@@ -13,6 +13,10 @@ import 'package:venera/utils/translations.dart';
 
 class _Source implements ComicSource {
   @override
+  CategoryData get categoryData => const CategoryData(
+    title: 'Genres', key: 'genres', categories: [], enableRankingPage: false,
+  );
+  @override
   String get name => 'Video source';
   @override
   String get key => 'video';
@@ -125,6 +129,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(requests,[1,2]);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('category management preserves hidden positions', (tester) async {
+    final source = _Source();
+    ComicSourceManager().add(source);
+    addTearDown(() => ComicSourceManager().remove(source.key));
+    appdata.settings['categories'] = ['genres', 'missing'];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: setCategoryPagesWidget())));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReorderableDragStartListener), findsWidgets);
+    Future<void> toggle() async {
+      await tester.runAsync(() async {
+        final toggle = tester.widget<Switch>(find.byType(Switch));
+        toggle.onChanged!(!toggle.value);
+        await appdata.withDataWriteLock(() async {});
+      });
+    }
+    await toggle();
+    await tester.pumpAndSettle();
+    expect(appdata.settings['categories'], ['missing']);
+    expect(appdata.settings['categoryPageOrder'], ['genres', 'missing']);
+    await toggle();
+    await tester.pumpAndSettle();
+    expect(appdata.settings['categories'], ['genres', 'missing']);
   });
 
   testWidgets('layout editors fit narrow screens with large text', (

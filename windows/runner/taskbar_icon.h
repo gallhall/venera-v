@@ -42,9 +42,19 @@ inline bool SetTaskbarIcon(HWND window, const std::string& asset) {
     return SUCCEEDED(hr);
   };
 
-  // Keep the same identity as the installer shortcuts, including for Dawn.
+  // Explorer uses the installed shortcut for the default group. Give
+  // alternate icons distinct groups so a pinned Dawn cannot override them.
+  std::wstring id = L"Gallhall.VeneraV.Desktop";
+  if (asset == "assets/icons/polar.ico") id += L".Polar";
+  else if (asset == "assets/icons/classic.ico") id += L".Classic";
+  else if (asset == "assets/icons/woven_dawn.ico") id += L".WovenDawn";
+  else if (asset == "assets/icons/woven_polar.ico") id += L".WovenPolar";
+  else if (asset != "assets/app_icon.ico") return false;
+
+  // Set the relaunch properties before the ID triggers regrouping.
   return set(PKEY_AppUserModel_RelaunchCommand, L"\"" + exe.wstring() + L"\"") &&
-         set(PKEY_AppUserModel_RelaunchDisplayNameResource, L"Venera-V") &&
+         set(PKEY_AppUserModel_RelaunchDisplayNameResource,
+             L"@" + exe.wstring() + L",-102") &&
          set(PKEY_AppUserModel_RelaunchIconResource, icon.wstring() + L",0") &&
-         set(PKEY_AppUserModel_ID, L"Gallhall.VeneraV.Desktop");
+         set(PKEY_AppUserModel_ID, id) && SUCCEEDED(store->Commit());
 }

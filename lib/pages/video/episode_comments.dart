@@ -435,7 +435,7 @@ class _EpisodeCommentsState extends State<EpisodeComments> {
                                         ? 'Comment'
                                         : 'Write a reply')
                                     .tl,
-                            border: const OutlineInputBorder(),
+                            border: AppRadius.inputBorder,
                             isDense: true,
                           ),
                         ),

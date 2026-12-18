@@ -153,7 +153,7 @@ class _ProxySettingViewState extends State<_ProxySettingView> {
         children: [
           TextFormField(
             decoration: InputDecoration(
-              border: const OutlineInputBorder(),
+              border: AppRadius.inputBorder,
               labelText: "Host".tl,
             ),
             controller: TextEditingController(text: host),
@@ -170,7 +170,7 @@ class _ProxySettingViewState extends State<_ProxySettingView> {
           const SizedBox(height: 8),
           TextFormField(
             decoration: InputDecoration(
-              border: const OutlineInputBorder(),
+              border: AppRadius.inputBorder,
               labelText: "Port".tl,
             ),
             controller: TextEditingController(text: port),
@@ -190,7 +190,7 @@ class _ProxySettingViewState extends State<_ProxySettingView> {
           const SizedBox(height: 8),
           TextFormField(
             decoration: InputDecoration(
-              border: const OutlineInputBorder(),
+              border: AppRadius.inputBorder,
               labelText: "Username".tl,
             ),
             controller: TextEditingController(text: username),
@@ -207,7 +207,7 @@ class _ProxySettingViewState extends State<_ProxySettingView> {
           const SizedBox(height: 8),
           TextFormField(
             decoration: InputDecoration(
-              border: const OutlineInputBorder(),
+              border: AppRadius.inputBorder,
               labelText: "Password".tl,
             ),
             controller: TextEditingController(text: password),

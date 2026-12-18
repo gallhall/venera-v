@@ -185,7 +185,7 @@ class _ManageBlockingWordViewState extends State<_ManageBlockingWordView> {
             content: TextField(
               controller: controller,
               decoration: InputDecoration(
-                border: const OutlineInputBorder(),
+                border: AppRadius.inputBorder,
                 label: Text("Keyword".tl),
                 errorText: error,
               ),
@@ -226,20 +226,6 @@ class _ManageBlockingWordViewState extends State<_ManageBlockingWordView> {
       },
     );
   }
-}
-
-Widget setCategoryPagesWidget() {
-  var pages = <String, String>{};
-  for (var c in ComicSource.all()) {
-    if (c.categoryData != null) {
-      pages[c.categoryData!.key] = c.categoryData!.title;
-    }
-  }
-  return _MultiPagesFilter(
-    title: "Category Pages".tl,
-    settingsIndex: "categories",
-    pages: pages,
-  );
 }
 
 Widget setFavoritesPagesWidget() {
@@ -327,7 +313,7 @@ class _ManageBlockingCommentWordViewState extends State<_ManageBlockingCommentWo
             content: TextField(
               controller: controller,
               decoration: InputDecoration(
-                border: const OutlineInputBorder(),
+                border: AppRadius.inputBorder,
                 label: Text("Keyword".tl),
                 errorText: error,
               ),

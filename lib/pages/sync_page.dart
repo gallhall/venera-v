@@ -139,7 +139,7 @@ Future<bool> _confirmSyncedScript(
   return approved;
 }
 
-String _syncTime(BuildContext context, DateTime time) {
+String formatSyncTime(BuildContext context, DateTime time) {
   final local = MaterialLocalizations.of(context);
   final clock = local.formatTimeOfDay(
     TimeOfDay.fromDateTime(time),
@@ -237,7 +237,7 @@ class _SyncStatusCardState extends State<SyncStatusCard> {
         ? null
         : Text(
             'Last successful sync: @time'.tlParams({
-              'time': _syncTime(context, lastSync),
+              'time': formatSyncTime(context, lastSync),
             }),
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: context.colorScheme.onSurfaceVariant,
@@ -664,7 +664,7 @@ class _RestorePointsPage extends StatelessWidget {
               children: [
                 for (final point in points)
                   ExpansionTile(
-                    title: Text(_syncTime(context, DateTime.fromMillisecondsSinceEpoch(point.createdAt))),
+                    title: Text(formatSyncTime(context, DateTime.fromMillisecondsSinceEpoch(point.createdAt))),
                     subtitle: Text(point.kind == RestoreKind.first
                         ? 'Before the first sync'.tl
                         : 'Before a large change'.tl),
@@ -701,7 +701,7 @@ class _SyncLogPageState extends State<_SyncLogPage> with _FollowsSync {
               itemBuilder: (context, index) {
                 final item = logs[index];
                 return ListTile(
-                  title: Text(_syncTime(context, item.time)),
+                  title: Text(formatSyncTime(context, item.time)),
                   subtitle: SelectableText(item.content),
                 );
               },

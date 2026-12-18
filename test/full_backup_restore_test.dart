@@ -1,9 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:venera/pages/home_page.dart';
+import 'package:venera/utils/translations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
@@ -268,6 +272,8 @@ void main() {
       sync.onDataChanged();
       await sync.flushPending();
       expect(sync.lastError, isNull);
+      final firstSuccess = sync.lastSuccess;
+      expect(firstSuccess, isNotNull);
       expect(client.calls, hasLength(3));
       expect(appdata.settings['dataVersion'], 101);
       appdata.settings['color'] = 17;
@@ -275,6 +281,10 @@ void main() {
       await sync.flushPending();
       expect(client.calls, hasLength(3));
       expect(appdata.settings['dataVersion'], 101);
+      expect(sync.lastSuccess, firstSuccess);
+      appdata.settings['webdav'] = ['https://dav.invalid', 'other', 'password'];
+      expect(sync.lastSuccess, isNull);
+      appdata.settings['webdav'] = ['https://dav.invalid', 'user', 'password'];
       appdata.searchHistory.add('new query');
       sync.onDataChanged();
       await sync.flushPending();
@@ -293,6 +303,40 @@ void main() {
       expect(restored['settings'], isNot(contains('color')));
     },
   );
+
+  testWidgets('home sync opens history without uploading or restoring', (tester) async {
+    await AppTranslation.init();
+    final settings = appdata.backupSettingsSnapshot();
+    final previous = DataSync.instance;
+    final pending = Completer<void>();
+    final client = _BackupDav(['100-1.venera'])..waitForListing = pending.future;
+    final sync = DataSync.forTest(client: client, download: () async => const Res(false));
+    DataSync.instance = sync;
+    addTearDown(() {
+      DataSync.instance = previous;
+      sync.dispose();
+      appdata.applyBackupSettings(settings);
+    });
+    appdata.settings['language'] = 'en-US';
+    appdata.settings['webdav'] = ['https://dav.invalid', 'home', 'password'];
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+      body: CustomScrollView(slivers: [HomeBackupCard()]),
+    )));
+    await tester.pumpAndSettle();
+    expect(find.text('No successful sync yet'), findsOneWidget);
+    await tester.tap(find.text('Sync Data'));
+    await tester.pumpAndSettle();
+    expect(find.text('Backup history'), findsOneWidget);
+    expect(find.text('Loading backup history…'), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byTooltip('Upload data'), findsOneWidget);
+    expect(find.byTooltip('Download data'), findsOneWidget);
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Loading backup history…'), findsNothing);
+    expect(find.text('100-1.venera'), findsOneWidget);
+    expect(client.calls, ['LIST']);
+  });
 
   test('backup history keeps metadata and ignores directories and staging files', () async {
     final modified = DateTime.utc(2026, 12, 18);
@@ -503,6 +547,8 @@ void main() {
 class _BackupDav implements dav.Client {
   _BackupDav(this.backups);
 
+  Future<void>? waitForListing;
+
   final List<String> backups;
   final extra = <dav.File>[];
   final calls = <String>[];
@@ -563,6 +609,7 @@ class _BackupDav implements dav.Client {
     CancelToken? cancelToken,
   ]) async {
     calls.add('LIST');
+    if (waitForListing != null) await waitForListing;
     return [...extra, for (final backup in backups) dav.File(name: backup)];
   }
 

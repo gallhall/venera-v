@@ -491,6 +491,7 @@ class _VideoTestPageState extends State<VideoTestPage> {
         Row(
           children: [
             DropdownButton<String>(
+              borderRadius: BorderRadius.circular(AppRadius.md),
               value: videoSource?.key,
               hint: Text("Select a source".tl),
               items: [
@@ -507,9 +508,9 @@ class _VideoTestPageState extends State<VideoTestPage> {
             Expanded(
               child: TextField(
                 controller: videoIdController,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'ID',
-                  border: OutlineInputBorder(),
+                  border: AppRadius.inputBorder,
                   isDense: true,
                 ),
                 onSubmitted: (_) => loadVideoDetails(),
@@ -586,7 +587,7 @@ class _VideoTestPageState extends State<VideoTestPage> {
     InputDecoration decoration(String label, [String? hint]) => InputDecoration(
       labelText: label,
       hintText: hint,
-      border: const OutlineInputBorder(),
+      border: AppRadius.inputBorder,
       isDense: true,
     );
     return Column(
@@ -618,7 +619,7 @@ class _VideoTestPageState extends State<VideoTestPage> {
   Widget buildCustom() {
     InputDecoration decoration(String label) => InputDecoration(
       labelText: label,
-      border: const OutlineInputBorder(),
+      border: AppRadius.inputBorder,
       isDense: true,
     );
     return Column(
@@ -735,6 +736,7 @@ class _VideoTestPageState extends State<VideoTestPage> {
       children: [
         Text('$label: '),
         DropdownButton<T>(
+          borderRadius: BorderRadius.circular(AppRadius.md),
           value: options.containsKey(value) ? value : null,
           isDense: true,
           items: [

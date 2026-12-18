@@ -577,7 +577,7 @@ class _LogsPageState extends State<LogsPage> {
                               .colorScheme
                               .surfaceContainerHighest,
                           borderRadius:
-                              const BorderRadius.all(Radius.circular(AppRadius.lg)),
+                              BorderRadius.all(Radius.circular(AppRadius.lg)),
                         ),
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(5, 0, 5, 1),
@@ -595,7 +595,7 @@ class _LogsPageState extends State<LogsPage> {
                             Theme.of(context).colorScheme.primaryContainer
                           ][logToShow[index].level.index],
                           borderRadius:
-                              const BorderRadius.all(Radius.circular(AppRadius.lg)),
+                              BorderRadius.all(Radius.circular(AppRadius.lg)),
                         ),
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(5, 0, 5, 1),
@@ -788,117 +788,16 @@ class _WebdavSettingsState extends State<WebdavSettings> {
     setState(() => working = true);
     try {
       await _saveConnection();
-      var entries = await DataSync().listBackups();
-      if (!mounted) return;
-      if (entries.isEmpty) {
-        context.showMessage(message: 'No backups found'.tl);
-        return;
-      }
-      var busy = false;
-      final selected = await showDialog<BackupChoice>(
-        context: context,
-        builder: (dialog) => StatefulBuilder(
-          builder: (dialog, setDialogState) => ContentDialog(
-            title: 'Backup history'.tl,
-            content: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 400),
-              child: entries.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Center(child: Text('No backups found'.tl)),
-                    )
-                  : SingleChildScrollView(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          for (final entry in entries)
-                            ListTile(
-                              leading: const Icon(
-                                PhosphorIconsRegular.clockCounterClockwise,
-                              ),
-                              title: Text(entry.file.name),
-                              subtitle: Text(
-                                [
-                                  if (entry.file.modified case final time?)
-                                    time.toLocal().toString().split('.').first,
-                                  if (entry.file.size case final size?)
-                                    bytesToReadableString(size),
-                                ].join(' · '),
-                              ),
-                              trailing: IconButton(
-                                tooltip: 'Delete'.tl,
-                                color: dialog.colorScheme.error,
-                                icon: const Icon(PhosphorIconsRegular.trash),
-                                onPressed: busy
-                                    ? null
-                                    : () => showConfirmDialog(
-                                        context: dialog,
-                                        title: 'Delete'.tl,
-                                        confirmText: 'Delete',
-                                        content:
-                                            '${entry.file.name}\n\n${'Delete this backup from WebDAV?'.tl}',
-                                        btnColor: dialog.colorScheme.error,
-                                        onConfirm: () async {
-                                          setDialogState(() => busy = true);
-                                          try {
-                                            await DataSync().deleteBackup(
-                                              entry,
-                                            );
-                                            entries = await DataSync()
-                                                .listBackups();
-                                            if (dialog.mounted) {
-                                              setDialogState(() {});
-                                            }
-                                          } catch (error) {
-                                            if (mounted) {
-                                              context.showMessage(
-                                                message: error.toString(),
-                                              );
-                                            }
-                                          } finally {
-                                            if (dialog.mounted) {
-                                              setDialogState(() => busy = false);
-                                            }
-                                          }
-                                        },
-                                      ),
-                              ),
-                              onTap: busy
-                                  ? null
-                                  : () => Navigator.pop(dialog, entry),
-                            ),
-                        ],
-                      ),
-                    ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: busy ? null : () => Navigator.pop(dialog),
-                child: Text('Cancel'.tl),
-              ),
-            ],
-          ),
-        ),
-      );
-      if (!mounted || selected == null) return;
-      setState(() => working = false);
-      showConfirmDialog(
-        context: context,
-        title: 'Restore Full Backup'.tl,
-        content:
-            '${selected.file.name}\n\n${'Replace the data on this device with this full backup?'.tl}',
-        btnColor: context.colorScheme.error,
-        confirmText: 'Restore Full Backup',
-        onConfirm: () => _runBackup(restore: true, selected: selected),
-      );
     } catch (error) {
       if (mounted) context.showMessage(message: error.toString());
+      return;
     } finally {
       if (mounted) setState(() => working = false);
     }
+    if (mounted) await showBackupHistory(context);
   }
 
-  void _runBackup({required bool restore, BackupChoice? selected}) async {
+  void _runBackup({required bool restore}) async {
     if (!mounted || working) return;
     if (!hasAccount) {
       context.showMessage(message: "Fill in the WebDAV account first".tl);
@@ -908,9 +807,7 @@ class _WebdavSettingsState extends State<WebdavSettings> {
     try {
       await _saveConnection();
       final backup = DataSync();
-      final result = selected != null
-          ? await backup.downloadData(allowOlder: true, selected: selected)
-          : restore ? await backup.restore() : await backup.backup();
+      final result = restore ? await backup.restore() : await backup.backup();
       if (!mounted) return;
       context.showMessage(
         message: result.errorMessage ??
@@ -982,9 +879,7 @@ class _WebdavSettingsState extends State<WebdavSettings> {
   }
 
   Widget _accountFields() {
-    const border = OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(AppRadius.md)),
-    );
+    final border = AppRadius.inputBorder;
     return AppCard(
       padding: const EdgeInsets.all(AppSpacing.md),
       child: Column(

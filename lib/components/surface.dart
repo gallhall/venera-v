@@ -33,10 +33,8 @@ class AppCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    final radiusScale =
-        radiusScaleOf(appdata.settings['uiCornerRadius'] as String?);
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(AppRadius.lg * radiusScale),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
       side: BorderSide(
         color: highlighted
             ? colors.primary
@@ -418,7 +416,7 @@ Future<T?> showOptionsSheet<T>(
       isScrollControlled: true,
       elevation: 0,
       backgroundColor: colors.surfaceContainerLow,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
       ),
       builder: (context) => Padding(
@@ -480,7 +478,7 @@ Future<void> showActionSheet(
     constraints: BoxConstraints(
       maxHeight: MediaQuery.sizeOf(context).height * 0.6,
     ),
-    shape: const RoundedRectangleBorder(
+    shape: RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl)),
     ),
     builder: (context) => SafeArea(
@@ -620,7 +618,7 @@ Future<T?> showSidePanel<T>(
       isScrollControlled: true,
       elevation: 0,
       backgroundColor: context.colorScheme.surfaceContainerLow,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(AppRadius.xl))),
       builder: (context) => Padding(
         padding: EdgeInsets.only(bottom: avoidKeyboard ? MediaQuery.viewInsetsOf(context).bottom : 0),
@@ -658,7 +656,7 @@ Future<T?> showSidePanel<T>(
         constraints: BoxConstraints(maxWidth: panelWidth),
         backgroundColor: context.colorScheme.surfaceContainerLow,
         surfaceTintColor: context.colorScheme.surface.withValues(alpha: 0),
-        shape: const RoundedRectangleBorder(
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.horizontal(left: Radius.circular(AppRadius.xl))),
         clipBehavior: Clip.antiAlias,
         child: SizedBox(width: panelWidth, height: double.infinity,
@@ -1321,15 +1319,15 @@ class PosterHeader extends StatelessWidget {
   }
 
   Widget _buildCover() {
-    const radius = BorderRadius.all(Radius.circular(AppRadius.md));
+    final radius = BorderRadius.circular(AppRadius.md);
     // Avoid a costly shadow during the page transition on Windows.
     if (App.isWindows) {
       return ClipRRect(borderRadius: radius, child: cover);
     }
     return DecoratedBox(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         borderRadius: radius,
-        boxShadow: [
+        boxShadow: const [
           BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, 2)),
         ],
       ),
@@ -1608,7 +1606,7 @@ class DetailProgressCard extends StatelessWidget {
             const SizedBox(height: AppSpacing.md),
             LinearProgressIndicator(
               value: (position / length).clamp(0.0, 1.0),
-              borderRadius: BorderRadius.circular(AppRadius.xs),
+              borderRadius: BorderRadius.circular(AppRadius.track),
               backgroundColor: colors.surfaceContainerHighest,
             ),
           ],
@@ -2205,7 +2203,7 @@ class CoverButton extends StatelessWidget {
     required this.child,
     required this.label,
     this.onLongPress,
-    this.borderRadius = const BorderRadius.all(Radius.circular(AppRadius.md)),
+    this.borderRadius,
     this.clipChild = true,
   });
 
@@ -2217,14 +2215,14 @@ class CoverButton extends StatelessWidget {
     required this.child,
     required this.label,
     this.onLongPress,
-  }) : borderRadius = const BorderRadius.all(Radius.circular(AppRadius.xs)),
+  }) : borderRadius = null,
        clipChild = false;
 
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
   final Widget child;
   final String label;
-  final BorderRadius borderRadius;
+  final BorderRadius? borderRadius;
 
   /// Round the child's corners too. Off when the child holds text that
   /// reaches the corners, which the rounding would cut.
@@ -2232,6 +2230,8 @@ class CoverButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final radius = borderRadius ??
+        BorderRadius.circular(clipChild ? AppRadius.md : AppRadius.xs);
     final button = Stack(
       fit: StackFit.passthrough,
       children: [
@@ -2244,7 +2244,7 @@ class CoverButton extends StatelessWidget {
             child: InkWell(
               onTap: onTap,
               onLongPress: onLongPress,
-              borderRadius: borderRadius,
+              borderRadius: radius,
               mouseCursor: SystemMouseCursors.click,
               child: Semantics(label: label, child: const SizedBox.expand()),
             ),
@@ -2255,7 +2255,7 @@ class CoverButton extends StatelessWidget {
     if (!clipChild) {
       return button;
     }
-    return ClipRRect(borderRadius: borderRadius, child: button);
+    return ClipRRect(borderRadius: radius, child: button);
   }
 }
 

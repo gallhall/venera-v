@@ -5,49 +5,10 @@ import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/comic_source/source_speed.dart';
-import 'package:venera/network/network_error.dart';
 import 'package:venera/utils/translations.dart';
 
-typedef SourceCheck = ({int? count, String? error, int elapsed});
-
-Future<SourceCheck> checkSourceSearch(
-  SearchPageData data,
-  String query, {
-  Duration timeout = const Duration(seconds: 15),
-}) async {
-  final watch = Stopwatch()..start();
-  try {
-    final options = [
-      for (final option in data.searchOptions ?? <SearchOptions>[])
-        option.defaultValue,
-    ];
-    final response =
-        await (data.loadPage?.call(query, 1, options) ??
-                data.loadNext!(query, null, options))
-            .timeout(timeout);
-    if (response.error) {
-      return (
-        count: null,
-        error: friendlyError(
-          response.errorMessage ?? '',
-          cause: response.errorCause,
-        ).summary,
-        elapsed: watch.elapsedMilliseconds,
-      );
-    }
-    return (
-      count: response.data.length,
-      error: null,
-      elapsed: watch.elapsedMilliseconds,
-    );
-  } catch (e) {
-    return (
-      count: null,
-      error: friendlyError(e.toString(), cause: e).summary,
-      elapsed: watch.elapsedMilliseconds,
-    );
-  }
-}
+export 'package:venera/foundation/comic_source/source_speed.dart'
+    show SourceCheck, checkSourceSearch;
 
 class SourceHealthPage extends StatefulWidget {
   const SourceHealthPage({super.key});
@@ -169,7 +130,7 @@ class _SourceHealthPageState extends State<SourceHealthPage> {
             onChanged: (_) => setState(results.clear),
             decoration: InputDecoration(
               labelText: 'Search'.tl,
-              border: const OutlineInputBorder(),
+              border: AppRadius.inputBorder,
             ),
           ),
           const SizedBox(height: 12),
