@@ -116,6 +116,9 @@ class _SettingSegments<T> extends StatelessWidget {
                         inMutuallyExclusiveGroup: true,
                         child: TextButton(
                           style: TextButton.styleFrom(
+                            // The sliding indicator is the only selection surface.
+                            overlayColor: Colors.transparent,
+                            splashFactory: NoSplash.splashFactory,
                             foregroundColor: tile.selected == entry.key
                                 ? colors.primary
                                 : colors.onSurfaceVariant,

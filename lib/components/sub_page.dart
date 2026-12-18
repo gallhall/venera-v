@@ -111,7 +111,7 @@ class SubPageRoute<T> extends PopupRoute<T> with _PanelTransition<T> {
       decoration: BoxDecoration(
         color: panel ? colors.surfaceContainerLow : colors.surface,
         borderRadius: panel
-            ? const BorderRadius.horizontal(left: Radius.circular(AppRadius.xl))
+            ? BorderRadius.horizontal(left: Radius.circular(AppRadius.xl))
             : null,
       ),
       padding: EdgeInsets.only(

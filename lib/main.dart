@@ -200,8 +200,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     );
     final pureBlack = brightness == Brightness.dark &&
         appdata.settings['pureBlackDarkMode'] == true;
-    final radiusScale =
-        radiusScaleOf(appdata.settings['uiCornerRadius'] as String?);
     if (pureBlack) {
       scheme = scheme.copyWith(
         surface: Colors.black,
@@ -212,6 +210,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         surfaceContainerHighest: const Color(0xFF242424),
       );
     }
+    final buttonStyle = ButtonStyle(
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
+      ),
+    );
+    final panel = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+    );
     return ThemeData(
       actionIconTheme: ActionIconThemeData(
         backButtonIconBuilder: (_) => const Icon(PhosphorIconsRegular.arrowLeft),
@@ -222,26 +228,38 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       colorScheme: scheme,
       focusColor: scheme.primary.withValues(alpha: 0.16),
       hoverColor: scheme.onSurface.withValues(alpha: 0.06),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.md * radiusScale),
-          ),
+      filledButtonTheme: FilledButtonThemeData(style: buttonStyle),
+      textButtonTheme: TextButtonThemeData(style: buttonStyle),
+      outlinedButtonTheme: OutlinedButtonThemeData(style: buttonStyle),
+      elevatedButtonTheme: ElevatedButtonThemeData(style: buttonStyle),
+      segmentedButtonTheme: SegmentedButtonThemeData(style: buttonStyle),
+      menuButtonTheme: MenuButtonThemeData(style: buttonStyle),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: (brightness == Brightness.dark ? Colors.white : Colors.grey.shade700)
+              .withValues(alpha: .9),
+          borderRadius: BorderRadius.circular(AppRadius.xs),
         ),
+      ),
+      datePickerTheme: DatePickerThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.xl)),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(shape: panel),
+      searchBarTheme: SearchBarThemeData(shape: WidgetStatePropertyAll(panel)),
+      chipTheme: ChipThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
         color: scheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.lg * radiusScale),
-        ),
+        shape: panel,
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: scheme.surfaceContainerLow,
         elevation: 0,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.xl * radiusScale),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
@@ -249,7 +267,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(
-            top: Radius.circular(AppRadius.xl * radiusScale),
+            top: Radius.circular(AppRadius.xl),
           ),
         ),
       ),
@@ -257,7 +275,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         color: scheme.surfaceContainer,
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md * radiusScale),
+          borderRadius: BorderRadius.circular(AppRadius.md),
         ),
       ),
       scaffoldBackgroundColor: pureBlack ? Colors.black : null,

@@ -9,6 +9,7 @@ void main() {
   test('lib uses design tokens and the appropriate icon family', () {
     final violations = <String>[];
     final radius = RegExp(r'Radius\.circular\(\s*[0-9]');
+    final defaultOutline = RegExp(r'OutlineInputBorder\(\s*\)');
     final fontSize = RegExp(r'fontSize:\s*([0-9]+(?:\.[0-9]+)?)');
     final materialIcon = RegExp(r'\bIcons\.\w+');
     final bold = RegExp(r'\bPhosphorIconsBold\.');
@@ -34,6 +35,9 @@ void main() {
         final location = '$path:${i + 1}';
         if (path != 'lib/components/tokens.dart' && radius.hasMatch(line)) {
           violations.add('$location: literal radius');
+        }
+        if (defaultOutline.hasMatch(line)) {
+          violations.add('$location: use AppRadius.inputBorder');
         }
         for (final match in fontSize.allMatches(line)) {
           final size = double.parse(match.group(1)!);

@@ -521,7 +521,7 @@ class _CreateFolderDialogState extends State<_CreateFolderDialog> {
             child: TextField(
               controller: controller,
               decoration: InputDecoration(
-                border: const OutlineInputBorder(),
+                border: AppRadius.inputBorder,
                 labelText: "name".tl,
               ),
             ),

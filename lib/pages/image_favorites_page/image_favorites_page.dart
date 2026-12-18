@@ -384,7 +384,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
     Widget body = Scrollbar(
       controller: scrollController,
       thickness: App.isDesktop ? 8 : 12,
-      radius: const Radius.circular(AppRadius.sm),
+      radius: const Radius.circular(AppRadius.pill),
       interactive: true,
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),

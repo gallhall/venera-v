@@ -200,7 +200,7 @@ class _SourceRepoPageState extends State<SourceRepoPage> {
             onSubmitted: (_) => widget.load(),
             decoration: InputDecoration(
               labelText: widget.urlLabel,
-              border: const OutlineInputBorder(),
+              border: AppRadius.inputBorder,
             ),
           ).paddingHorizontal(16),
           Text(

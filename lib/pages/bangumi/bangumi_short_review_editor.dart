@@ -149,6 +149,7 @@ class _BangumiShortReviewEditorState extends State<_BangumiShortReviewEditor> {
                   AppErrorView.inline(message: message, retry: _load)
                 else ...[
                   DropdownButtonFormField<int>(
+                    borderRadius: BorderRadius.circular(AppRadius.md),
                     initialValue:
                         BangumiCollectionType.values.contains(_collectionType)
                         ? _collectionType
@@ -215,7 +216,7 @@ class _BangumiShortReviewEditorState extends State<_BangumiShortReviewEditor> {
                     maxLines: 6,
                     decoration: InputDecoration(
                       labelText: 'Short review (optional)'.tl,
-                      border: const OutlineInputBorder(),
+                      border: AppRadius.inputBorder,
                     ),
                     onChanged: (_) => setState(() => _saveError = null),
                   ),

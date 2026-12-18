@@ -313,6 +313,7 @@ class _MultiPagesFilterState extends State<_MultiPagesFilter> {
           ? const Duration(milliseconds: 100)
           : const Duration(milliseconds: 500),
       dragChildBoxDecoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadius.md),
         color: Theme.of(context).colorScheme.surfaceContainer,
         boxShadow: const [
           BoxShadow(

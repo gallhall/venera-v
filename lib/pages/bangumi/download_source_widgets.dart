@@ -20,7 +20,7 @@ class DownloadModeMenu extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final labels = {false: 'BT resources'.tl, true: 'Online'.tl};
-    const radius = BorderRadius.all(Radius.circular(AppRadius.md));
+    final radius = BorderRadius.circular(AppRadius.md);
     final menuWidth = (88 + MediaQuery.textScalerOf(context).scale(80)).clamp(
       144.0,
       280.0,
@@ -72,7 +72,7 @@ class DownloadModeMenu extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
               minimumSize: const Size(0, 36),
               tapTargetSize: MaterialTapTargetSize.padded,
-              shape: const RoundedRectangleBorder(borderRadius: radius),
+              shape: RoundedRectangleBorder(borderRadius: radius),
             ),
             onPressed: onChanged == null
                 ? null

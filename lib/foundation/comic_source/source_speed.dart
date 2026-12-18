@@ -90,8 +90,7 @@ class SourceSpeedRegistry extends ChangeNotifier {
     indexed.sort((a, b) {
       final sa = _samples[keyOf(a.$2)];
       final sb = _samples[keyOf(b.$2)];
-      int tier(SourceSpeedSample? s) =>
-          s == null ? 1 : (s.ok ? 0 : 2);
+      int tier(SourceSpeedSample? s) => s == null ? 1 : (s.ok ? 0 : 2);
       final byTier = tier(sa).compareTo(tier(sb));
       if (byTier != 0) return byTier;
       if (sa != null && sb != null) {
@@ -101,6 +100,47 @@ class SourceSpeedRegistry extends ChangeNotifier {
       return a.$1.compareTo(b.$1);
     });
     return [for (final entry in indexed) entry.$2];
+  }
+}
+
+typedef SourceCheck = ({int? count, String? error, int elapsed});
+
+Future<SourceCheck> checkSourceSearch(
+  SearchPageData data,
+  String query, {
+  Duration timeout = const Duration(seconds: 10),
+}) async {
+  final watch = Stopwatch()..start();
+  try {
+    final options = [
+      for (final option in data.searchOptions ?? <SearchOptions>[])
+        option.defaultValue,
+    ];
+    final response =
+        await (data.loadPage?.call(query, 1, options) ??
+                data.loadNext!(query, null, options))
+            .timeout(timeout);
+    if (response.error) {
+      return (
+        count: null,
+        error: friendlyError(
+          response.errorMessage ?? '',
+          cause: response.errorCause,
+        ).summary,
+        elapsed: watch.elapsedMilliseconds,
+      );
+    }
+    return (
+      count: response.data.length,
+      error: null,
+      elapsed: watch.elapsedMilliseconds,
+    );
+  } catch (e) {
+    return (
+      count: null,
+      error: friendlyError(e.toString(), cause: e).summary,
+      elapsed: watch.elapsedMilliseconds,
+    );
   }
 }
 
@@ -128,31 +168,22 @@ Future<Map<String, SourceSpeedSample>> measureSearchSources(
     while (cancelled?.call() != true && iterator.moveNext()) {
       final source = iterator.current;
       final data = source.searchPageData!;
-      final watch = Stopwatch()..start();
-      bool ok = false;
-      try {
-        final options = [
-          for (final option in data.searchOptions ?? <SearchOptions>[])
-            option.defaultValue,
-        ];
-        final response =
-            await (data.loadPage?.call(query, 1, options) ??
-                    data.loadNext!(query, null, options))
-                .timeout(timeout);
-        ok = !response.error;
-      } catch (_) {
-        ok = false;
-      }
+      final check = await checkSourceSearch(data, query, timeout: timeout);
       if (cancelled?.call() == true) return;
-      final elapsed = watch.elapsedMilliseconds;
-      SourceSpeedRegistry().record(source.key, elapsedMs: elapsed, ok: ok);
+      SourceSpeedRegistry().record(
+        source.key,
+        elapsedMs: check.elapsed,
+        ok: check.error == null,
+      );
       final sample = SourceSpeedRegistry()[source.key]!;
       results[source.key] = sample;
       onResult?.call(source.key, sample);
     }
   }
 
-  final workerCount = targets.isEmpty ? 0 : concurrency.clamp(1, targets.length);
+  final workerCount = targets.isEmpty
+      ? 0
+      : concurrency.clamp(1, targets.length);
   await Future.wait(List.generate(workerCount, (_) => worker()));
   return results;
 }
@@ -169,46 +200,78 @@ Future<({int? count, String? error, int elapsed})> checkExploreFallback(
       if (res.error) {
         return (
           count: null,
-          error: friendlyError(res.errorMessage ?? '', cause: res.errorCause).summary,
+          error: friendlyError(
+            res.errorMessage ?? '',
+            cause: res.errorCause,
+          ).summary,
           elapsed: watch.elapsedMilliseconds,
         );
       }
-      return (count: res.data.length, error: null, elapsed: watch.elapsedMilliseconds);
+      return (
+        count: res.data.length,
+        error: null,
+        elapsed: watch.elapsedMilliseconds,
+      );
     }
     if (page.loadNext != null) {
       final res = await page.loadNext!(null).timeout(timeout);
       if (res.error) {
         return (
           count: null,
-          error: friendlyError(res.errorMessage ?? '', cause: res.errorCause).summary,
+          error: friendlyError(
+            res.errorMessage ?? '',
+            cause: res.errorCause,
+          ).summary,
           elapsed: watch.elapsedMilliseconds,
         );
       }
-      return (count: res.data.length, error: null, elapsed: watch.elapsedMilliseconds);
+      return (
+        count: res.data.length,
+        error: null,
+        elapsed: watch.elapsedMilliseconds,
+      );
     }
     if (page.loadMultiPart != null) {
       final res = await page.loadMultiPart!().timeout(timeout);
       if (res.error) {
         return (
           count: null,
-          error: friendlyError(res.errorMessage ?? '', cause: res.errorCause).summary,
+          error: friendlyError(
+            res.errorMessage ?? '',
+            cause: res.errorCause,
+          ).summary,
           elapsed: watch.elapsedMilliseconds,
         );
       }
-      return (count: res.data.length, error: null, elapsed: watch.elapsedMilliseconds);
+      return (
+        count: res.data.length,
+        error: null,
+        elapsed: watch.elapsedMilliseconds,
+      );
     }
     if (page.loadMixed != null) {
-      final res = await page.loadMixed!(0).timeout(timeout);
+      final res = await page.loadMixed!(1).timeout(timeout);
       if (res.error) {
         return (
           count: null,
-          error: friendlyError(res.errorMessage ?? '', cause: res.errorCause).summary,
+          error: friendlyError(
+            res.errorMessage ?? '',
+            cause: res.errorCause,
+          ).summary,
           elapsed: watch.elapsedMilliseconds,
         );
       }
-      return (count: res.data.length, error: null, elapsed: watch.elapsedMilliseconds);
+      return (
+        count: res.data.length,
+        error: null,
+        elapsed: watch.elapsedMilliseconds,
+      );
     }
-    return (count: null, error: 'Unsupported', elapsed: watch.elapsedMilliseconds);
+    return (
+      count: null,
+      error: 'Unsupported',
+      elapsed: watch.elapsedMilliseconds,
+    );
   } catch (e) {
     return (
       count: null,

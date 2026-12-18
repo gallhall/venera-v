@@ -396,7 +396,7 @@ class _VideoImportDialogState extends State<_VideoImportDialog> {
             controller: title,
             decoration: InputDecoration(
               labelText: "Title".tl,
-              border: const OutlineInputBorder(),
+              border: AppRadius.inputBorder,
             ),
             onChanged: (v) => plan.title = v,
           ).paddingHorizontal(16).paddingBottom(8),

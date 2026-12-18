@@ -517,6 +517,10 @@ class VideoDownloadTask extends DownloadTask with _TransferSpeedMixin {
     notifyListeners();
   }
 
+  void retryFailedEpisodes() {
+    if (isError) unawaited(_start(resumeAll: false));
+  }
+
   @override
   void resume() {
     _pausedEpisodes.clear();

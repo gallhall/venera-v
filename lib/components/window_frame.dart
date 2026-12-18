@@ -6,7 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
-import 'package:venera/components/components.dart' show AppMotion, ContentDialog;
+import 'package:venera/components/components.dart' show AppMotion, AppRadius, ContentDialog;
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/log.dart';
@@ -672,7 +672,7 @@ class _VirtualWindowFrameState extends State<_VirtualWindowFrame>
   Widget _buildVirtualWindowFrame(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(_isMaximized ? 0 : 8),
+        borderRadius: BorderRadius.circular(_isMaximized ? 0 : AppRadius.sm),
         color: Colors.transparent,
         boxShadow: <BoxShadow>[
           BoxShadow(

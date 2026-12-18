@@ -1,6 +1,8 @@
 import 'dart:ffi' show DynamicLibrary;
 import 'dart:io';
 
+import 'helpers/settings_writes.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -178,6 +180,16 @@ void main() {
     );
   });
 
+  test('mixed source health starts at the same page as explore', () async {
+    final page = ExplorePageData(
+      'Mixed', ExplorePageType.mixed, null, null, null,
+      (index) async => index == 1
+          ? const Res(<Object>[])
+          : const Res.error('Invalid page'),
+    );
+    expect((await checkExploreFallback(page)).error, isNull);
+  });
+
   test('explore-only source health check works for browse fallback', () async {
     final page = ExplorePageData(
       'Latest',
@@ -312,10 +324,7 @@ void main() {
     expect(find.text('1 results'), findsOneWidget);
     expect(find.textContaining('Available 1'), findsOneWidget);
     SourceSpeedRegistry().clear();
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 50)),
-    );
-    await tester.pump(const Duration(milliseconds: 50));
+    await waitForSettingsWrites(tester);
   });
 
   testWidgets('appearance settings support custom theme color, font size, and corner radius', (tester) async {
@@ -363,33 +372,29 @@ void main() {
     await tester.ensureVisible(find.text('Corner radius'));
     await tester.tap(find.text('Corner radius'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Rounded').last);
+    for (final label in ['Sharp', 'Standard', 'Rounded']) {
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+      final button = tester.widget<TextButton>(find.widgetWithText(TextButton, label));
+      expect(button.style!.overlayColor!.resolve({WidgetState.pressed}), Colors.transparent);
+      expect(button.style!.splashFactory, NoSplash.splashFactory);
+      final track = tester.widgetList<Container>(find.ancestor(
+        of: find.widgetWithText(TextButton, label),
+        matching: find.byType(Container),
+      )).firstWhere((widget) => widget.padding == const EdgeInsets.all(4));
+      expect((track.decoration! as BoxDecoration).borderRadius,
+          BorderRadius.circular(12 * radiusScaleOf(label.toLowerCase())));
+      expect(find.descendant(
+        of: find.byType(InlineSelectTile<String>),
+        matching: find.byType(AnimatedAlign),
+      ), findsOneWidget);
+    }
     await tester.pumpAndSettle();
     expect(appdata.settings['uiCornerRadius'], 'rounded');
 
-    for (var i = 0; i < 100; i++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 10)),
-      );
-      await tester.pump(const Duration(milliseconds: 25));
-      final file = File('${dir.path}/appdata.json');
-      try {
-        if (file.existsSync() &&
-            file.readAsStringSync().contains('"uiCornerRadius":"rounded"')) {
-          break;
-        }
-      } on FileSystemException catch (error) {
-        if (!Platform.isWindows || error.osError?.errorCode != 32) rethrow;
-      }
-    }
-    // Drain any remaining serialized write-lock timers inside FakeAsync.
-    for (var i = 0; i < 6; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 25)),
-      );
-    }
-    await tester.pump(const Duration(milliseconds: 50));
+    await waitForSettingsWrites(tester);
+    expect(File('${dir.path}/appdata.json').readAsStringSync(),
+        contains('"uiCornerRadius":"rounded"'));
   });
 
   test('download queue auto-retries failed tasks up to max attempts and stops when paused', () async {
@@ -411,6 +416,13 @@ void main() {
     q.add(task);
     expect(task.resumeCalls, 1);
 
+    task.fail();
+    expect(q.hasActiveDownloads, isTrue);
+    appdata.settings['downloadAutoRetry'] = false;
+    await Future<void>.delayed(const Duration(milliseconds: 45));
+    expect(task.resumeCalls, 1);
+    expect(q.hasActiveDownloads, isFalse);
+    appdata.settings['downloadAutoRetry'] = true;
     task.fail();
     expect(q.hasPendingRetry(task), isTrue);
     await Future<void>.delayed(const Duration(milliseconds: 45));
@@ -548,7 +560,7 @@ void main() {
     var shape = card.shape! as RoundedRectangleBorder;
     expect(
       shape.borderRadius,
-      BorderRadius.circular(AppRadius.lg * radiusScaleOf('sharp')),
+      BorderRadius.circular(16 * radiusScaleOf('sharp')),
     );
 
     appdata.settings['uiCornerRadius'] = 'rounded';
@@ -561,7 +573,7 @@ void main() {
     shape = card.shape! as RoundedRectangleBorder;
     expect(
       shape.borderRadius,
-      BorderRadius.circular(AppRadius.lg * radiusScaleOf('rounded')),
+      BorderRadius.circular(16 * radiusScaleOf('rounded')),
     );
   });
 

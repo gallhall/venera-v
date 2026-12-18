@@ -12,7 +12,6 @@ import 'package:venera/foundation/favorites.dart';
 import 'package:venera/foundation/home_layout.dart';
 import 'package:venera/foundation/local.dart';
 import 'package:venera/foundation/log.dart';
-import 'package:venera/foundation/theme_colors.dart';
 import 'package:venera/foundation/watch_later.dart';
 import 'package:venera/pages/bangumi/bangumi_calendar_page.dart';
 import 'package:venera/pages/comic_details_page/comic_page.dart';
@@ -200,8 +199,6 @@ class HomeSearchBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radiusScale =
-        radiusScaleOf(appdata.settings['uiCornerRadius'] as String?);
     return SliverToBoxAdapter(
       child: Container(
         height: App.isMobile ? 54 : 48,
@@ -209,9 +206,9 @@ class HomeSearchBar extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Material(
           color: context.colorScheme.surfaceContainer,
-          borderRadius: BorderRadius.circular(AppRadius.lg * radiusScale),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
           child: InkWell(
-            borderRadius: BorderRadius.circular(AppRadius.lg * radiusScale),
+            borderRadius: BorderRadius.circular(AppRadius.lg),
             onTap: () {
               context.to(() => const SearchPage());
             },
@@ -269,18 +266,18 @@ class _SyncCardState extends State<_SyncCard> {
         child: SyncStatusCard(opensDetails: true),
       );
     }
-    return const _SyncDataWidget();
+    return const HomeBackupCard();
   }
 }
 
-class _SyncDataWidget extends StatefulWidget {
-  const _SyncDataWidget();
+class HomeBackupCard extends StatefulWidget {
+  const HomeBackupCard({super.key});
 
   @override
-  State<_SyncDataWidget> createState() => _SyncDataWidgetState();
+  State<HomeBackupCard> createState() => _HomeBackupCardState();
 }
 
-class _SyncDataWidgetState extends State<_SyncDataWidget> {
+class _HomeBackupCardState extends State<HomeBackupCard> {
   @override
   void initState() {
     super.initState();
@@ -297,6 +294,17 @@ class _SyncDataWidgetState extends State<_SyncDataWidget> {
   void dispose() {
     super.dispose();
     DataSync().removeListener(update);
+  }
+
+  Widget lastSuccess(BuildContext context) {
+    final time = DataSync().lastSuccess;
+    return Text(
+      time == null ? 'No successful sync yet'.tl :
+          'Last successful sync: @time'.tlParams({
+            'time': formatSyncTime(context, time.toLocal()),
+          }),
+      style: Theme.of(context).textTheme.bodySmall,
+    );
   }
 
   /// Restoring replaces local data with the backup: only on confirmation.
@@ -330,6 +338,7 @@ class _SyncDataWidgetState extends State<_SyncDataWidget> {
           child: ListTile(
             leading: const AppIconBox(PhosphorIconsRegular.arrowsClockwise, size: 36),
             title: Text('Syncing Data'.tl),
+            subtitle: lastSuccess(context),
             trailing: const CircularProgressIndicator(
               strokeWidth: 2,
             ).fixWidth(18).fixHeight(18),
@@ -342,46 +351,22 @@ class _SyncDataWidgetState extends State<_SyncDataWidget> {
           child: ListTile(
             leading: const AppIconBox(PhosphorIconsRegular.arrowsClockwise, size: 36),
             title: Text('Sync Data'.tl),
+            subtitle: lastSuccess(context),
+            onTap: () => showBackupHistory(context),
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (DataSync().lastError != null)
-                  InkWell(
-                    borderRadius: BorderRadius.circular(AppRadius.lg),
-                    onTap: () {
-                      showInfoDialog(
-                        context: App.rootContext,
-                        title: "Error".tl,
-                        content: DataSync().lastError!,
-                      );
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: context.colorScheme.errorContainer,
-                        borderRadius: BorderRadius.circular(AppRadius.lg),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            PhosphorIconsRegular.warningCircle,
-                            color: context.colorScheme.onErrorContainer,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            'Error'.tl,
-                            style: ts.s12.copyWith(
-                              color: context.colorScheme.onErrorContainer,
-                            ),
-                          ),
-                        ],
-                      ),
+                  IconButton(
+                    tooltip: 'Error'.tl,
+                    color: context.colorScheme.error,
+                    icon: const Icon(PhosphorIconsRegular.warningCircle),
+                    onPressed: () => showInfoDialog(
+                      context: context,
+                      title: 'Error'.tl,
+                      content: DataSync().lastError!,
                     ),
-                  ).paddingRight(4),
+                  ),
                 IconButton(
                   tooltip: 'Upload data'.tl,
                   icon: const Icon(PhosphorIconsRegular.cloudArrowUp),
@@ -564,7 +549,7 @@ class HomeResumeCard extends StatelessWidget {
                         const SizedBox(height: AppSpacing.sm),
                         LinearProgressIndicator(
                           value: progress,
-                          borderRadius: BorderRadius.circular(AppRadius.xs),
+                          borderRadius: BorderRadius.circular(AppRadius.track),
                           backgroundColor: colors.surfaceContainerHighest,
                         ),
                       ],
@@ -1284,7 +1269,7 @@ class _ChartLine extends StatelessWidget {
               child: Container(
                 height: 18,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppRadius.xs),
+                  borderRadius: BorderRadius.circular(AppRadius.track),
                   gradient: LinearGradient(
                     colors: [
                       context.colorScheme.primaryContainer,

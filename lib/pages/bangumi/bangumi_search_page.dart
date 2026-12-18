@@ -153,7 +153,6 @@ class _BangumiSearchPageState extends State<BangumiSearchPage> {
                 backgroundColor: WidgetStatePropertyAll(
                   context.colorScheme.surfaceContainerHigh,
                 ),
-                shape: const WidgetStatePropertyAll(StadiumBorder()),
                 constraints: const BoxConstraints(minHeight: 56),
                 leading: IconButton(
                   tooltip: 'Search'.tl,

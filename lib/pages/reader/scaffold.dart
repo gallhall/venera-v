@@ -1104,7 +1104,7 @@ class _ReaderBarSurface extends StatelessWidget {
         decoration: BoxDecoration(
           color: colors.surfaceContainer,
           borderRadius: roundTop
-              ? const BorderRadius.vertical(top: Radius.circular(AppRadius.xl))
+              ? BorderRadius.vertical(top: Radius.circular(AppRadius.xl))
               : BorderRadius.zero,
         ),
         child: child,

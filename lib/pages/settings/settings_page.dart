@@ -47,6 +47,7 @@ part 'setting_components.dart';
 part 'appearance.dart';
 part 'local_favorites.dart';
 part 'app.dart';
+part 'backup_history.dart';
 part 'about.dart';
 part 'network.dart';
 part 'debug.dart';

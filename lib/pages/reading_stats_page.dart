@@ -329,7 +329,7 @@ class _BarChart extends StatelessWidget {
                                 ? colors.primary
                                 : colors.primary.withValues(alpha: 0.62),
                             borderRadius: const BorderRadius.vertical(
-                              top: Radius.circular(AppRadius.xs),
+                              top: Radius.circular(AppRadius.track),
                             ),
                           ),
                         ),

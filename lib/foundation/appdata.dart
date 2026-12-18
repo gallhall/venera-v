@@ -285,6 +285,7 @@ class Settings with ChangeNotifier {
     'homeSectionOrder': <String>[],
     'hiddenHomeSections': <String>[],
     'categories': [],
+    'categoryPageOrder': [],
     'favorites': [],
     'searchSources': null,
     'smartSortSearchSources': false,

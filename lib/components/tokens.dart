@@ -2,12 +2,24 @@ part of 'components.dart';
 
 /// Corner radii. Pick by role, not by look.
 abstract final class AppRadius {
-  static const double xs = 4; // progress bars, tiny tags/badges, drag handles
-  static const double sm = 8; // covers and thumbnails, chips, small buttons, menu entries
-  static const double md = 12; // text fields, anchored menus, highlighted list rows, image tiles
-  static const double lg = 16; // cards (AppCard), comment bubbles, grouped panels
-  static const double xl = 28; // dialogs, bottom sheets, side panels, pop-up windows
-  static const double pill = 999; // fully rounded: search bars, pill buttons, floating pills
+  // Read at build time, including in const widgets. Changing the setting
+  // rebuilds the app, so stored shapes must not capture the old scale.
+  static double get _scale => radiusScaleOf(
+    appdata.settings['uiCornerRadius'] as String?,
+  );
+
+  static double get xs => 4 * _scale;
+  static double get sm => 8 * _scale; // covers, chips, menu entries
+  static double get md => 12 * _scale; // fields, buttons, selected rows
+  static double get lg => 16 * _scale; // cards, grouped panels
+  static double get xl => 28 * _scale; // dialogs, sheets, side panels
+
+  static OutlineInputBorder get inputBorder =>
+      OutlineInputBorder(borderRadius: BorderRadius.circular(md));
+
+  // Tracks, chart bars and intentionally round controls keep their shape.
+  static const double track = 4;
+  static const double pill = 999;
 }
 
 /// 4-dp spacing steps for new code.

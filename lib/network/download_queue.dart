@@ -129,7 +129,7 @@ class DownloadQueue with ChangeNotifier {
   }
 
   /// Serial tasks waiting their turn are paused internally, but still queued.
-  bool get hasActiveDownloads => _tasks.any((task) =>
+  bool get hasActiveDownloads => _retryTimers.isNotEmpty || _tasks.any((task) =>
       !task.isError && (!task.isPaused || _queued.contains(task)));
 
   bool isQueued(DownloadTask task) => _queued.contains(task);
@@ -159,6 +159,7 @@ class DownloadQueue with ChangeNotifier {
   void _onTaskStateChanged(DownloadTask task) {
     if (!_tasks.contains(task)) return;
     if (!task.isError) {
+      _cancelRetryTimer(task);
       return;
     }
     if (appdata.settings['downloadAutoRetry'] == false ||
@@ -171,10 +172,16 @@ class DownloadQueue with ChangeNotifier {
     if (attempt >= _maxAutoRetries) return;
     _retryTimers[task] = Timer(_autoRetryDelay(attempt), () {
       _retryTimers.remove(task);
+      if (appdata.settings['downloadAutoRetry'] == false) {
+        notifyListeners();
+        return;
+      }
       if (!_tasks.contains(task) || !task.isError) return;
       if (!_parallel(task) && _serialPaused) return;
       _autoRetryAttempts[task] = attempt + 1;
-      if (_parallel(task)) {
+      if (task is VideoDownloadTask) {
+        task.retryFailedEpisodes();
+      } else if (_parallel(task)) {
         task.resume();
       } else {
         _queued.add(task);

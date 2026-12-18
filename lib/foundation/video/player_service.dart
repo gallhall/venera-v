@@ -1170,7 +1170,7 @@ class PlayerService implements VideoPlayback {
     if (request.audioUrl == null && request.subtitles.isEmpty) {
       // Without "auto", restore the choice among embedded subtitles once
       // they are known, without holding up the caller.
-      if (appdata.settings['videoSubtitle'] != 'auto') {
+      if ((preferredSubtitle?.call() ?? appdata.settings['videoSubtitle']) != 'auto') {
         unawaited(() async {
           if (await _waitForLoaded() && opened == _opened && !_disposed) {
             await _restoreSubtitleTrack(0);

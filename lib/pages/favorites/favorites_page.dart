@@ -131,7 +131,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
           alignment: Alignment.centerLeft,
           child: Material(
             color: context.colorScheme.surfaceContainerLow,
-            borderRadius: const BorderRadius.horizontal(right: Radius.circular(AppRadius.xl)),
+            borderRadius: BorderRadius.horizontal(right: Radius.circular(AppRadius.xl)),
             clipBehavior: Clip.antiAlias,
             child: SizedBox(
               width: min(300, context.width - 16),

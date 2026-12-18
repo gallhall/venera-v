@@ -25,8 +25,8 @@ Color resolveThemeSeed(Settings settings, Color? systemPrimary) {
 }
 
 double radiusScaleOf(String? mode) => switch (mode) {
-  'sharp' => 0.45,
-  'rounded' => 1.35,
+  'sharp' => 0.15,
+  'rounded' => 1.75,
   _ => 1.0,
 };
 
