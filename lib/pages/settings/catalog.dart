@@ -209,7 +209,7 @@ enum _Item {
     dynamic shown(String key) => settings.valueAt(settings.editing, key);
     late final mode = shown('readerMode') as String;
     return switch (this) {
-      updateSource => validMirror(mirrorRepository),
+      updateSource => validMirror(mirrorBaseUrl),
       downloadBtOnlyOnWiFi || btMeteredUploadLimit =>
         PlatformCapabilities.instance.networkType.isSupported,
       closingWindowDuringDownloads => App.isDesktop,

@@ -1,0 +1,8 @@
+name = "venera-v-release-mirror"
+main = "src/index.js"
+compatibility_date = "2025-12-01"
+workers_dev = false
+
+routes = [
+  { pattern = "github.ggmorning.top", custom_domain = true }
+]

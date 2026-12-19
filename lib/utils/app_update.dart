@@ -12,7 +12,12 @@ import 'package:yaml/yaml.dart';
 import 'io.dart';
 import 'update_download.dart';
 export 'update_download.dart'
-    show UpdateSource, SourceChanged, mirrorRepository, validMirror;
+    show
+        UpdateSource,
+        SourceChanged,
+        mirrorBaseUrl,
+        normalizeUpdateSource,
+        validMirror;
 
 const _repository = 'gallhall/venera-v';
 
@@ -194,26 +199,35 @@ class AppUpdate {
     CancelToken cancelToken, {
     List<String>? packageNames,
     bool? useCdn,
+    String? mirrorOrigin,
   }) async {
     if (cancelToken.cancelError case final error?) throw error;
     if (_githubRelease case final release?) return release;
-    if (useCdn ?? validMirror(mirrorRepository)) {
+    final origin = mirrorOrigin ?? mirrorBaseUrl;
+    if (useCdn ?? validMirror(origin)) {
       if (_cdnRelease == null) {
-        try {
-          final cached = await client.get<Map<String, dynamic>>(
-            'https://cdn.jsdelivr.net/gh/$_repository@master/update.json',
-            options: Options(receiveTimeout: const Duration(seconds: 4)),
-            cancelToken: cancelToken,
-          );
-          final data = cached.data;
-          if (data != null &&
-              _matchesRelease(data) &&
-              data['assets'] is List &&
-              (data['assets'] as List).isNotEmpty) {
-            _cdnRelease = data;
+        final metadataUrls = [
+          if (validMirror(origin)) '$origin/update.json',
+          'https://cdn.jsdelivr.net/gh/$_repository@master/update.json',
+        ];
+        for (final metadataUrl in metadataUrls) {
+          try {
+            final cached = await client.get<Map<String, dynamic>>(
+              metadataUrl,
+              options: Options(receiveTimeout: const Duration(seconds: 4)),
+              cancelToken: cancelToken,
+            );
+            final data = cached.data;
+            if (data != null &&
+                _matchesRelease(data) &&
+                data['assets'] is List &&
+                (data['assets'] as List).isNotEmpty) {
+              _cdnRelease = data;
+              break;
+            }
+          } catch (_) {
+            if (cancelToken.cancelError case final error?) throw error;
           }
-        } catch (_) {
-          if (cancelToken.cancelError case final error?) throw error;
         }
       }
       if (_githubRelease case final release?) return release;
@@ -275,15 +289,16 @@ class AppUpdate {
       return await AppCaches().withTemporaryDirectory((staging) async {
         final urls = {
           UpdateSource.github: asset.url,
-          if (validMirror(mirrorRepository))
-            UpdateSource.gitee: mirrorUrl(
-              mirrorRepository,
+          if (validMirror(mirrorBaseUrl))
+            UpdateSource.cloudflare: mirrorUrl(
+              mirrorBaseUrl,
               version,
               asset.name,
             ),
         };
-        if (urls.keys.any((s) => s.name == preference)) {
-          urls.removeWhere((s, _) => s.name != preference);
+        final selected = normalizeUpdateSource(preference);
+        if (urls.keys.any((s) => s.name == selected)) {
+          urls.removeWhere((s, _) => s.name != selected);
         }
         final file = await downloadInstaller(
           client: client,

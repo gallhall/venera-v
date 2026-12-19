@@ -6,7 +6,7 @@ missing secrets leave them empty, and the app then asks for its own.
 import json
 import os
 
-KEYS = ["GITEE_REPO", "DANDANPLAY_APP_ID", "DANDANPLAY_APP_SECRET"]
+KEYS = ["UPDATE_MIRROR_URL", "DANDANPLAY_APP_ID", "DANDANPLAY_APP_SECRET"]
 
 with open("dart_defines.json", "w", encoding="utf-8") as f:
     json.dump({key: os.environ.get(key, "") for key in KEYS}, f)

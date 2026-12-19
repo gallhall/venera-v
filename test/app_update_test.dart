@@ -191,6 +191,47 @@ void main() {
       });
     }
 
+    test('prefers mirror origin update.json and falls back to jsDelivr', () async {
+      final target = AppUpdate.fromPubspec(pubspec('3.4.4+344'), '3.4.3')!;
+      final names = target.packageNames(Abi.windowsX64);
+      final official = asset(names.single);
+      final hosts = <String>[];
+      final dio = Dio();
+      addTearDown(() => dio.close(force: true));
+      dio.interceptors.add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            hosts.add(options.uri.host);
+            if (options.uri.host == 'github.ggmorning.top') {
+              handler.reject(
+                DioException(
+                  requestOptions: options,
+                  response: Response(requestOptions: options, statusCode: 404),
+                ),
+              );
+              return;
+            }
+            handler.resolve(
+              Response<Map<String, dynamic>>(
+                requestOptions: options,
+                data: release([official]),
+                statusCode: 200,
+              ),
+            );
+          },
+        ),
+      );
+      final data = await target.releaseFor(
+        dio,
+        CancelToken(),
+        packageNames: names,
+        useCdn: true,
+        mirrorOrigin: 'https://github.ggmorning.top',
+      );
+      expect(target.selectAsset(data, names)?.name, names.single);
+      expect(hosts, ['github.ggmorning.top', 'cdn.jsdelivr.net']);
+    });
+
     test('uses the split APK before falling back to the universal APK', () {
       final names = update.packageNames(Abi.androidArm64);
       expect(

@@ -22,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       targets:
-        description: 'Platforms to build, or gitee to mirror the latest stable release'
+        description: 'Platforms to build, or gitee for text-only release notes'
         type: choice
         default: all
         options:
@@ -67,6 +67,7 @@ permissions:
   contents: read
 
 env:
+  UPDATE_MIRROR_URL: ${{ vars.UPDATE_MIRROR_URL }}
   GITEE_REPO: ${{ vars.GITEE_REPO }}
 
 jobs:
@@ -572,20 +573,16 @@ jobs:
       !cancelled() && vars.GITEE_REPO != '' &&
       ((github.event_name == 'release' && !github.event.release.prerelease && needs.Release.result == 'success') ||
        (github.event_name == 'workflow_dispatch' && inputs.targets == 'gitee'))
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 240
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     concurrency:
       group: gitee-release
       queue: max
     steps:
-      # Give the local publisher a head start. Manual recovery should never wait.
-      - name: Allow 15 minutes for local Gitee upload
-        if: github.event_name == 'release'
-        run: sleep 900
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Download published packages
+      - name: Fetch release notes metadata
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -597,13 +594,11 @@ jobs:
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           echo "MIRROR_TAG=$tag" >> "$GITHUB_ENV"
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > release.json
-          gh release download "$tag" --dir outputs
-          bash .github/scripts/check_release_assets.sh outputs "$tag"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python3 -m pip install requests requests-toolbelt==1.0.0
-      - name: Mirror and verify Gitee packages
+      - run: python3 -m pip install requests
+      - name: Sync text-only release notes to Gitee
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: python3 .github/scripts/gitee_release.py
@@ -629,7 +624,7 @@ jobs:
           ref: refs/heads/master
           path: repo
       - name: Cache release notes and installer checksums for jsDelivr
-        if: vars.GITEE_REPO != ''
+        if: vars.UPDATE_MIRROR_URL != '' || vars.GITEE_REPO != ''
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -640,6 +635,6 @@ jobs:
       - name: Publish and verify the update version
         run: python3 release/.github/scripts/refresh_release_version.py repo "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" --metadata update.json
       - name: Refresh cached installer checksums
-        if: vars.GITEE_REPO != ''
+        if: vars.UPDATE_MIRROR_URL != '' || vars.GITEE_REPO != ''
         continue-on-error: true
         run: curl -fsS --max-time 20 "https://purge.jsdelivr.net/gh/$GITHUB_REPOSITORY@master/update.json"
