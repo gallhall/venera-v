@@ -126,6 +126,7 @@ enum _Item {
     _SettingsCategory.about,
     'Check for updates on startup',
   ),
+  updateSource(_SettingsCategory.about, 'Update download source'),
   checkForUpdates(_SettingsCategory.about, 'Check for updates'),
   preferredDanmakuSource(_SettingsCategory.danmaku, 'Preferred danmaku source'),
   downloadBtOnlyOnWiFi(
@@ -208,6 +209,7 @@ enum _Item {
     dynamic shown(String key) => settings.valueAt(settings.editing, key);
     late final mode = shown('readerMode') as String;
     return switch (this) {
+      updateSource => validMirror(mirrorRepository),
       downloadBtOnlyOnWiFi || btMeteredUploadLimit =>
         PlatformCapabilities.instance.networkType.isSupported,
       closingWindowDuringDownloads => App.isDesktop,

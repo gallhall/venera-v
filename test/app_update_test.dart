@@ -1,6 +1,7 @@
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/init.dart' show startupUpdateChecks;
@@ -33,10 +34,10 @@ void main() {
     expect(startupUpdateChecks(now + 1000), (app: true, sources: false));
     appdata.settings['checkUpdateOnStart'] = false;
     expect(startupUpdateChecks(now + 1000), (app: false, sources: false));
-    expect(
-      startupUpdateChecks(now + Duration.millisecondsPerDay),
-      (app: false, sources: true),
-    );
+    expect(startupUpdateChecks(now + Duration.millisecondsPerDay), (
+      app: false,
+      sources: true,
+    ));
   });
 
   test('notes only come from the matching published version', () {
@@ -127,6 +128,68 @@ void main() {
       ]);
       expect(update.packageNames(Abi.linuxArm64, arch: true), isEmpty);
     });
+
+    for (final mode in [
+      'missing',
+      'bad digest',
+      'direct',
+      'valid',
+      'both missing',
+    ]) {
+      test('CDN asset resolution: $mode', () async {
+        final target = AppUpdate.fromPubspec(pubspec('3.4.4+344'), '3.4.3')!;
+        final names = target.packageNames(Abi.windowsX64);
+        final official = asset(names.single);
+        final other = asset('other.apk');
+        final cdn = release([
+          switch (mode) {
+            'bad digest' => {...official, 'digest': null},
+            'valid' => official,
+            _ => other,
+          },
+        ]);
+        final sources = <String>[];
+        final dio = Dio();
+        addTearDown(() => dio.close(force: true));
+        dio.interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              sources.add(options.uri.host);
+              final data = options.uri.host == 'cdn.jsdelivr.net'
+                  ? cdn
+                  : release([mode == 'both missing' ? other : official]);
+              handler.resolve(
+                Response<Map<String, dynamic>>(
+                  requestOptions: options,
+                  data: data,
+                  statusCode: 200,
+                ),
+              );
+            },
+          ),
+        );
+        final token = CancelToken();
+        if (mode != 'direct') {
+          await target.releaseFor(dio, token, useCdn: true);
+        }
+        for (var i = 0; i < 2; i++) {
+          final data = await target.releaseFor(
+            dio,
+            token,
+            packageNames: names,
+            useCdn: true,
+          );
+          expect(
+            target.selectAsset(data, names)?.name,
+            mode == 'both missing' ? isNull : names.single,
+          );
+        }
+        expect(sources, [
+          'cdn.jsdelivr.net',
+          if (mode != 'valid') 'api.github.com',
+        ]);
+      });
+    }
 
     test('uses the split APK before falling back to the universal APK', () {
       final names = update.packageNames(Abi.androidArm64);

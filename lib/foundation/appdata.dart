@@ -313,6 +313,7 @@ class Settings with ChangeNotifier {
     'enableLongPressToZoom': true,
     'longPressZoomPosition': "press", // press, center
     'checkUpdateOnStart': true,
+    'updateSource': 'auto',
     'startupUpdateCheckMigrated': true,
     'limitImageWidth': true,
     'webdav': [], // empty means not configured
