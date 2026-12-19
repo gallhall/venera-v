@@ -1,0 +1,111 @@
+"""Mirror published binaries only. Never expose credentials to download hosts."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+from urllib.parse import quote
+
+import requests
+
+MARKER = "<!-- gallhall/venera-v automated mirror -->"
+
+
+def version(tag):
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag):
+        raise ValueError("Invalid tag")
+    return tuple(map(int, tag[1:].split(".")))
+
+
+class Mirror:
+    def __init__(self, repository, token):
+        if not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*", repository):
+            raise ValueError("Set GITEE_REPO to owner/repository")
+        if not token:
+            raise ValueError("Missing GITEE_TOKEN secret")
+        self.url = f"https://gitee.com/{repository}/releases/download"
+        self.api = f"https://gitee.com/api/v5/repos/{repository}"
+        self.headers = {"Authorization": f"token {token}"}
+
+    def request(self, method, path, **kwargs):
+        print(f"Gitee {method} {path}", flush=True)
+        response = requests.request(method, self.api + path, headers=self.headers,
+                                    timeout=(15, 180), allow_redirects=False, **kwargs)
+        if not 200 <= response.status_code < 300:
+            raise RuntimeError(f"Gitee {method} {path}: HTTP {response.status_code}")
+        return response.json() if response.content and method != "DELETE" else None
+
+    def verify(self, tag, asset):
+        url = f"{self.url}/{tag}/{quote(asset['name'], safe='')}"
+        digest = hashlib.sha256()
+        size = 0
+        with requests.get(url, stream=True, timeout=(15, 90)) as response:
+            response.raise_for_status()
+            for chunk in response.iter_content(1024 * 256):
+                size += len(chunk)
+                if size > asset["size"]:
+                    return False
+                digest.update(chunk)
+        return size == asset["size"] and "sha256:" + digest.hexdigest() == asset["digest"]
+
+    def sync(self, release, outputs):
+        tag = release["tag_name"]
+        current = version(tag)
+        if release["draft"] or release["prerelease"]:
+            return
+        releases = self.request("GET", "/releases", params={"per_page": 100})
+        managed = {}
+        for item in releases:
+            if (item.get("body") or "").startswith(MARKER):
+                managed[item["tag_name"]] = int(item["id"])
+            elif item["tag_name"] == tag:
+                raise ValueError("Refusing to modify an unmanaged release")
+        if any(version(t) > current for t in managed):
+            print("Skipping superseded release")
+            return
+        assets = release["assets"]
+        if len(assets) != 11:
+            raise ValueError("Expected the complete 11-package release")
+        for asset in assets:
+            name = asset["name"]
+            if not re.fullmatch(r"[A-Za-z0-9_.+-]+", name) or not 0 < asset["size"] <= 100_000_000:
+                raise ValueError(f"Unsupported attachment: {name}")
+            file = outputs / name
+            with file.open("rb") as data:
+                digest = hashlib.file_digest(data, "sha256").hexdigest()
+            if file.stat().st_size != asset["size"] or "sha256:" + digest != asset["digest"]:
+                raise ValueError(f"GitHub digest mismatch: {name}")
+
+        if tag not in managed:
+            branch = self.request("GET", "")["default_branch"]
+            created = self.request("POST", "/releases", json={
+                "tag_name": tag, "name": tag, "target_commitish": branch,
+                "body": MARKER + "\n\n" + (release.get("body") or ""),
+            })
+            managed[tag] = int(created["id"])
+        path = f"/releases/{managed[tag]}/attach_files"
+        existing = {a["name"]: int(a["id"]) for a in self.request("GET", path)}
+        for asset in assets:
+            name = asset["name"]
+            if name in existing:
+                if self.verify(tag, asset):
+                    continue
+                raise ValueError(f"Existing Gitee file differs: {name}")
+            print(f"Uploading {name}", flush=True)
+            with (outputs / name).open("rb") as data:
+                self.request("POST", path, files={"file": (name, data)})
+            if not self.verify(tag, asset):
+                raise ValueError(f"Gitee digest mismatch: {name}")
+            print(f"Verified {name}", flush=True)
+
+        # Only retire our own older releases after all anonymous reads succeeded.
+        for old, identifier in managed.items():
+            if version(old) < current:
+                self.request("DELETE", f"/releases/{identifier}")
+
+
+if __name__ == "__main__":
+    metadata = json.loads(Path("release.json").read_text(encoding="utf-8"))
+    if metadata["tag_name"] != os.environ["MIRROR_TAG"]:
+        raise ValueError("Unexpected GitHub release")
+    Mirror(os.environ["GITEE_REPO"], os.environ["GITEE_TOKEN"]).sync(metadata, Path("outputs"))

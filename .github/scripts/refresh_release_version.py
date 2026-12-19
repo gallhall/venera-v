@@ -72,7 +72,7 @@ class Budget:
         )
 
 
-def update_master(repo, tag, expected, budget):
+def update_master(repo, tag, expected, budget, metadata=None):
     def run(*command, allow_failure=False):
         try:
             result = budget.run(command, cwd=repo)
@@ -120,6 +120,9 @@ def update_master(repo, tag, expected, budget):
 
         run("git", "checkout", "--detach", "--force", "FETCH_HEAD")
         run("bash", ".github/scripts/set_version.sh", tag)
+        if metadata and metadata.is_file():
+            (repo / "update.json").write_bytes(metadata.read_bytes())
+            run("git", "add", "update.json")
         if pubspec_version((repo / "pubspec.yaml").read_text(encoding="utf-8")) != expected:
             raise RefreshError("set_version.sh generated an unexpected version")
         run(
@@ -281,6 +284,7 @@ def main():
     parser.add_argument("repo", type=Path)
     parser.add_argument("repository")
     parser.add_argument("tag")
+    parser.add_argument("--metadata", type=Path)
     args = parser.parse_args()
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repository, re.ASCII):
         parser.error("Invalid GitHub repository name")
@@ -288,7 +292,7 @@ def main():
     budget = Budget()
     try:
         expected = release_version(args.tag)
-        update = update_master(args.repo, args.tag, expected, budget)
+        update = update_master(args.repo, args.tag, expected, budget, args.metadata)
         if update is not MasterUpdate.SUPERSEDED:
             refresh_cdn(
                 args.repository, expected, budget,
