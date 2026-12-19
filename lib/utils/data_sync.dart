@@ -77,7 +77,73 @@ class DataSync with ChangeNotifier {
   Timer? _timer;
   int _revision = 0;
   static const _pendingKey = 'pendingFullBackup';
+  static const _pendingTempsKey = 'pendingWebdavTempUploads';
   static const _successKey = 'lastFullBackupSuccess';
+
+  Set<String> _pendingTempsFor(String account) {
+    final saved = appdata.implicitData[_pendingTempsKey];
+    if (saved is! Map) return {};
+    final list = saved[account];
+    if (list is! List) return {};
+    return {
+      for (final item in list)
+        if (item is String && WebDavBackupFile.isStagingName(item)) item,
+    };
+  }
+
+  Future<void> _recordTempStarted(String account, String temporary) async {
+    final saved = appdata.implicitData[_pendingTempsKey];
+    final map = <String, dynamic>{
+      if (saved is Map)
+        for (final entry in saved.entries)
+          if (entry.key is String) entry.key as String: entry.value,
+    };
+    final list = _pendingTempsFor(account)..add(temporary);
+    map[account] = list.toList();
+    appdata.implicitData[_pendingTempsKey] = map;
+    _saveState();
+    if (_saveState == appdata.writeImplicitData) {
+      await appdata.pendingImplicitWrites;
+    }
+  }
+
+  @visibleForTesting
+  String? get accountScopeForTest => _account;
+
+  @visibleForTesting
+  Set<String> pendingTempsForTest(String account) => _pendingTempsFor(account);
+
+  @visibleForTesting
+  Future<void> recordTempStartedForTest(String account, String temporary) =>
+      _recordTempStarted(account, temporary);
+
+  @visibleForTesting
+  Future<void> recordTempClearedForTest(String account, String temporary) =>
+      _recordTempCleared(account, temporary);
+
+  Future<void> _recordTempCleared(String account, String temporary) async {
+    final saved = appdata.implicitData[_pendingTempsKey];
+    if (saved is! Map || !saved.containsKey(account)) return;
+    final list = _pendingTempsFor(account)..remove(temporary);
+    final map = <String, dynamic>{
+      for (final entry in saved.entries)
+        if (entry.key is String) entry.key as String: entry.value,
+    };
+    if (list.isEmpty) {
+      map.remove(account);
+    } else {
+      map[account] = list.toList();
+    }
+    if (map.isEmpty) {
+      appdata.implicitData.remove(_pendingTempsKey);
+    } else {
+      appdata.implicitData[_pendingTempsKey] = map;
+    }
+    _saveState();
+    if (_saveState == appdata.writeImplicitData) {
+      await appdata.pendingImplicitWrites;
+    }
+  }
 
   DateTime? get lastSuccess {
     final saved = appdata.implicitData[_successKey];
@@ -357,7 +423,7 @@ class DataSync with ChangeNotifier {
       snapshotReady();
       final result =
           await (_upload?.call() ??
-              _send(config, automatic, generation, snapshotReady));
+              _send(config, automatic, generation, snapshotReady, account));
       if (result.success &&
           result.data &&
           _account == account &&
@@ -391,6 +457,7 @@ class DataSync with ChangeNotifier {
     bool automatic,
     int generation,
     VoidCallback snapshotReady,
+    String account,
   ) async {
     final client = _testClient ?? _backupClient(config);
     appdata.settings['dataVersion']++;
@@ -407,7 +474,14 @@ class DataSync with ChangeNotifier {
           (automatic && !hasPendingBackup)) {
         return false;
       }
-      await backup.upload(client, bytes);
+      await backup.upload(
+        client,
+        bytes,
+        scope: account,
+        pendingTemps: _pendingTempsFor(account),
+        onTempStarted: (temporary) => _recordTempStarted(account, temporary),
+        onTempCleared: (temporary) => _recordTempCleared(account, temporary),
+      );
       return true;
     }, sync: appdata.settings['disableSyncFields'].toString().isNotEmpty);
     if (!sent) return const Res(false);
