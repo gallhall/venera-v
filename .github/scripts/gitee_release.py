@@ -46,11 +46,10 @@ class Mirror:
             def progress(monitor):
                 nonlocal reported
                 percent = monitor.bytes_read * 100 // monitor.len
-                if monitor.bytes_read < 1024 * 1024 and time.monotonic() - started > 120:
-                    raise requests.Timeout("Slow upload")
-                if percent >= reported + 10 or (reported == 0 and percent > 0):
+                if percent >= reported + 5 or (reported == 0 and percent > 0):
                     reported = percent
-                    print(f"{name}: {percent}% sent", flush=True)
+                    speed = monitor.bytes_read / max(0.01, time.monotonic() - started) / 1024
+                    print(f"{name}: {percent}% sent ({speed:.0f} KiB/s)", flush=True)
 
             kwargs["data"] = MultipartEncoderMonitor(encoder, progress)
         response = requests.request(method, self.api + path, headers=headers,
@@ -134,10 +133,8 @@ class Mirror:
                         raise
                     print(f"{name}: {type(exc).__name__}, retrying", flush=True)
 
-        ordered = sorted(assets, key=lambda a: a["size"])
-        transfer(ordered[0])
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            list(pool.map(transfer, reversed(ordered[1:])))
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            list(pool.map(transfer, sorted(assets, key=lambda a: -a["size"])))
 
         # Only retire our own older releases after all anonymous reads succeeded.
         for old, identifier in managed.items():
