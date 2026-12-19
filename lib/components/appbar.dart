@@ -283,7 +283,8 @@ class AppTabBar extends StatefulWidget {
   State<AppTabBar> createState() => _AppTabBarState();
 }
 
-class _AppTabBarState extends State<AppTabBar> {
+class _AppTabBarState extends State<AppTabBar>
+    with SingleTickerProviderStateMixin {
   TabController? _controller;
   late List<GlobalKey> keys;
   int? previousIndex;
@@ -291,15 +292,22 @@ class _AppTabBarState extends State<AppTabBar> {
   final contentKey = GlobalKey();
   ScrollState? scrollParent;
   late final scrollId = -identityHashCode(this);
+  late final Ticker _wheelTicker;
+  double? _wheelTarget;
+  Duration? _lastWheelTick;
+  static const double _wheelSmoothingRate = 18.0;
 
   @override
   void initState() {
     super.initState();
     keys = widget.tabs.map((e) => GlobalKey()).toList();
+    _wheelTicker = createTicker(_onWheelTick);
   }
 
   @override
   void dispose() {
+    _stopWheelScroll();
+    _wheelTicker.dispose();
     _controller?.animation?.removeListener(onTabChanged);
     scrollParent?.onChildInactive(scrollId);
     scrollController.dispose();
@@ -365,6 +373,7 @@ class _AppTabBarState extends State<AppTabBar> {
   }
 
   void scrollToTab(int i) {
+    _stopWheelScroll();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || i < 0 || i >= keys.length) {
         return;
@@ -384,7 +393,55 @@ class _AppTabBarState extends State<AppTabBar> {
     });
   }
 
+  void _stopWheelScroll() {
+    _wheelTarget = null;
+    _lastWheelTick = null;
+    if (_wheelTicker.isActive) {
+      _wheelTicker.stop();
+    }
+  }
+
+  void _onWheelTick(Duration elapsed) {
+    final target = _wheelTarget;
+    if (!mounted || target == null || !scrollController.hasClients) {
+      _stopWheelScroll();
+      return;
+    }
+    final position = scrollController.position;
+    if (!position.hasContentDimensions ||
+        position.maxScrollExtent <= position.minScrollExtent) {
+      _stopWheelScroll();
+      return;
+    }
+    final clampedTarget = target.clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    final previous = _lastWheelTick;
+    _lastWheelTick = elapsed;
+    final dt = previous == null
+        ? 1 / 60
+        : ((elapsed - previous).inMicroseconds / 1000000.0).clamp(0.001, 0.05);
+    final current = position.pixels;
+    final remaining = clampedTarget - current;
+    if (remaining.abs() <= 0.5) {
+      if (current != clampedTarget) {
+        position.jumpTo(clampedTarget);
+      }
+      _stopWheelScroll();
+      return;
+    }
+    // Exponential smoothing keeps discrete wheel ticks fluid without
+    // restarting a fixed-duration curve on every event.
+    final alpha = 1 - math.exp(-_wheelSmoothingRate * dt);
+    position.jumpTo(current + remaining * alpha);
+  }
+
   void onPointerSignal(PointerSignalEvent event) {
+    if (event is PointerScrollInertiaCancelEvent) {
+      _stopWheelScroll();
+      return;
+    }
     if (event is! PointerScrollEvent || keys.isEmpty) {
       return;
     }
@@ -392,21 +449,66 @@ class _AppTabBarState extends State<AppTabBar> {
       return;
     }
     final position = scrollController.position;
-    if (!position.hasContentDimensions ||
-        position.maxScrollExtent <= position.minScrollExtent) {
+    if (!position.hasContentDimensions) {
       return;
     }
+    final isHorizontal = event.scrollDelta.dx != 0;
+    final canScroll = position.maxScrollExtent > position.minScrollExtent;
+    if (!canScroll) {
+      if (isHorizontal) {
+        GestureBinding.instance.pointerSignalResolver.register(event, (_) {});
+      }
+      return;
+    }
+    scrollParent?.onChildActive(scrollId);
     GestureBinding.instance.pointerSignalResolver.register(event, (signal) {
-      final delta = event.scrollDelta.dx != 0
-          ? event.scrollDelta.dx
-          : event.scrollDelta.dy;
-      final direction = position.axisDirection == AxisDirection.left ? -1 : 1;
-      position.jumpTo(
-        (position.pixels + delta * direction).clamp(
-          position.minScrollExtent,
-          position.maxScrollExtent,
-        ),
+      if (!mounted || !scrollController.hasClients) {
+        return;
+      }
+      final pos = scrollController.position;
+      if (!pos.hasContentDimensions ||
+          pos.maxScrollExtent <= pos.minScrollExtent) {
+        _stopWheelScroll();
+        return;
+      }
+      final delta = isHorizontal ? event.scrollDelta.dx : event.scrollDelta.dy;
+      final direction = pos.axisDirection == AxisDirection.left ? -1 : 1;
+      final signedDelta = delta * direction;
+      final immediate =
+          event.kind == PointerDeviceKind.trackpad ||
+          MediaQuery.disableAnimationsOf(context);
+      if (immediate) {
+        _stopWheelScroll();
+        pos.jumpTo(
+          (pos.pixels + signedDelta).clamp(
+            pos.minScrollExtent,
+            pos.maxScrollExtent,
+          ),
+        );
+        return;
+      }
+      final current = pos.pixels;
+      final pending = _wheelTarget;
+      final base =
+          pending != null && signedDelta.sign == (pending - current).sign
+          ? pending
+          : current;
+      final target = (base + signedDelta).clamp(
+        pos.minScrollExtent,
+        pos.maxScrollExtent,
       );
+      if ((target - current).abs() <= 0.5) {
+        _stopWheelScroll();
+        if (current != target) {
+          pos.jumpTo(target);
+        }
+        return;
+      }
+      _wheelTarget = target;
+      if (!_wheelTicker.isActive) {
+        _lastWheelTick = null;
+        _wheelTicker.start();
+      }
     });
   }
 
@@ -417,12 +519,17 @@ class _AppTabBarState extends State<AppTabBar> {
     final strip = MouseRegion(
       onEnter: (_) {
         if (scrollController.hasClients &&
-            scrollController.position.maxScrollExtent > 0) {
+            scrollController.position.hasContentDimensions &&
+            scrollController.position.maxScrollExtent >
+                scrollController.position.minScrollExtent) {
           scrollParent?.onChildActive(scrollId);
         }
       },
       onExit: (_) => scrollParent?.onChildInactive(scrollId),
       child: Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (_) => _stopWheelScroll(),
+        onPointerPanZoomStart: (_) => _stopWheelScroll(),
         onPointerSignal: onPointerSignal,
         child: ScrollConfiguration(
           behavior: ScrollConfiguration.of(context).copyWith(
@@ -437,40 +544,47 @@ class _AppTabBarState extends State<AppTabBar> {
                   key: const PageStorageKey('scroll'),
                   controller: scrollController,
                   scrollDirection: Axis.horizontal,
-                  child: Row(
-                    key: contentKey,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      TabBar(
-                        controller: _controller,
-                        isScrollable: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        tabAlignment: TabAlignment.start,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.sm, vertical: 6,
+                  child: Listener(
+                    // Register before SingleChildScrollView's own Scrollable
+                    // so wheel dx/dy both use smooth accumulation instead of
+                    // the inner Scrollable jumping directly on dx.
+                    behavior: HitTestBehavior.translucent,
+                    onPointerSignal: onPointerSignal,
+                    child: Row(
+                      key: contentKey,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TabBar(
+                          controller: _controller,
+                          isScrollable: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          tabAlignment: TabAlignment.start,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm, vertical: 6,
+                          ),
+                          labelPadding: const EdgeInsets.symmetric(horizontal: 16),
+                          indicatorSize: TabBarIndicatorSize.tab,
+                          indicator: BoxDecoration(
+                            color: colors.secondaryContainer,
+                            borderRadius: BorderRadius.circular(AppRadius.md),
+                          ),
+                          dividerColor: Colors.transparent,
+                          automaticIndicatorColorAdjustment: false,
+                          labelColor: colors.onSecondaryContainer,
+                          unselectedLabelColor: colors.onSurfaceVariant,
+                          labelStyle: ts.s14.copyWith(fontWeight: FontWeight.w600),
+                          unselectedLabelStyle: ts.s14.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                          splashBorderRadius: BorderRadius.circular(AppRadius.md),
+                          tabs: List.generate(widget.tabs.length, (i) => SizedBox(
+                            key: keys[i],
+                            height: MediaQuery.textScalerOf(context).scale(36),
+                            child: widget.tabs[i],
+                          )),
                         ),
-                        labelPadding: const EdgeInsets.symmetric(horizontal: 16),
-                        indicatorSize: TabBarIndicatorSize.tab,
-                        indicator: BoxDecoration(
-                          color: colors.secondaryContainer,
-                          borderRadius: BorderRadius.circular(AppRadius.md),
-                        ),
-                        dividerColor: Colors.transparent,
-                        automaticIndicatorColorAdjustment: false,
-                        labelColor: colors.onSecondaryContainer,
-                        unselectedLabelColor: colors.onSurfaceVariant,
-                        labelStyle: ts.s14.copyWith(fontWeight: FontWeight.w600),
-                        unselectedLabelStyle: ts.s14.copyWith(
-                          fontWeight: FontWeight.w500,
-                        ),
-                        splashBorderRadius: BorderRadius.circular(AppRadius.md),
-                        tabs: List.generate(widget.tabs.length, (i) => SizedBox(
-                          key: keys[i],
-                          height: MediaQuery.textScalerOf(context).scale(36),
-                          child: widget.tabs[i],
-                        )),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
         ),

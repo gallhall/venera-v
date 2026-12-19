@@ -280,6 +280,7 @@ class _IOSBackGestureDetectorState extends State<IOSBackGestureDetector> {
     _recognizer = _BackSwipeRecognizer(
       debugOwner: this,
       gestureWidth: widget.gestureWidth,
+      enabledCallback: widget.enabledCallback,
       isPointerInHorizontal: _isPointerInHorizontalScrollable,
       onStart: _handleDragStart,
       onUpdate: _handleDragUpdate,
@@ -302,7 +303,9 @@ class _IOSBackGestureDetectorState extends State<IOSBackGestureDetector> {
         _BackSwipeRecognizer: GestureRecognizerFactoryWithHandlers<_BackSwipeRecognizer>(
           () => _recognizer,
           (instance) {
-            instance.gestureWidth = widget.gestureWidth;
+            instance
+              ..gestureWidth = widget.gestureWidth
+              ..enabledCallback = widget.enabledCallback;
           },
         ),
       },
@@ -390,6 +393,7 @@ class _BackSwipeRecognizer extends OneSequenceGestureRecognizer {
   _BackSwipeRecognizer({
     required this.isPointerInHorizontal,
     required this.gestureWidth,
+    required this.enabledCallback,
     required this.onStart,
     required this.onUpdate,
     required this.onEnd,
@@ -399,11 +403,13 @@ class _BackSwipeRecognizer extends OneSequenceGestureRecognizer {
 
   final bool Function(Offset globalPosition) isPointerInHorizontal;
   double gestureWidth;
+  bool Function() enabledCallback;
   final ValueSetter<DragStartDetails> onStart;
   final ValueSetter<DragUpdateDetails> onUpdate;
   final ValueSetter<DragEndDetails> onEnd;
   final VoidCallback onCancel;
 
+  int? _activePointer;
   Offset? _startGlobal;
   bool _accepted = false;
   bool _startedInHorizontal = false;
@@ -415,6 +421,10 @@ class _BackSwipeRecognizer extends OneSequenceGestureRecognizer {
 
   @override
   void addPointer(PointerDownEvent event) {
+    if (!enabledCallback() || _activePointer != null) {
+      return;
+    }
+    _activePointer = event.pointer;
     startTrackingPointer(event.pointer);
     _startGlobal = event.position;
     _accepted = false;
@@ -428,6 +438,7 @@ class _BackSwipeRecognizer extends OneSequenceGestureRecognizer {
 
   @override
   void handleEvent(PointerEvent event) {
+    if (event.pointer != _activePointer) return;
     if (event is PointerMoveEvent || event is PointerUpEvent) {
       _velocityTracker?.addPosition(event.timeStamp, event.position);
     }
@@ -439,6 +450,11 @@ class _BackSwipeRecognizer extends OneSequenceGestureRecognizer {
       final dy = delta.dy.abs();
 
       if (!_accepted) {
+        if (!enabledCallback()) {
+          resolve(GestureDisposition.rejected);
+          _reset();
+          return;
+        }
         if (delta.distance < _minDistance) return;
 
         final isRight = dx > 0;
@@ -454,9 +470,7 @@ class _BackSwipeRecognizer extends OneSequenceGestureRecognizer {
           ));
         } else {
           resolve(GestureDisposition.rejected);
-          stopTrackingPointer(event.pointer);
-          _startGlobal = null;
-          _velocityTracker = null;
+          _reset();
         }
       }
 
@@ -486,8 +500,23 @@ class _BackSwipeRecognizer extends OneSequenceGestureRecognizer {
     }
   }
 
+  @override
+  void rejectGesture(int pointer) {
+    if (pointer == _activePointer) {
+      if (_accepted) {
+        onCancel();
+      }
+      _reset();
+    }
+    super.rejectGesture(pointer);
+  }
+
   void _reset() {
-    stopTrackingPointer(0);
+    final pointer = _activePointer;
+    _activePointer = null;
+    if (pointer != null) {
+      stopTrackingPointer(pointer);
+    }
     _accepted = false;
     _startGlobal = null;
     _startedInHorizontal = false;
@@ -499,7 +528,14 @@ class _BackSwipeRecognizer extends OneSequenceGestureRecognizer {
   String get debugDescription => 'IOSBackSwipe';
 
   @override
-  void didStopTrackingLastPointer(int pointer) {}
+  void didStopTrackingLastPointer(int pointer) {
+    _activePointer = null;
+    _accepted = false;
+    _startGlobal = null;
+    _startedInHorizontal = false;
+    _startedNearLeftEdge = false;
+    _velocityTracker = null;
+  }
 }
 
 class SlidePageTransitionBuilder extends PageTransitionsBuilder {
