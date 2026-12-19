@@ -573,7 +573,7 @@ jobs:
       ((github.event_name == 'release' && !github.event.release.prerelease && needs.Release.result == 'success') ||
        (github.event_name == 'workflow_dispatch' && inputs.targets == 'gitee'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 90
     concurrency:
       group: gitee-release
       queue: max

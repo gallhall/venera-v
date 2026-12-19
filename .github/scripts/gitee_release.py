@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import time
 from urllib.parse import quote
 
 import requests
@@ -30,7 +31,7 @@ class Mirror:
     def request(self, method, path, **kwargs):
         print(f"Gitee {method} {path}", flush=True)
         response = requests.request(method, self.api + path, headers=self.headers,
-                                    timeout=(15, 180), allow_redirects=False, **kwargs)
+                                    timeout=(300 if "files" in kwargs else 30, 300), allow_redirects=False, **kwargs)
         if not 200 <= response.status_code < 300:
             raise RuntimeError(f"Gitee {method} {path}: HTTP {response.status_code}")
         return response.json() if response.content and method != "DELETE" else None
@@ -39,7 +40,7 @@ class Mirror:
         url = f"{self.url}/{tag}/{quote(asset['name'], safe='')}"
         digest = hashlib.sha256()
         size = 0
-        with requests.get(url, stream=True, timeout=(15, 90)) as response:
+        with requests.get(url, stream=True, timeout=(30, 120)) as response:
             response.raise_for_status()
             for chunk in response.iter_content(1024 * 256):
                 size += len(chunk)
@@ -84,19 +85,27 @@ class Mirror:
             })
             managed[tag] = int(created["id"])
         path = f"/releases/{managed[tag]}/attach_files"
-        existing = {a["name"]: int(a["id"]) for a in self.request("GET", path)}
-        for asset in assets:
+        existing = {a["name"] for a in self.request("GET", path)}
+        for asset in sorted(assets, key=lambda a: a["size"]):
             name = asset["name"]
-            if name in existing:
-                if self.verify(tag, asset):
-                    continue
-                raise ValueError(f"Existing Gitee file differs: {name}")
-            print(f"Uploading {name}", flush=True)
-            with (outputs / name).open("rb") as data:
-                self.request("POST", path, files={"file": (name, data)})
-            if not self.verify(tag, asset):
-                raise ValueError(f"Gitee digest mismatch: {name}")
-            print(f"Verified {name}", flush=True)
+            for attempt in range(3):
+                try:
+                    if attempt:
+                        # An interrupted POST may already have stored the file.
+                        time.sleep(5 * attempt)
+                        existing = {a["name"] for a in self.request("GET", path)}
+                    if name not in existing:
+                        print(f"Uploading {name}", flush=True)
+                        with (outputs / name).open("rb") as data:
+                            self.request("POST", path, files={"file": (name, data)})
+                    if not self.verify(tag, asset):
+                        raise ValueError(f"Gitee digest mismatch: {name}")
+                    print(f"Verified {name}", flush=True)
+                    break
+                except requests.RequestException as exc:
+                    if attempt == 2:
+                        raise
+                    print(f"{name}: {type(exc).__name__}, retrying", flush=True)
 
         # Only retire our own older releases after all anonymous reads succeeded.
         for old, identifier in managed.items():
