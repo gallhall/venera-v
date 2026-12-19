@@ -483,6 +483,49 @@ class InitFixture extends ComicSource {
     },
     skip: !_jsAvailable(),
   );
+
+  test(
+    'pending WebDAV temp records are isolated by server, user, and directory',
+    () async {
+      final sync = DataSync();
+      addTearDown(() => appdata.implicitData.remove('pendingWebdavTempUploads'));
+
+      const tempA = '20806-5031.venera.0ac0953558c7.uploading';
+      const tempB = '20806-5032.venera.111111111111.uploading';
+
+      appdata.settings['webdav'] = ['https://dav-a.invalid/dir1', 'alice', 'p'];
+      final scopeA = sync.accountScopeForTest!;
+
+      appdata.settings['webdav'] = ['https://dav-b.invalid/dir1', 'alice', 'p'];
+      final scopeOtherServer = sync.accountScopeForTest!;
+
+      appdata.settings['webdav'] = ['https://dav-a.invalid/dir1', 'bob', 'p'];
+      final scopeOtherUser = sync.accountScopeForTest!;
+
+      appdata.settings['webdav'] = ['https://dav-a.invalid/dir2', 'alice', 'p'];
+      final scopeOtherDir = sync.accountScopeForTest!;
+
+      expect(
+        {scopeA, scopeOtherServer, scopeOtherUser, scopeOtherDir},
+        hasLength(4),
+      );
+
+      await sync.recordTempStartedForTest(scopeA, tempA);
+      await sync.recordTempStartedForTest(scopeOtherDir, tempB);
+
+      expect(sync.pendingTempsForTest(scopeA), {tempA});
+      expect(sync.pendingTempsForTest(scopeOtherServer), isEmpty);
+      expect(sync.pendingTempsForTest(scopeOtherUser), isEmpty);
+      expect(sync.pendingTempsForTest(scopeOtherDir), {tempB});
+
+      await sync.recordTempClearedForTest(scopeA, tempA);
+      expect(sync.pendingTempsForTest(scopeA), isEmpty);
+      expect(sync.pendingTempsForTest(scopeOtherDir), {tempB});
+
+      await sync.recordTempClearedForTest(scopeOtherDir, tempB);
+      expect(appdata.implicitData.containsKey('pendingWebdavTempUploads'), isFalse);
+    },
+  );
 }
 
 bool _jsAvailable() {

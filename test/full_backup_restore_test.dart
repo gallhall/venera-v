@@ -542,6 +542,139 @@ void main() {
       expect(client.backups, ['100-10.venera']);
     },
   );
+
+  test(
+    'cleans own recent staging file immediately without touching others',
+    () async {
+      final now = DateTime.now();
+      const own = '20806-5031.venera.0ac0953558c7.uploading';
+      const other = '20806-5032.venera.abcdef123456.uploading';
+      final client = _BackupDav([])
+        ..extra.addAll([
+          dav.File(name: own, mTime: now, isDir: false),
+          dav.File(name: other, mTime: now, isDir: false),
+          dav.File(name: 'bad.uploading', mTime: now, isDir: false),
+        ]);
+      final started = <String>[];
+      final cleared = <String>[];
+      await WebDavBackupFile('20806-5033.venera').upload(
+        client,
+        Uint8List(1),
+        scope: 'server-a:user-a:/dir-a',
+        pendingTemps: {own, 'bad.uploading'},
+        onTempStarted: (t) async => started.add(t),
+        onTempCleared: (t) async => cleared.add(t),
+      );
+      expect(started, [client.stagedPath]);
+      expect(cleared, [client.stagedPath, own]);
+      expect(client.calls.where((c) => c.startsWith('DELETE')), [
+        'DELETE $own',
+      ]);
+    },
+  );
+
+  test('retains pending record on DELETE failure and clears on 404', () async {
+    const own = '20806-5031.venera.0ac0953558c7.uploading';
+    final cleared = <String>[];
+
+    final failing = _BackupDav([])
+      ..extra.add(dav.File(name: own, mTime: DateTime.now(), isDir: false))
+      ..removeError = StateError('temporary failure');
+    await WebDavBackupFile('20806-5033.venera').upload(
+      failing,
+      Uint8List(1),
+      scope: 'scope-a',
+      pendingTemps: {own},
+      onTempCleared: (t) async => cleared.add(t),
+    );
+    expect(cleared, [failing.stagedPath]);
+
+    cleared.clear();
+    final missing = _BackupDav([])
+      ..extra.add(dav.File(name: own, mTime: DateTime.now(), isDir: false))
+      ..removeError = DioException.badResponse(
+        statusCode: HttpStatus.notFound,
+        requestOptions: RequestOptions(path: own, method: 'DELETE'),
+        response: Response(
+          requestOptions: RequestOptions(path: own, method: 'DELETE'),
+          statusCode: HttpStatus.notFound,
+        ),
+      );
+    await WebDavBackupFile('20806-5034.venera').upload(
+      missing,
+      Uint8List(1),
+      scope: 'scope-a',
+      pendingTemps: {own},
+      onTempCleared: (t) async => cleared.add(t),
+    );
+    expect(cleared, [missing.stagedPath, own]);
+  });
+
+  test('removes leftover source staging file when MOVE does not delete it', () async {
+    final client = _BackupDav([])..leaveSourceOnRename = true;
+    final cleared = <String>[];
+    await WebDavBackupFile('20806-5035.venera').upload(
+      client,
+      Uint8List(1),
+      scope: 'scope-a',
+      onTempCleared: (t) async => cleared.add(t),
+    );
+    expect(client.calls.where((c) => c.startsWith('DELETE')), [
+      'DELETE ${client.stagedPath}',
+    ]);
+    expect(cleared, [client.stagedPath]);
+  });
+
+  test('does not delete an in-flight concurrent upload on the same device', () async {
+    final holdFirst = Completer<void>();
+    final firstStarted = Completer<String>();
+    final first = _BackupDav([])..writeGate = holdFirst.future;
+    final firstUpload = WebDavBackupFile('20806-5040.venera').upload(
+      first,
+      Uint8List(1),
+      scope: 'scope-same',
+      onTempStarted: (t) async => firstStarted.complete(t),
+    );
+    final activeTemp = await firstStarted.future;
+
+    final second = _BackupDav([])
+      ..extra.add(
+        dav.File(name: activeTemp, mTime: DateTime.now(), isDir: false),
+      );
+    final secondCleared = <String>[];
+    await WebDavBackupFile('20806-5041.venera').upload(
+      second,
+      Uint8List(1),
+      scope: 'scope-same',
+      pendingTemps: {activeTemp},
+      onTempCleared: (t) async => secondCleared.add(t),
+    );
+    expect(second.calls.where((c) => c.startsWith('DELETE')), isEmpty);
+    expect(secondCleared, [second.stagedPath]);
+
+    holdFirst.complete();
+    await firstUpload;
+  });
+
+  test(
+    '7-day fallback ignores entries missing mTime or with invalid names, allows null isDir',
+    () async {
+      final old = DateTime.now().subtract(const Duration(days: 8));
+      const staleNoIsDir = '99-5.venera.abcdef123456.uploading';
+      final client = _BackupDav([])
+        ..extra.addAll([
+          dav.File(name: staleNoIsDir, mTime: old),
+          dav.File(name: '99-6.venera.abcdef123456.uploading'),
+          dav.File(name: '99-7.venera.short.uploading', mTime: old),
+          dav.File(name: '99-8.venera.abcdef123456.uploading.bak', mTime: old),
+          dav.File(name: '99-9.venera.abcdef123456.uploading', mTime: old, isDir: true),
+        ]);
+      await WebDavBackupFile('100-10.venera').upload(client, Uint8List(1));
+      expect(client.calls.where((c) => c.startsWith('DELETE')), [
+        'DELETE $staleNoIsDir',
+      ]);
+    },
+  );
 }
 
 class _BackupDav implements dav.Client {
@@ -557,6 +690,9 @@ class _BackupDav implements dav.Client {
   bool failUpload = false;
   int timeouts = 0;
   bool failRename = false;
+  bool leaveSourceOnRename = false;
+  Object? removeError;
+  Future<void>? writeGate;
 
   @override
   Future<void> write(
@@ -569,6 +705,7 @@ class _BackupDav implements dav.Client {
     stagedPath = path;
     bytes = data;
     if (!backups.contains(path)) backups.add(path);
+    if (writeGate != null) await writeGate;
     if (timeouts-- > 0) {
       throw DioException(
         requestOptions: RequestOptions(path: path, method: 'PUT'),
@@ -599,7 +736,7 @@ class _BackupDav implements dav.Client {
         ),
       );
     }
-    backups.remove(oldPath);
+    if (!leaveSourceOnRename) backups.remove(oldPath);
     backups.add(newPath);
   }
 
@@ -616,6 +753,7 @@ class _BackupDav implements dav.Client {
   @override
   Future<void> remove(String path, [CancelToken? cancelToken]) async {
     calls.add('DELETE $path');
+    if (removeError != null) throw removeError!;
     backups.remove(path);
   }
 

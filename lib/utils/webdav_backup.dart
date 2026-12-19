@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart' show DioException;
 import 'package:uuid/uuid.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/network/network_error.dart';
@@ -10,6 +11,13 @@ class WebDavBackupFile implements Comparable<WebDavBackupFile> {
   WebDavBackupFile(this.name, {this.size, this.modified}) : _parts = _nameFormat.firstMatch(name);
 
   static final _nameFormat = RegExp(r'^(\d+)-(\d+)(?:-[a-z0-9-]+)?\.venera$');
+  static final _stagingFormat = RegExp(r'^\d+-\d+\.venera\.[0-9a-f]{12}\.uploading$');
+  static final Set<String> _inFlight = {};
+
+  static bool isStagingName(String name) => _stagingFormat.hasMatch(name);
+
+  static bool _isNotFound(Object error) =>
+      error is DioException && error.response?.statusCode == 404;
 
   final String name;
   final int? size;
@@ -52,77 +60,139 @@ class WebDavBackupFile implements Comparable<WebDavBackupFile> {
     return byVersion != 0 ? byVersion : name.compareTo(other.name);
   }
 
-  Future<void> upload(Client client, Uint8List contents) async {
+  Future<bool> _removeTemporary(
+    Client client,
+    String path,
+    Future<void> Function(String temporary)? onTempCleared,
+  ) async {
+    try {
+      await client.remove(path);
+      await onTempCleared?.call(path);
+      return true;
+    } catch (error, stack) {
+      if (_isNotFound(error)) {
+        await onTempCleared?.call(path);
+        return true;
+      }
+      Log.error('WebDAV backup temporary file', error, stack);
+      return false;
+    }
+  }
+
+  Future<void> upload(
+    Client client,
+    Uint8List contents, {
+    String? scope,
+    Set<String> pendingTemps = const {},
+    Future<void> Function(String temporary)? onTempStarted,
+    Future<void> Function(String temporary)? onTempCleared,
+  }) async {
     // Separate staging names let two devices upload the same backup version.
     final uploadId = const Uuid().v4().replaceAll('-', '').substring(0, 12);
     final temporary = '$name.$uploadId.uploading';
+    final scopePrefix = '${scope ?? ''}:';
+    final inFlightKey = '$scopePrefix$temporary';
+    _inFlight.add(inFlightKey);
     try {
-      for (var attempt = 0; ; attempt++) {
-        try {
-          await client.write(temporary, contents);
-          break;
-        } catch (error) {
-          if (attempt >= 2 || !isTransportError(error)) rethrow;
-          final delay = Duration(seconds: 1 << attempt);
-          Log.warning(
-            'WebDAV backup',
-            'Retrying upload in ${delay.inSeconds}s',
-          );
-          await Future<void>.delayed(delay);
-        }
-      }
-      await client.rename(temporary, name, false);
-    } catch (_) {
+      await onTempStarted?.call(temporary);
       try {
-        await client.remove(temporary);
+        for (var attempt = 0; ; attempt++) {
+          try {
+            await client.write(temporary, contents);
+            break;
+          } catch (error) {
+            if (attempt >= 2 || !isTransportError(error)) rethrow;
+            final delay = Duration(seconds: 1 << attempt);
+            Log.warning(
+              'WebDAV backup',
+              'Retrying upload in ${delay.inSeconds}s',
+            );
+            await Future<void>.delayed(delay);
+          }
+        }
+        await client.rename(temporary, name, false);
+      } catch (_) {
+        await _removeTemporary(client, temporary, onTempCleared);
+        rethrow;
+      }
+      try {
+        final entries = await client.readDir('/');
+        final files = _backups(entries);
+        final entryByName = <String, dav.File>{
+          for (final entry in entries)
+            if (entry.name case final path?) path: entry,
+        };
+        final hasPublished = files.any((file) => file.name == name);
+        if (hasPublished) {
+          final currentEntry = entryByName[temporary];
+          if (currentEntry == null) {
+            await onTempCleared?.call(temporary);
+          } else if (currentEntry.isDir != true) {
+            await _removeTemporary(client, temporary, onTempCleared);
+          }
+
+          final older = files.where((file) {
+            final fileDay = file.day;
+            final fileVersion = file.version;
+            if (fileDay == null || fileVersion == null) return false;
+            return fileDay < day! || (fileDay == day && fileVersion < version!);
+          });
+          final remove = {
+            for (final file in older)
+              if (file.day == day) file.name,
+          };
+          var remaining = files.length - remove.length;
+          for (final file in older) {
+            if (remaining <= 10) break;
+            if (remove.add(file.name)) remaining--;
+          }
+          for (final oldName in remove) {
+            await client.remove(oldName);
+          }
+        }
+
+        // Immediately clean this device's own previously interrupted uploads,
+        // skipping anything still actively running on this device.
+        final handled = <String>{temporary};
+        for (final pending in pendingTemps) {
+          if (!isStagingName(pending) ||
+              pending == temporary ||
+              _inFlight.contains('$scopePrefix$pending')) {
+            continue;
+          }
+          handled.add(pending);
+          final entry = entryByName[pending];
+          if (entry == null) {
+            await onTempCleared?.call(pending);
+            continue;
+          }
+          if (entry.isDir == true) continue;
+          await _removeTemporary(client, pending, onTempCleared);
+        }
+
+        if (!hasPublished) return;
+
+        // Reuse the successful listing. Never guess based on the date in the
+        // filename: another device may be writing a backup with an old clock.
+        final cutoff = DateTime.now().subtract(const Duration(days: 7));
+        for (final entry in entries) {
+          final path = entry.name;
+          if (entry.isDir == true ||
+              path == null ||
+              !isStagingName(path) ||
+              handled.contains(path) ||
+              _inFlight.contains('$scopePrefix$path') ||
+              entry.mTime?.isBefore(cutoff) != true) {
+            continue;
+          }
+          await _removeTemporary(client, path, null);
+        }
       } catch (error, stack) {
-        Log.error('WebDAV backup temporary file', error, stack);
+        // The new snapshot already exists. The next backup can retry rotation.
+        Log.error('WebDAV backup rotation', error, stack);
       }
-      rethrow;
-    }
-    try {
-      final entries = await client.readDir('/');
-      final files = _backups(entries);
-      if (!files.any((file) => file.name == name)) return;
-      final older = files.where((file) {
-        final fileDay = file.day;
-        final fileVersion = file.version;
-        if (fileDay == null || fileVersion == null) return false;
-        return fileDay < day! || (fileDay == day && fileVersion < version!);
-      });
-      final remove = {
-        for (final file in older)
-          if (file.day == day) file.name,
-      };
-      var remaining = files.length - remove.length;
-      for (final file in older) {
-        if (remaining <= 10) break;
-        if (remove.add(file.name)) remaining--;
-      }
-      for (final name in remove) {
-        await client.remove(name);
-      }
-      // Reuse the successful listing. Never guess based on the date in the
-      // filename: another device may be writing a backup with an old clock.
-      final cutoff = DateTime.now().subtract(const Duration(days: 7));
-      final staged = RegExp(r'^\d+-\d+\.venera\.[0-9a-f]{12}\.uploading$');
-      for (final entry in entries) {
-        final path = entry.name;
-        if (entry.isDir != false ||
-            path == null ||
-            !staged.hasMatch(path) ||
-            entry.mTime?.isBefore(cutoff) != true) {
-          continue;
-        }
-        try {
-          await client.remove(path);
-        } catch (error, stack) {
-          Log.error('WebDAV backup temporary file', error, stack);
-        }
-      }
-    } catch (error, stack) {
-      // The new snapshot already exists. The next backup can retry rotation.
-      Log.error('WebDAV backup rotation', error, stack);
+    } finally {
+      _inFlight.remove(inFlightKey);
     }
   }
 }
