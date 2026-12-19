@@ -598,7 +598,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: python3 -m pip install requests
-      - name: Sync text-only release notes to Gitee
+      - name: Sync text-only release notes and README to Gitee
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
         run: python3 .github/scripts/gitee_release.py
