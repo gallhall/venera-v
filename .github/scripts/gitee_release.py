@@ -1,4 +1,5 @@
 """Mirror published binaries only. Never expose credentials to download hosts."""
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -8,6 +9,7 @@ import time
 from urllib.parse import quote
 
 import requests
+from requests_toolbelt.multipart.encoder import MultipartEncoder, MultipartEncoderMonitor
 
 MARKER = "<!-- gallhall/venera-v automated mirror -->"
 
@@ -30,8 +32,28 @@ class Mirror:
 
     def request(self, method, path, **kwargs):
         print(f"Gitee {method} {path}", flush=True)
-        response = requests.request(method, self.api + path, headers=self.headers,
-                                    timeout=(300 if "files" in kwargs else 30, 300), allow_redirects=False, **kwargs)
+        headers = self.headers.copy()
+        if "files" in kwargs:
+            # Stream in small writes: a timeout should bound inactivity, not
+            # the total time it takes to send the whole installer.
+            files = kwargs.pop("files")
+            name = files["file"][0]
+            encoder = MultipartEncoder(fields=files)
+            headers["Content-Type"] = encoder.content_type
+            reported = 0
+
+            def progress(monitor):
+                nonlocal reported
+                percent = monitor.bytes_read * 100 // monitor.len
+                if percent >= reported + 10:
+                    reported = percent
+                    print(f"{name}: {percent}% sent", flush=True)
+
+            kwargs["data"] = MultipartEncoderMonitor(encoder, progress)
+        response = requests.request(method, self.api + path, headers=headers,
+                                    timeout=(90, 180), allow_redirects=False, **kwargs)
+        if response.status_code >= 500 or response.status_code == 429:
+            response.raise_for_status()
         if not 200 <= response.status_code < 300:
             raise RuntimeError(f"Gitee {method} {path}: HTTP {response.status_code}")
         return response.json() if response.content and method != "DELETE" else None
@@ -86,15 +108,17 @@ class Mirror:
             managed[tag] = int(created["id"])
         path = f"/releases/{managed[tag]}/attach_files"
         existing = {a["name"] for a in self.request("GET", path)}
-        for asset in sorted(assets, key=lambda a: a["size"]):
+
+        def transfer(asset):
+            present = existing
             name = asset["name"]
             for attempt in range(3):
                 try:
                     if attempt:
                         # An interrupted POST may already have stored the file.
                         time.sleep(5 * attempt)
-                        existing = {a["name"] for a in self.request("GET", path)}
-                    if name not in existing:
+                        present = {a["name"] for a in self.request("GET", path)}
+                    if name not in present:
                         print(f"Uploading {name}", flush=True)
                         with (outputs / name).open("rb") as data:
                             self.request("POST", path, files={"file": (name, data)})
@@ -106,6 +130,9 @@ class Mirror:
                     if attempt == 2:
                         raise
                     print(f"{name}: {type(exc).__name__}, retrying", flush=True)
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            list(pool.map(transfer, sorted(assets, key=lambda a: -a["size"])))
 
         # Only retire our own older releases after all anonymous reads succeeded.
         for old, identifier in managed.items():

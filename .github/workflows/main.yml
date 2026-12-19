@@ -595,7 +595,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > release.json
           gh release download "$tag" --dir outputs
           bash .github/scripts/check_release_assets.sh outputs "$tag"
-      - run: python3 -m pip install requests
+      - run: python3 -m pip install requests requests-toolbelt==1.0.0
       - name: Mirror and verify Gitee packages
         env:
           GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
