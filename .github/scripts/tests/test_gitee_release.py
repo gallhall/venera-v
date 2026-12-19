@@ -1,10 +1,12 @@
+import base64
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import Mock, call
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from gitee_release import MARKER, Mirror, render_body
+from gitee_release import MARKER, Mirror, render_body, rewrite_readme_for_gitee
 
 
 class TextOnlyMirrorTest(unittest.TestCase):
@@ -35,6 +37,43 @@ class TextOnlyMirrorTest(unittest.TestCase):
         self.assertIn("## 新增\n\n- 加速下载", body)
         self.assertIn("https://github.com/gallhall/venera-v/releases/tag/v3.6.5", body)
         self.assertNotIn("gitee.com", body)
+
+    def test_rewrite_readme_links_for_gitee(self):
+        raw = (
+            '<img src="assets/app_icon.png">'
+            '<a href="doc/readme/zh-home.png">图</a>'
+            '[English](README.en.md) [License](LICENSE) [Doc](doc/js_api.md) '
+            '[Anchor](#快速上手) [Ext](https://example.com)'
+        )
+        out = rewrite_readme_for_gitee(raw, "gallhall/venera-v")
+        self.assertIn('src="https://cdn.jsdelivr.net/gh/gallhall/venera-v@master/assets/app_icon.png"', out)
+        self.assertIn('href="https://cdn.jsdelivr.net/gh/gallhall/venera-v@master/doc/readme/zh-home.png"', out)
+        self.assertIn('[English](README.en.md)', out)
+        self.assertIn('[License](https://github.com/gallhall/venera-v/blob/master/LICENSE)', out)
+        self.assertIn('[Doc](https://github.com/gallhall/venera-v/blob/master/doc/js_api.md)', out)
+        self.assertIn('[Anchor](#快速上手)', out)
+        self.assertIn('[Ext](https://example.com)', out)
+
+    def test_syncs_readmes_when_changed_and_skips_when_current(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "README.md").write_text("# 首页", encoding="utf-8")
+            (root / "README.en.md").write_text("# Home", encoding="utf-8")
+            unchanged = base64.b64encode(b"# Home").decode("ascii")
+
+            def respond(method, path, **kwargs):
+                if path == "/contents/README.md" and method == "GET":
+                    return {"sha": "old-sha", "content": base64.b64encode(b"template").decode("ascii")}
+                if path == "/contents/README.en.md" and method == "GET":
+                    return {"sha": "same-sha", "content": unchanged}
+                return self.respond(method, path, **kwargs)
+
+            self.mirror.request.side_effect = respond
+            self.assertTrue(self.mirror.sync(self.release, repo_root=root))
+            puts = [c for c in self.mirror.request.call_args_list if c.args[0] == "PUT"]
+            self.assertEqual(len(puts), 1)
+            self.assertEqual(puts[0].args[1], "/contents/README.md")
+            self.assertEqual(puts[0].kwargs["json"]["sha"], "old-sha")
 
     def test_creates_text_only_release_and_retires_old_managed_release(self):
         self.assertTrue(self.mirror.sync(self.release))
