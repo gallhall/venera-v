@@ -227,7 +227,7 @@ class DataSync with ChangeNotifier {
       cancelButtonText: "Shut Down".tl,
       onCancel: () => exit(0),
       barrierDismissible: false,
-      message: "Uploading data...".tl,
+      message: "Uploading full backup to WebDAV...".tl,
     );
     await flushPending();
     while (_active != null) {
