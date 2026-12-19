@@ -29,6 +29,8 @@ class _Update extends Fake implements AppUpdate {
     required List<String> packageNames,
     required CancelToken cancelToken,
     required ProgressCallback onProgress,
+    String preference = 'auto',
+    SourceChanged? onSource,
   }) async {
     downloads++;
     return null;

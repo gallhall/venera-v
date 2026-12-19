@@ -81,6 +81,16 @@ class _AboutSettingsState extends State<AboutSettings> {
                   ),
                 ).minimumHeight(32),
               ),
+              if (validMirror(mirrorRepository))
+                _SelectSetting(
+                  item: _Item.updateSource,
+                  settingKey: 'updateSource',
+                  optionTranslation: {
+                    'auto': 'Choose automatically'.tl,
+                    'github': 'GitHub',
+                    'gitee': 'Gitee',
+                  },
+                ),
               _SwitchSetting(
                 item: _Item.checkForUpdatesOnStartup,
                 settingKey: "checkUpdateOnStart",
@@ -167,6 +177,45 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
   final _notesToken = CancelToken();
   late Future<String?> _notes = widget.update.loadReleaseNotes(_notesToken);
   int? _percent;
+  bool _probing = false;
+  String? _source;
+  String _stats = '';
+  final _elapsed = Stopwatch();
+  int _lastRefresh = 0;
+
+  void _sourceChanged(UpdateSource? source) {
+    if (!mounted || _download?.isCancelled != false) return;
+    setState(() {
+      if (_source != null || source == null || !_probing) {
+        _elapsed..reset()..start();
+      }
+      _probing = source == null;
+      _source = switch (source) {
+        UpdateSource.github => 'GitHub',
+        UpdateSource.gitee => 'Gitee',
+        null => null,
+      };
+      _percent = null;
+      _stats = '';
+      _lastRefresh = -250;
+    });
+  }
+
+  void _progress(int received, int total) {
+    final ms = _elapsed.elapsedMilliseconds;
+    if (!mounted || _download?.isCancelled != false ||
+        (ms - _lastRefresh < 250 && received != total)) {
+      return;
+    }
+    _lastRefresh = ms;
+    String mb(int bytes) => (bytes / 1000000).toStringAsFixed(1);
+    setState(() {
+      _percent = (received * 100 ~/ total).clamp(0, 100);
+      _stats = '${mb(received)} / ${mb(total)} MB';
+      if (ms > 0) _stats += '  ·  ${mb(received * 1000 ~/ ms)} MB/s';
+    });
+  }
+
   File? _file;
   String? _message;
 
@@ -182,6 +231,8 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
     final token = needsDownload ? CancelToken() : null;
     setState(() {
       _busy = true;
+      _source = null;
+      _probing = false;
       _download = token;
       _percent = null;
       _message = null;
@@ -191,12 +242,9 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
         _file = await widget.update.download(
           packageNames: widget.packages,
           cancelToken: token,
-          onProgress: (received, total) {
-            final percent = (received * 100 ~/ total).clamp(0, 100);
-            if (mounted && _percent != percent) {
-              setState(() => _percent = percent);
-            }
-          },
+          preference: appdata.settings['updateSource'] ?? 'auto',
+          onSource: _sourceChanged,
+          onProgress: _progress,
         );
         if (!mounted || token.isCancelled) return;
         setState(() => _download = null);
@@ -317,10 +365,14 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
             ],
             if (_busy) ...[
               const SizedBox(height: 12),
+              if (downloading && _probing)
+                Text('Selecting the fastest download source…'.tl),
+              if (downloading && _source != null)
+                Text("${'Downloading update'.tl} · $_source"),
               LinearProgressIndicator(
                 value: downloading && percent != null ? percent / 100 : null,
               ),
-              if (downloading && percent != null) Text('$percent%'),
+              if (downloading && percent != null) Text('$percent%  ·  $_stats'),
             ],
             if (_message case final message?) ...[
               const SizedBox(height: 8),

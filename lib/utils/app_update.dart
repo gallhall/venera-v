@@ -1,6 +1,7 @@
 import 'dart:ffi' show Abi;
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:venera/foundation/app.dart';
@@ -9,6 +10,9 @@ import 'package:venera/network/app_dio.dart';
 import 'package:yaml/yaml.dart';
 
 import 'io.dart';
+import 'update_download.dart';
+export 'update_download.dart'
+    show UpdateSource, SourceChanged, mirrorRepository, validMirror;
 
 const _repository = 'gallhall/venera-v';
 
@@ -169,23 +173,57 @@ class AppUpdate {
     return notes.isEmpty ? null : notes;
   }
 
-  // Keep verified release metadata only for the lifetime of this update.
-  Map<String, dynamic>? _release;
+  // Keep origin and CDN results separate: notes can be usable even when
+  // the cached asset list is incomplete. A late CDN reply cannot replace GitHub.
+  Map<String, dynamic>? _githubRelease;
+  Map<String, dynamic>? _cdnRelease;
 
   Dio _client() {
     // The app's optional insecure TLS setting must never apply to installers.
-    const timeout = Duration(seconds: 30);
+    const timeout = Duration(seconds: 15);
     return Dio(BaseOptions(receiveTimeout: timeout))
       ..httpClientAdapter = RHttpAdapter(
-        receiveTimeout: timeout,
+        // Use the per-request receive timeout for CDN and installer requests.
         requireValidCertificate: true,
       );
   }
 
-  Future<Map<String, dynamic>> _fetchRelease(
+  @visibleForTesting
+  Future<Map<String, dynamic>> releaseFor(
     Dio client,
-    CancelToken cancelToken,
-  ) async {
+    CancelToken cancelToken, {
+    List<String>? packageNames,
+    bool? useCdn,
+  }) async {
+    if (cancelToken.cancelError case final error?) throw error;
+    if (_githubRelease case final release?) return release;
+    if (useCdn ?? validMirror(mirrorRepository)) {
+      if (_cdnRelease == null) {
+        try {
+          final cached = await client.get<Map<String, dynamic>>(
+            'https://cdn.jsdelivr.net/gh/$_repository@master/update.json',
+            options: Options(receiveTimeout: const Duration(seconds: 4)),
+            cancelToken: cancelToken,
+          );
+          final data = cached.data;
+          if (data != null &&
+              _matchesRelease(data) &&
+              data['assets'] is List &&
+              (data['assets'] as List).isNotEmpty) {
+            _cdnRelease = data;
+          }
+        } catch (_) {
+          if (cancelToken.cancelError case final error?) throw error;
+        }
+      }
+      if (_githubRelease case final release?) return release;
+      final cdn = _cdnRelease;
+      if (cdn != null &&
+          (packageNames == null || selectAsset(cdn, packageNames) != null)) {
+        return cdn;
+      }
+    }
+    if (cancelToken.cancelError case final error?) throw error;
     final response = await client.get<Map<String, dynamic>>(
       'https://api.github.com/repos/$_repository/releases/tags/v$version',
       options: Options(headers: {'Accept': 'application/vnd.github+json'}),
@@ -195,17 +233,16 @@ class AppUpdate {
     if (release == null || !_matchesRelease(release)) {
       throw const FormatException('Unexpected release');
     }
+    if (release['assets'] is List && (release['assets'] as List).isNotEmpty) {
+      _githubRelease = release;
+    }
     return release;
   }
 
   Future<String?> loadReleaseNotes(CancelToken token) async {
     final client = _client();
     try {
-      final release = await _fetchRelease(client, token);
-      if (release['assets'] is List && (release['assets'] as List).isNotEmpty) {
-        _release = release;
-      }
-      return releaseNotes(release);
+      return releaseNotes(await releaseFor(client, token));
     } finally {
       client.close();
     }
@@ -215,10 +252,16 @@ class AppUpdate {
     required List<String> packageNames,
     required CancelToken cancelToken,
     required ProgressCallback onProgress,
+    String preference = 'auto',
+    SourceChanged? onSource,
   }) async {
     final client = _client();
     try {
-      final release = _release ?? await _fetchRelease(client, cancelToken);
+      final release = await releaseFor(
+        client,
+        cancelToken,
+        packageNames: packageNames,
+      );
       final asset = selectAsset(release, packageNames);
       if (asset == null) return null;
 
@@ -230,23 +273,28 @@ class AppUpdate {
       }
 
       return await AppCaches().withTemporaryDirectory((staging) async {
-        final file = File(p.join(staging.path, asset.name));
-        await client.download(
-          asset.url.toString(),
-          file.path,
-          cancelToken: cancelToken,
-          onReceiveProgress: (received, _) {
-            if (received > asset.size && !cancelToken.isCancelled) {
-              cancelToken.cancel('Unexpected installer size');
-            }
-            onProgress(received, asset.size);
-          },
-        );
-        if (!await asset.matches(file)) {
-          throw const FormatException(
-            'The installer failed integrity verification',
-          );
+        final urls = {
+          UpdateSource.github: asset.url,
+          if (validMirror(mirrorRepository))
+            UpdateSource.gitee: mirrorUrl(
+              mirrorRepository,
+              version,
+              asset.name,
+            ),
+        };
+        if (urls.keys.any((s) => s.name == preference)) {
+          urls.removeWhere((s, _) => s.name != preference);
         }
+        final file = await downloadInstaller(
+          client: client,
+          staging: staging,
+          urls: urls,
+          size: asset.size,
+          verify: asset.matches,
+          cancel: cancelToken,
+          progress: onProgress,
+          changed: onSource ?? (_) {},
+        );
         if (cancelToken.cancelError case final error?) throw error;
         final installer = await file.rename(destination.path);
         await _expirePreviousPackages(cache, installer);
