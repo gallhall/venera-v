@@ -572,7 +572,7 @@ jobs:
       !cancelled() && vars.GITEE_REPO != '' &&
       ((github.event_name == 'release' && !github.event.release.prerelease && needs.Release.result == 'success') ||
        (github.event_name == 'workflow_dispatch' && inputs.targets == 'gitee'))
-    runs-on: ubuntu-24.04
+    runs-on: macos-15
     timeout-minutes: 90
     concurrency:
       group: gitee-release
@@ -595,6 +595,9 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > release.json
           gh release download "$tag" --dir outputs
           bash .github/scripts/check_release_assets.sh outputs "$tag"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - run: python3 -m pip install requests requests-toolbelt==1.0.0
       - name: Mirror and verify Gitee packages
         env:

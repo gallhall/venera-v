@@ -27,7 +27,7 @@ class Mirror:
         if not token:
             raise ValueError("Missing GITEE_TOKEN secret")
         self.url = f"https://gitee.com/{repository}/releases/download"
-        self.api = f"https://gitee.com/api/v5/repos/{repository}"
+        self.api = f"https://api.gitee.com/api/v5/repos/{repository}"
         self.headers = {"Authorization": f"token {token}"}
 
     def request(self, method, path, **kwargs):
@@ -41,11 +41,14 @@ class Mirror:
             encoder = MultipartEncoder(fields=files)
             headers["Content-Type"] = encoder.content_type
             reported = 0
+            started = time.monotonic()
 
             def progress(monitor):
                 nonlocal reported
                 percent = monitor.bytes_read * 100 // monitor.len
-                if percent >= reported + 10:
+                if monitor.bytes_read < 1024 * 1024 and time.monotonic() - started > 120:
+                    raise requests.Timeout("Slow upload")
+                if percent >= reported + 10 or (reported == 0 and percent > 0):
                     reported = percent
                     print(f"{name}: {percent}% sent", flush=True)
 
@@ -131,8 +134,10 @@ class Mirror:
                         raise
                     print(f"{name}: {type(exc).__name__}, retrying", flush=True)
 
+        ordered = sorted(assets, key=lambda a: a["size"])
+        transfer(ordered[0])
         with ThreadPoolExecutor(max_workers=3) as pool:
-            list(pool.map(transfer, sorted(assets, key=lambda a: -a["size"])))
+            list(pool.map(transfer, reversed(ordered[1:])))
 
         # Only retire our own older releases after all anonymous reads succeeded.
         for old, identifier in managed.items():
