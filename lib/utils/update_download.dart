@@ -4,25 +4,33 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
 
-const mirrorRepository = String.fromEnvironment('GITEE_REPO');
+const mirrorBaseUrl = String.fromEnvironment('UPDATE_MIRROR_URL');
 
-bool validMirror(String value) =>
-    RegExp(r'^[a-zA-Z0-9_-]+/[a-zA-Z0-9_-][a-zA-Z0-9_.-]*$').hasMatch(value);
+bool validMirror(String value) {
+  final uri = Uri.tryParse(value);
+  return uri != null &&
+      uri.scheme == 'https' &&
+      uri.host.isNotEmpty &&
+      uri.userInfo.isEmpty &&
+      uri.path.isEmpty &&
+      !uri.hasQuery &&
+      !uri.hasFragment;
+}
 
-enum UpdateSource { github, gitee }
+String normalizeUpdateSource(Object? value) => switch (value) {
+  'github' => 'github',
+  'cloudflare' => 'cloudflare',
+  _ => 'auto',
+};
 
-Uri mirrorUrl(String repository, String version, String name) => Uri(
-  scheme: 'https',
-  host: 'gitee.com',
-  pathSegments: [
-    ...repository.split('/'),
-    'releases',
-    'download',
-    'v$version',
-    // Gitee's release form normalizes the build separator to a space.
-    name.replaceAll('+', ' '),
-  ],
-);
+enum UpdateSource { github, cloudflare }
+
+Uri mirrorUrl(String baseUrl, String version, String name) {
+  final origin = Uri.parse(baseUrl);
+  return origin.replace(
+    pathSegments: ['releases', 'download', 'v$version', name],
+  );
+}
 
 typedef SourceChanged = void Function(UpdateSource? source);
 
@@ -151,8 +159,8 @@ Future<File> downloadInstaller({
       choose(
         headersReady.firstWhere(
           active.containsKey,
-          orElse: () => active.containsKey(UpdateSource.gitee)
-              ? UpdateSource.gitee
+          orElse: () => active.containsKey(UpdateSource.cloudflare)
+              ? UpdateSource.cloudflare
               : best,
         ),
       );

@@ -81,14 +81,14 @@ class _AboutSettingsState extends State<AboutSettings> {
                   ),
                 ).minimumHeight(32),
               ),
-              if (validMirror(mirrorRepository))
+              if (validMirror(mirrorBaseUrl))
                 _SelectSetting(
                   item: _Item.updateSource,
                   settingKey: 'updateSource',
                   optionTranslation: {
                     'auto': 'Choose automatically'.tl,
                     'github': 'GitHub',
-                    'gitee': 'Gitee',
+                    'cloudflare': 'Cloudflare',
                   },
                 ),
               _SwitchSetting(
@@ -192,7 +192,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
       _probing = source == null;
       _source = switch (source) {
         UpdateSource.github => 'GitHub',
-        UpdateSource.gitee => 'Gitee',
+        UpdateSource.cloudflare => 'Cloudflare',
         null => null,
       };
       _percent = null;
@@ -242,7 +242,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
         _file = await widget.update.download(
           packageNames: widget.packages,
           cancelToken: token,
-          preference: appdata.settings['updateSource'] ?? 'auto',
+          preference: normalizeUpdateSource(appdata.settings['updateSource']),
           onSource: _sourceChanged,
           onProgress: _progress,
         );

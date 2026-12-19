@@ -8,7 +8,7 @@ import 'package:venera/utils/update_download.dart';
 
 void main() {
   const gh = UpdateSource.github;
-  const ge = UpdateSource.gitee;
+  const cf = UpdateSource.cloudflare;
   const size = 300000;
   late Directory directory;
   late HttpServer server;
@@ -59,24 +59,32 @@ void main() {
         probe: probe,
       );
 
-  test('only owner/repo accepted and build number preserved', () {
-    expect(validMirror('demo/a-b'), isTrue);
-    expect(validMirror('../a'), isFalse);
-    expect(validMirror('https://gitee.com/x/y'), isFalse);
-    expect(
-      mirrorUrl('demo/a-b', '1.0.0', 'app+10.ipa').pathSegments.last,
-      'app 10.ipa',
-    );
+  test('only bare https origin accepted and legacy source normalized', () {
+    expect(validMirror('https://github.ggmorning.top'), isTrue);
+    expect(validMirror('http://github.ggmorning.top'), isFalse);
+    expect(validMirror('https://github.ggmorning.top/'), isFalse);
+    expect(validMirror('https://github.ggmorning.top/sub'), isFalse);
+    expect(validMirror('https://github.ggmorning.top?a=1'), isFalse);
+    expect(validMirror('morning726/venera-v'), isFalse);
+    expect(normalizeUpdateSource('gitee'), 'auto');
+    expect(normalizeUpdateSource('cloudflare'), 'cloudflare');
+    expect(normalizeUpdateSource('github'), 'github');
+    expect(normalizeUpdateSource(null), 'auto');
   });
-  test('Gitee uses a percent-encoded space for Apple build numbers', () {
-    expect(
-      mirrorUrl(
-        'morning726/venera-v',
-        '3.6.3',
-        'venera-v-3.6.3+363.dmg',
-      ).toString(),
-      'https://gitee.com/morning726/venera-v/releases/download/v3.6.3/venera-v-3.6.3%20363.dmg',
+  test('Cloudflare mirror preserves Apple build number in path', () {
+    final url = mirrorUrl(
+      'https://github.ggmorning.top',
+      '3.6.5',
+      'venera-v-3.6.5+365.dmg',
     );
+    expect(url.scheme, 'https');
+    expect(url.host, 'github.ggmorning.top');
+    expect(url.pathSegments, [
+      'releases',
+      'download',
+      'v3.6.5',
+      'venera-v-3.6.5+365.dmg',
+    ]);
   });
   test('faster mirror reuses its first request', () async {
     handle = (r) async {
@@ -85,13 +93,13 @@ void main() {
       }
       r.response.add(List.filled(size, 1));
     };
-    expect((await download()).path, endsWith('gitee'));
-    expect(changes, [null, ge]);
-    expect(requests.where((e) => e == '/gitee'), hasLength(1));
+    expect((await download()).path, endsWith('cloudflare'));
+    expect(changes, [null, cf]);
+    expect(requests.where((e) => e == '/cloudflare'), hasLength(1));
   });
   test('404 mirror leaves GitHub transfer running', () async {
     handle = (r) async {
-      if (r.uri.path == '/gitee') {
+      if (r.uri.path == '/cloudflare') {
         r.response.statusCode = 404;
         return;
       }
@@ -111,8 +119,8 @@ void main() {
           r.response.add(List.filled(size, 1));
         }
       };
-      expect((await download()).path, endsWith('gitee'));
-      expect(changes, [null, gh, ge]);
+      expect((await download()).path, endsWith('cloudflare'));
+      expect(changes, [null, gh, cf]);
     });
   }
   test('deadline selects most bytes even below sample size', () async {
@@ -124,7 +132,7 @@ void main() {
       r.response.add(List.filled(size - n, 1));
     };
     await download(probe: const Duration(milliseconds: 120));
-    expect(changes, [null, ge]);
+    expect(changes, [null, cf]);
   });
   test('zero-byte deadline selects before either server responds', () async {
     final gate = Completer<void>();
@@ -137,7 +145,7 @@ void main() {
     final atDeadline = List.of(changes);
     gate.complete();
     await result;
-    expect(atDeadline, [null, ge]);
+    expect(atDeadline, [null, cf]);
   });
 
   test('deadline prefers valid headers before the first body byte', () async {
@@ -147,7 +155,7 @@ void main() {
     client.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          if (options.uri.path == '/gitee') await gate.future;
+          if (options.uri.path == '/cloudflare') await gate.future;
           final stream = gate.future
               .then((_) => Uint8List.fromList(List.filled(size, 1)))
               .asStream();
@@ -171,7 +179,7 @@ void main() {
 
   test('zero-byte selection can still fall back on failure', () async {
     handle = (r) async {
-      if (r.uri.path == '/gitee') {
+      if (r.uri.path == '/cloudflare') {
         await Future<void>.delayed(const Duration(milliseconds: 250));
         r.response.statusCode = 404;
       } else {
@@ -180,7 +188,7 @@ void main() {
       }
     };
     await download(probe: const Duration(milliseconds: 80));
-    expect(changes, [null, ge, gh]);
+    expect(changes, [null, cf, gh]);
   });
 
   test('dual failure does not loop or retry a missing file', () async {
@@ -188,7 +196,7 @@ void main() {
       r.response.statusCode = 404;
     };
     await expectLater(download(), throwsA(isA<DioException>()));
-    expect(requests, unorderedEquals(['/github', '/gitee']));
+    expect(requests, unorderedEquals(['/github', '/cloudflare']));
   });
 
   test('manual source has no race and no fallback', () async {
@@ -197,8 +205,8 @@ void main() {
       r.response.statusCode = 404;
     };
     await expectLater(download(), throwsA(isA<DioException>()));
-    expect(requests, ['/gitee']);
-    expect(changes, [ge]);
+    expect(requests, ['/cloudflare']);
+    expect(changes, [cf]);
   });
   test('user cancellation does not start a fallback', () async {
     handle = (r) async {

@@ -201,6 +201,10 @@ class Appdata with Init {
       var json = jsonDecode(await file.readAsString());
       final saved = json['settings'] as Map<String, dynamic>;
       needsSave = migrateStartupUpdateCheck(saved);
+      if (saved['updateSource'] == 'gitee') {
+        saved['updateSource'] = 'auto';
+        needsSave = true;
+      }
       for (var key in saved.keys) {
         if (saved[key] != null) {
           settings[key] = saved[key];
