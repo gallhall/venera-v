@@ -20,6 +20,11 @@ def version(tag):
     return tuple(map(int, tag[1:].split(".")))
 
 
+def mirror_name(asset):
+    # Match web uploads. Keep the original GitHub name for disk and checksums.
+    return asset["name"].replace("+", " ")
+
+
 class Mirror:
     def __init__(self, repository, token):
         if not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*", repository):
@@ -61,7 +66,7 @@ class Mirror:
         return response.json() if response.content and method != "DELETE" else None
 
     def verify(self, tag, asset):
-        url = f"{self.url}/{tag}/{quote(asset['name'], safe='')}"
+        url = f"{self.url}/{tag}/{quote(mirror_name(asset), safe='')}"
         digest = hashlib.sha256()
         size = 0
         with requests.get(url, stream=True, timeout=(30, 120)) as response:
@@ -120,10 +125,10 @@ class Mirror:
                         # An interrupted POST may already have stored the file.
                         time.sleep(5 * attempt)
                         present = {a["name"] for a in self.request("GET", path)}
-                    if name not in present:
+                    if mirror_name(asset) not in present:
                         print(f"Uploading {name}", flush=True)
                         with (outputs / name).open("rb") as data:
-                            self.request("POST", path, files={"file": (name, data)})
+                            self.request("POST", path, files={"file": (mirror_name(asset), data)})
                     if not self.verify(tag, asset):
                         raise ValueError(f"Gitee digest mismatch: {name}")
                     print(f"Verified {name}", flush=True)

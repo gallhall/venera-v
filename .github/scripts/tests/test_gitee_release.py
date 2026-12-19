@@ -58,6 +58,21 @@ class MirrorTest(unittest.TestCase):
             mirror.request("POST", "/releases/1/attach_files", files={"file": ("app+123.ipa", f)})
         self.assertNotIn("Content-Type", mirror.headers)
 
+    def test_existing_web_upload_with_build_number_is_reused(self):
+        asset = self.release["assets"][0]
+        (self.directory / asset["name"]).rename(self.directory / "app+12.ipa")
+        asset["name"] = "app+12.ipa"
+        self.previous["tag_name"] = self.release["tag_name"]
+
+        def attached(method, path, **kwargs):
+            if path.endswith("/attach_files"):
+                return [{"name": a["name"].replace("+", " ")} for a in self.release["assets"]]
+            return self.respond(method, path, **kwargs)
+
+        self.mirror.request.side_effect = attached
+        self.mirror.sync(self.release, self.directory)
+        self.assertTrue(all(c.args[0] == "GET" for c in self.mirror.request.call_args_list))
+
     def test_cleanup_only_after_verification(self):
         self.mirror.sync(self.release, self.directory)
         self.assertEqual(self.mirror.verify.call_count, 11)
