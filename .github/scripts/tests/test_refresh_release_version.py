@@ -254,6 +254,14 @@ class GitTest(unittest.TestCase):
     def update(self, tag=TAG, expected=EXPECTED):
         return refresh.update_master(self.repo, tag, expected, self.budget)
 
+    def test_release_metadata_committed_with_version(self):
+        metadata = self.repo.parent / "update.json"
+        metadata.write_text('{"tag_name":"v3.2.0"}', encoding="utf-8")
+        refresh.update_master(self.repo, TAG, EXPECTED, self.budget, metadata)
+        self.assertEqual(self.version_on_master(), EXPECTED)
+        published = self.git(self.rival, "show", "FETCH_HEAD:update.json")
+        self.assertEqual(json.loads(published)["tag_name"], TAG)
+
     def test_pushes_and_verifies_master_then_skips_an_older_rerun(self):
         self.assertIs(self.update(), refresh.MasterUpdate.ADVANCED)
         self.assertEqual(self.version_on_master(), EXPECTED)
