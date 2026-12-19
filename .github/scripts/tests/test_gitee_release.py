@@ -110,6 +110,20 @@ class MirrorTest(unittest.TestCase):
         self.assertTrue(all(c.args[0] == "GET" for c in self.mirror.request.call_args_list))
         self.assertEqual(self.mirror.verify.call_count, 11)
 
+    def test_other_publisher_finished_after_initial_listing(self):
+        self.previous["tag_name"] = self.release["tag_name"]
+        listings = iter([[]])
+
+        def concurrent(method, path, **kwargs):
+            if path.endswith("/attach_files"):
+                return next(listings, self.release["assets"])
+            return self.respond(method, path, **kwargs)
+
+        self.mirror.request.side_effect = concurrent
+        self.assertTrue(self.mirror.sync(self.release, self.directory))
+        self.assertTrue(all(c.args[0] == "GET" for c in self.mirror.request.call_args_list))
+        self.assertEqual(self.mirror.verify.call_count, 11)
+
     def test_failed_verification_preserves_previous_release(self):
         self.mirror.verify.return_value = False
         with self.assertRaises(ValueError):

@@ -578,6 +578,10 @@ jobs:
       group: gitee-release
       queue: max
     steps:
+      # Give the local publisher a head start. Manual recovery should never wait.
+      - name: Allow 15 minutes for local Gitee upload
+        if: github.event_name == 'release'
+        run: sleep 900
       - uses: actions/checkout@v4
         with:
           persist-credentials: false

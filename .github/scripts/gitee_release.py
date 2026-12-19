@@ -92,7 +92,7 @@ class Mirror:
                 raise ValueError("Refusing to modify an unmanaged release")
         if any(version(t) > current for t in managed):
             print("Skipping superseded release")
-            return
+            return False
         assets = release["assets"]
         if len(assets) != 11:
             raise ValueError("Expected the complete 11-package release")
@@ -124,6 +124,9 @@ class Mirror:
                     if attempt:
                         # An interrupted POST may already have stored the file.
                         time.sleep(5 * attempt)
+                    # Local and cloud jobs can overlap. Recheck before a new
+                    # upload, including when a prior POST lost its response.
+                    if attempt or mirror_name(asset) not in present:
                         present = {a["name"] for a in self.request("GET", path)}
                     if mirror_name(asset) not in present:
                         print(f"Uploading {name}", flush=True)
@@ -145,6 +148,7 @@ class Mirror:
         for old, identifier in managed.items():
             if version(old) < current:
                 self.request("DELETE", f"/releases/{identifier}")
+        return True
 
 
 if __name__ == "__main__":
