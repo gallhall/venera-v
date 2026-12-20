@@ -1,9 +1,12 @@
 """Sync GitHub Release notes and READMEs to Gitee as text only with GitHub links."""
+import argparse
 import base64
 import json
 import os
 from pathlib import Path
 import re
+import subprocess
+import time
 
 import requests
 
@@ -41,8 +44,8 @@ def render_body(release, github_repo=DEFAULT_GITHUB_REPO):
     return "\n\n".join(parts)
 
 
-def rewrite_readme_for_gitee(text, github_repo=DEFAULT_GITHUB_REPO, branch="master"):
-    cdn_base = f"https://cdn.jsdelivr.net/gh/{github_repo}@{branch}/"
+def rewrite_readme_for_gitee(text, github_repo=DEFAULT_GITHUB_REPO, branch="master", *, asset_ref=None):
+    cdn_base = f"https://cdn.jsdelivr.net/gh/{github_repo}@{asset_ref or branch}/"
     blob_base = f"https://github.com/{github_repo}/blob/{branch}/"
 
     def is_relative(target):
@@ -66,7 +69,7 @@ def rewrite_readme_for_gitee(text, github_repo=DEFAULT_GITHUB_REPO, branch="mast
 
 
 class Mirror:
-    def __init__(self, repository, token, github_repo=DEFAULT_GITHUB_REPO):
+    def __init__(self, repository, token, github_repo=DEFAULT_GITHUB_REPO, *, asset_ref=None):
         if not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*", repository):
             raise ValueError("Set GITEE_REPO to owner/repository")
         if not re.fullmatch(r"[A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*", github_repo):
@@ -75,11 +78,13 @@ class Mirror:
             raise ValueError("Missing GITEE_TOKEN secret")
         self.api = f"https://api.gitee.com/api/v5/repos/{repository}"
         self.github_repo = github_repo
+        self.asset_ref = asset_ref
+        self.session = requests.Session()
         self.headers = {"Authorization": f"token {token}"}
 
     def request(self, method, path, allow_not_found=False, **kwargs):
         print(f"Gitee {method} {path}", flush=True)
-        response = requests.request(
+        response = self.session.request(
             method,
             self.api + path,
             headers=self.headers.copy(),
@@ -95,6 +100,18 @@ class Mirror:
             raise RuntimeError(f"Gitee {method} {path}: HTTP {response.status_code}")
         return response.json() if response.content and method != "DELETE" else None
 
+    def sync_readmes_only(self, repo_root):
+        # Re-read the remote SHA after a timeout, even if a write may have succeeded.
+        for attempt in range(3):
+            try:
+                branch = self.request("GET", "")["default_branch"]
+                self.sync_readmes(repo_root, branch)
+                return
+            except (requests.Timeout, requests.ConnectionError, requests.HTTPError):
+                if attempt == 2:
+                    raise
+                time.sleep(5 * (attempt + 1))
+
     def sync_readmes(self, repo_root, branch):
         for filename in README_FILES:
             file_path = Path(repo_root) / filename
@@ -103,6 +120,7 @@ class Mirror:
             desired = rewrite_readme_for_gitee(
                 file_path.read_text(encoding="utf-8"),
                 self.github_repo,
+                asset_ref=self.asset_ref,
             )
             encoded = base64.b64encode(desired.encode("utf-8")).decode("ascii")
             existing = self.request("GET", f"/contents/{filename}", allow_not_found=True, params={"ref": branch})
@@ -191,12 +209,25 @@ class Mirror:
         return True
 
 
-if __name__ == "__main__":
-    metadata = json.loads(Path("release.json").read_text(encoding="utf-8"))
-    if metadata["tag_name"] != os.environ["MIRROR_TAG"]:
-        raise ValueError("Unexpected GitHub release")
-    Mirror(
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--readmes-only", action="store_true")
+    args = parser.parse_args()
+    mirror = Mirror(
         os.environ["GITEE_REPO"],
         os.environ["GITEE_TOKEN"],
         os.environ.get("GITHUB_REPOSITORY") or DEFAULT_GITHUB_REPO,
-    ).sync(metadata, repo_root=Path("."))
+        # A screenshot-only commit must change the URL even when its filename stays the same.
+        asset_ref=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+    )
+    if args.readmes_only:
+        mirror.sync_readmes_only(Path("."))
+        return
+    metadata = json.loads(Path("release.json").read_text(encoding="utf-8"))
+    if metadata["tag_name"] != os.environ["MIRROR_TAG"]:
+        raise ValueError("Unexpected GitHub release")
+    mirror.sync(metadata, repo_root=Path("."))
+
+
+if __name__ == "__main__":
+    main()
