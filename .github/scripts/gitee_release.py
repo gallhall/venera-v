@@ -13,6 +13,7 @@ import requests
 MARKER = "<!-- gallhall/venera-v automated mirror -->"
 DEFAULT_GITHUB_REPO = "gallhall/venera-v"
 README_FILES = ("README.md", "README.en.md")
+README_SYNC_ATTEMPTS = 3
 
 
 def version(tag):
@@ -58,13 +59,19 @@ def rewrite_readme_for_gitee(text, github_repo=DEFAULT_GITHUB_REPO, branch="mast
         return f"{attr}={quote}{cdn_base}{target.removeprefix('./')}{quote}"
 
     def replace_md_link(match):
-        prefix, target, suffix = match.groups()
-        if not is_relative(target) or target.removeprefix('./') in README_FILES:
+        prefix, target = match.groups()
+        path = target.removeprefix("./")
+        if not is_relative(target) or path in README_FILES:
             return match.group(0)
-        return f"{prefix}{blob_base}{target.removeprefix('./')}{suffix}"
+        # A clickable screenshot has two destinations: the preview and the full image.
+        image = prefix.startswith("!") or re.search(
+            r"\.(?:png|jpe?g|gif|webp|svg|avif)(?:\?|$)", path, re.I
+        )
+        return f"{prefix}{cdn_base if image else blob_base}{path}"
 
     updated = re.sub(r'\b(src|href)=(["\'])([^"\']+)\2', replace_html_attr, text)
-    updated = re.sub(r'(\]\()([^)#]+)(#?[^)]*\))', replace_md_link, updated)
+    # Leave fragments, optional titles and closing parentheses in the original text.
+    updated = re.sub(r'(!\[[^\]\n]*\]\(|\]\()([^)#\s]+)', replace_md_link, updated)
     return updated
 
 
@@ -102,15 +109,15 @@ class Mirror:
 
     def sync_readmes_only(self, repo_root):
         # Re-read the remote SHA after a timeout, even if a write may have succeeded.
-        for attempt in range(3):
+        for attempt in range(1, README_SYNC_ATTEMPTS + 1):
             try:
                 branch = self.request("GET", "")["default_branch"]
                 self.sync_readmes(repo_root, branch)
                 return
             except (requests.Timeout, requests.ConnectionError, requests.HTTPError):
-                if attempt == 2:
+                if attempt == README_SYNC_ATTEMPTS:
                     raise
-                time.sleep(5 * (attempt + 1))
+                time.sleep(5 * attempt)
 
     def sync_readmes(self, repo_root, branch):
         for filename in README_FILES:
