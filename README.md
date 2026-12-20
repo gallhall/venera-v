@@ -19,7 +19,7 @@
 
 Android · iOS · Windows · macOS · Linux
 
-<a href="doc/readme/zh-series.png"><img src="doc/readme/zh-series.png" alt="深色模式下播放本地视频，右侧显示剧集列表" width="100%"></a>
+<a href="doc/readme/zh-series.png"><img src="doc/readme/zh-series.png" alt="《葬送的芙莉莲》片头曲《勇者》播放画面与动画主题曲列表" width="100%"></a>
 
 </div>
 
@@ -28,31 +28,31 @@ Android · iOS · Windows · macOS · Linux
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="doc/readme/book-open.svg" width="22" align="middle" alt=""> <strong>漫画阅读</strong><br>
+      <img src="doc/readme/book-open.svg" width="22" height="22" align="top" alt=""> <strong>漫画阅读</strong><br>
       导入本地漫画或连接漫画源。收藏作品、下载章节，稍后从上次阅读的位置继续。
     </td>
     <td width="50%" valign="top">
-      <img src="doc/readme/play-circle.svg" width="22" align="middle" alt=""> <strong>番剧与播放</strong><br>
+      <img src="doc/readme/play-circle.svg" width="22" height="24" align="top" alt=""> <strong>番剧与播放</strong><br>
       用 Bangumi 查放送表、同步追番进度。在播放器中选集、切换线路，线路失效时自动换源。
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="doc/readme/chat-centered-text.svg" width="22" align="middle" alt=""> <strong>弹幕与字幕</strong><br>
+      <img src="doc/readme/chat-centered-text.svg" width="22" height="22" align="top" alt=""> <strong>弹幕与字幕</strong><br>
       加载哔哩哔哩或弹弹play 弹幕，查看单集评论，也能为本地视频加载 ASS/SSA 特效字幕。
     </td>
     <td width="50%" valign="top">
-      <img src="doc/readme/sparkle.svg" width="22" align="middle" alt=""> <strong>画质与离线</strong><br>
+      <img src="doc/readme/sparkle.svg" width="22" height="24" align="top" alt=""> <strong>画质与离线</strong><br>
       开启 Anime4K 超分，或按画质下载剧集离线观看。支持 DASH 下载、视频导出和 BT 边下边播。
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="doc/readme/cloud.svg" width="22" align="middle" alt=""> <strong>多设备同步</strong><br>
+      <img src="doc/readme/cloud.svg" width="22" height="24" align="top" alt=""> <strong>多设备同步</strong><br>
       通过 WebDAV 合并多台设备的记录。查看同步日志，处理冲突，管理恢复点。
     </td>
     <td width="50%" valign="top">
-      <img src="doc/readme/chart-bar.svg" width="22" align="middle" alt=""> <strong>记录与统计</strong><br>
+      <img src="doc/readme/chart-bar.svg" width="22" height="24" align="top" alt=""> <strong>记录与统计</strong><br>
       用标题或 ID 查找历史记录。分开查看漫画和番剧的时长、趋势与排行。
     </td>
   </tr>
@@ -70,24 +70,30 @@ Android · iOS · Windows · macOS · Linux
 
 ## 界面预览
 
-首页可以继续阅读或播放，也能直接进入本地书库。点击截图可查看原图。
+在 Windows 首页接着读《堀与宫村》，或从历史记录回到上次读过的作品。点击截图可查看原图。
 
-<a href="doc/readme/zh-home.png"><img src="doc/readme/zh-home.png" alt="首页与最近阅读" width="100%"></a>
+<a href="doc/readme/zh-home.png"><img src="doc/readme/zh-home.png" alt="Windows 首页与最近阅读" width="100%"></a>
+
+从左到右依次为 Android 书库、Windows 窄窗口阅读器和 Android 阅读统计。
 
 <p align="center">
-  <a href="doc/readme/zh-books.png"><img src="doc/readme/zh-books.png" alt="本地书库" width="31%"></a>
-  <a href="doc/readme/zh-page.png"><img src="doc/readme/zh-page.png" alt="漫画阅读器" width="33.2%"></a>
-  <a href="doc/readme/zh-time.png"><img src="doc/readme/zh-time.png" alt="阅读统计" width="31%"></a>
+  <a href="doc/readme/zh-books.png"><img src="doc/readme/zh-books.png" alt="Android 本地书库" width="32.4%"></a>
+  <a href="doc/readme/zh-page.png"><img src="doc/readme/zh-page.png" alt="《堀与宫村》彩色四格原稿" width="31.4%"></a>
+  <a href="doc/readme/zh-time.png"><img src="doc/readme/zh-time.png" alt="每周阅读时长与作品排行" width="32.4%"></a>
 </p>
 
-以上为 Windows 版在不同窗口宽度下的实拍截图。封面、视频和阅读记录均为演示内容。
-
 <details>
-<summary>查看外观与主题设置</summary>
+<summary>查看发现页、视频播放与外观设置</summary>
 
-<a href="doc/readme/zh-theme.png"><img src="doc/readme/zh-theme.png" alt="外观设置" width="100%"></a>
+<a href="doc/readme/zh-discover.png"><img src="doc/readme/zh-discover.png" alt="发现页中的网络漫画" width="100%"></a>
+
+<a href="doc/readme/zh-spy.png"><img src="doc/readme/zh-spy.png" alt="《间谍过家家》片头曲《Mixed Nuts》与播放控制栏" width="100%"></a>
+
+<a href="doc/readme/zh-theme.png"><img src="doc/readme/zh-theme.png" alt="Windows 深色模式与主题配色" width="100%"></a>
 
 </details>
+
+截图来自 Windows 客户端和 Android 模拟器。漫画内页取自 HERO 的[《堀与宫村》](https://dka-hero.me/hm001_030/pict_com_004.html)，播放器展示[《葬送的芙莉莲》](https://frieren-anime.jp/)和[《间谍过家家》](https://spy-family.net/)的片头。书目、播放列表、弹幕和阅读记录均为演示数据，不随应用提供。
 
 ## 下载与安装
 

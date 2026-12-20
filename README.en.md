@@ -19,7 +19,7 @@ Resume a chapter or an episode right where you left off.
 
 Android · iOS · Windows · macOS · Linux
 
-<a href="doc/readme/en-series.png"><img src="doc/readme/en-series.png" alt="Local playback with the episode list in dark mode" width="100%"></a>
+<a href="doc/readme/en-series.png"><img src="doc/readme/en-series.png" alt="Playing The Brave from Frieren with the anime theme song playlist open" width="100%"></a>
 
 </div>
 
@@ -28,31 +28,31 @@ Android · iOS · Windows · macOS · Linux
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="doc/readme/book-open.svg" width="22" align="middle" alt=""> <strong>Read comics</strong><br>
+      <img src="doc/readme/book-open.svg" width="22" height="22" align="top" alt=""> <strong>Read comics</strong><br>
       Import your comics or add a source. Save favorites, download chapters and resume on the last page you read.
     </td>
     <td width="50%" valign="top">
-      <img src="doc/readme/play-circle.svg" width="22" align="middle" alt=""> <strong>Follow anime</strong><br>
+      <img src="doc/readme/play-circle.svg" width="22" height="24" align="top" alt=""> <strong>Follow anime</strong><br>
       Browse the Bangumi calendar, sync watched episodes and switch streams in the player. If a stream fails, the player tries another source.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="doc/readme/chat-centered-text.svg" width="22" align="middle" alt=""> <strong>Danmaku and subtitles</strong><br>
+      <img src="doc/readme/chat-centered-text.svg" width="22" height="22" align="top" alt=""> <strong>Danmaku and subtitles</strong><br>
       Load danmaku from Bilibili or DanDanPlay, read episode comments and use styled ASS/SSA subtitles with local videos.
     </td>
     <td width="50%" valign="top">
-      <img src="doc/readme/sparkle.svg" width="22" align="middle" alt=""> <strong>Quality and downloads</strong><br>
+      <img src="doc/readme/sparkle.svg" width="22" height="24" align="top" alt=""> <strong>Quality and downloads</strong><br>
       Upscale with Anime4K or choose a quality for offline playback. Download DASH streams, export video files or play torrents as they download.
     </td>
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="doc/readme/cloud.svg" width="22" align="middle" alt=""> <strong>Sync across devices</strong><br>
+      <img src="doc/readme/cloud.svg" width="22" height="24" align="top" alt=""> <strong>Sync across devices</strong><br>
       Merge records across devices with WebDAV. Review sync logs, resolve conflicts and manage restore points.
     </td>
     <td width="50%" valign="top">
-      <img src="doc/readme/chart-bar.svg" width="22" align="middle" alt=""> <strong>History and statistics</strong><br>
+      <img src="doc/readme/chart-bar.svg" width="22" height="24" align="top" alt=""> <strong>History and statistics</strong><br>
       Find past titles by name or ID. Compare time, trends and rankings for comics and anime separately.
     </td>
   </tr>
@@ -70,24 +70,30 @@ Android · iOS · Windows · macOS · Linux
 
 ## Screenshots
 
-Resume a comic or video from Home, or open your local library. Select any screenshot to see it at full size.
+Continue reading Hori-san and Miyamura-kun from Home on Windows, or pick another title from your history. Select any image to see it at full size.
 
-<a href="doc/readme/en-home.png"><img src="doc/readme/en-home.png" alt="Home and recent titles" width="100%"></a>
+<a href="doc/readme/en-home.png"><img src="doc/readme/en-home.png" alt="Windows Home and recent titles" width="100%"></a>
+
+From left to right, the Android library, the Windows reader in a narrow window and Android reading statistics.
 
 <p align="center">
-  <a href="doc/readme/en-books.png"><img src="doc/readme/en-books.png" alt="Local library" width="31%"></a>
-  <a href="doc/readme/en-page.png"><img src="doc/readme/en-page.png" alt="Comic reader" width="33.2%"></a>
-  <a href="doc/readme/en-time.png"><img src="doc/readme/en-time.png" alt="Reading statistics" width="31%"></a>
+  <a href="doc/readme/en-books.png"><img src="doc/readme/en-books.png" alt="Local library on Android" width="32.4%"></a>
+  <a href="doc/readme/en-page.png"><img src="doc/readme/en-page.png" alt="A color comic strip from Hori-san and Miyamura-kun" width="31.4%"></a>
+  <a href="doc/readme/en-time.png"><img src="doc/readme/en-time.png" alt="Weekly reading time and top titles" width="32.4%"></a>
 </p>
 
-Captured in the Windows app at different window widths. Covers, video and reading history are sample content.
-
 <details>
-<summary>See appearance and theme settings</summary>
+<summary>Explore, video playback and appearance settings</summary>
 
-<a href="doc/readme/en-theme.png"><img src="doc/readme/en-theme.png" alt="Appearance settings" width="100%"></a>
+<a href="doc/readme/en-discover.png"><img src="doc/readme/en-discover.png" alt="Web manga in Explore" width="100%"></a>
+
+<a href="doc/readme/en-spy.png"><img src="doc/readme/en-spy.png" alt="SPY×FAMILY opening theme Mixed Nuts with playback controls" width="100%"></a>
+
+<a href="doc/readme/en-theme.png"><img src="doc/readme/en-theme.png" alt="Dark mode and theme colors on Windows" width="100%"></a>
 
 </details>
+
+Captured on Windows and an Android emulator. The reader shows [Hori-san and Miyamura-kun by HERO](https://dka-hero.me/hm001_030/pict_com_004.html). The player shows the opening sequences of [Frieren: Beyond Journey’s End](https://frieren-anime.jp/) and [SPY×FAMILY](https://spy-family.net/). The library, playlist, danmaku and reading history are examples and are not bundled with the app.
 
 ## Download and install
 
