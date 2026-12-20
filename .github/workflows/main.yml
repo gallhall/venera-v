@@ -581,6 +581,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          # A release may finish after newer README changes have reached master.
+          ref: master
           persist-credentials: false
       - name: Fetch release notes metadata
         env:

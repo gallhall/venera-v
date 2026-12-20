@@ -1,0 +1,38 @@
+name: Sync Gitee READMEs
+on:
+  push:
+    branches: [master]
+    paths:
+      - README.md
+      - README.en.md
+      - 'doc/readme/**'
+      - assets/app_icon.png
+      - .github/scripts/gitee_release.py
+      - .github/workflows/gitee_readme.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    if: github.ref == 'refs/heads/master' && vars.GITEE_REPO != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: gitee-release
+      queue: max
+    steps:
+      # Resolve master after acquiring the same lock as the release mirror.
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install requests
+      - run: python3 .github/scripts/gitee_release.py --readmes-only
+        env:
+          GITEE_REPO: ${{ vars.GITEE_REPO }}
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}

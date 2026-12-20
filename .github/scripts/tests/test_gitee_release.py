@@ -3,7 +3,9 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
+
+import requests
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from gitee_release import MARKER, Mirror, render_body, rewrite_readme_for_gitee
@@ -59,6 +61,53 @@ class TextOnlyMirrorTest(unittest.TestCase):
         self.assertIn('[Local](./README.md) [External](//example.com/path)', out)
         self.assertIn('[Anchor](#快速上手)', out)
         self.assertIn('[Ext](https://example.com)', out)
+
+    def test_screenshot_only_change_updates_both_image_and_click_target(self):
+        raw = '<a href="doc/readme/zh-home.png"><img src="doc/readme/zh-home.png"></a> [Doc](doc/faq.md)'
+        old = rewrite_readme_for_gitee(raw, asset_ref="a" * 40)
+        new = rewrite_readme_for_gitee(raw, asset_ref="b" * 40)
+        self.assertNotEqual(old, new)
+        self.assertEqual(new.count("@" + "b" * 40 + "/doc/readme/zh-home.png"), 2)
+        self.assertIn("/blob/master/doc/faq.md", new)
+
+    @patch("gitee_release.time.sleep")
+    def test_readmes_only_rechecks_after_timeout_without_touching_releases(self, sleep):
+        self.mirror.asset_ref = "b" * 40
+        contents = {}
+        writes = []
+
+        def respond(method, path, **kwargs):
+            if path == "":
+                return {"default_branch": "main"}
+            self.assertIn(path, ("/contents/README.md", "/contents/README.en.md"))
+            if method == "GET":
+                self.assertEqual(kwargs["params"]["ref"], "main")
+                return {"sha": "old", "content": contents.get(path, "b2xk")}
+            self.assertEqual(method, "PUT")
+            self.assertEqual(kwargs["json"]["branch"], "main")
+            writes.append(path)
+            contents[path] = kwargs["json"]["content"]
+            if len(writes) == 1:
+                raise requests.Timeout()
+
+        self.mirror.request.side_effect = respond
+        with tempfile.TemporaryDirectory() as tmp:
+            for filename in ("README.md", "README.en.md"):
+                (Path(tmp) / filename).write_text('<img src="assets/app_icon.png">', encoding="utf-8")
+            self.mirror.sync_readmes_only(tmp)
+            self.mirror.sync_readmes_only(tmp)
+        sleep.assert_called_once()
+        self.assertEqual(writes, ["/contents/README.md", "/contents/README.en.md"])
+        for content in contents.values():
+            self.assertIn("@" + "b" * 40 + "/assets/app_icon.png", base64.b64decode(content).decode())
+
+    @patch("gitee_release.time.sleep")
+    def test_readmes_only_reports_persistent_failure(self, sleep):
+        self.mirror.request.side_effect = requests.ConnectionError()
+        with self.assertRaises(requests.ConnectionError):
+            self.mirror.sync_readmes_only(".")
+        self.assertEqual(self.mirror.request.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
 
     def test_syncs_readmes_when_changed_and_skips_when_current(self):
         with tempfile.TemporaryDirectory() as tmp:
