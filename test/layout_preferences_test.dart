@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +98,113 @@ void main() {
       expect(catalog.configured(settings), [ExploreCatalog.trending, key]);
       ComicSourceManager().remove(source.key);
       expect(ExploreCatalog([]).configured(settings), isEmpty);
+    },
+  );
+
+  testWidgets(
+    'wheel tabs keep diagonal gestures out of smooth vertical scrolling',
+    (tester) async {
+      final tabs = TabController(length: 2, vsync: const TestVSync());
+      final scroll = ScrollController();
+      addTearDown(tabs.dispose);
+      addTearDown(scroll.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: WheelTabBarView(
+            controller: tabs,
+            children: [
+              SmoothCustomScrollView(
+                controller: scroll,
+                slivers: const [
+                  SliverToBoxAdapter(child: SizedBox(height: 2400)),
+                ],
+              ),
+              const SizedBox(),
+            ],
+          ),
+        ),
+      );
+      final pointer = TestPointer(11, PointerDeviceKind.mouse);
+      await tester.sendEventToBinding(pointer.hover(const Offset(200, 200)));
+      await tester.sendEventToBinding(pointer.scroll(const Offset(2, 100)));
+      await tester.pumpAndSettle();
+      expect(scroll.offset, greaterThan(0));
+      final before = scroll.offset;
+      await tester.sendEventToBinding(pointer.scroll(const Offset(100, 20)));
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(scroll.offset, before);
+      expect(tabs.index, 1);
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'desktop horizontal wheel switches explore tabs once per gesture',
+    (tester) async {
+      final source = _Source();
+      source.explorePages.clear();
+      for (final name in ['New', 'Old', 'Popular']) {
+        source.explorePages.add(
+          ExplorePageData(
+            name,
+            ExplorePageType.multiPageComicList,
+            (page) async => const Res([], subData: 1),
+            null,
+            null,
+            null,
+          ),
+        );
+      }
+      appdata.settings['explore_pages'] = ['New', 'Old', 'Popular'];
+      appdata.settings['showBangumiTrendingInExplore'] = false;
+      ComicSourceManager().add(source);
+      addTearDown(() => ComicSourceManager().remove(source.key));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: NaviPane(
+              paneItems: [
+                PaneItemEntry(
+                  label: 'Explore',
+                  icon: Icons.home,
+                  activeIcon: Icons.home,
+                ),
+              ],
+              paneActions: const [],
+              pageBuilder: (_) => const ExplorePage(),
+              observer: NaviObserver(),
+              navigatorKey: GlobalKey<NavigatorState>(),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final view = find.byType(TabBarView);
+      final tabs = tester.widget<TabBarView>(view).controller!;
+      expect(tabs.length, 3);
+      final pointer = TestPointer(10, PointerDeviceKind.mouse);
+      await tester.sendEventToBinding(pointer.hover(tester.getCenter(view)));
+      Future<void> wheel(double dx, double dy, int ms) async {
+        await tester.sendEventToBinding(
+          pointer.scroll(Offset(dx, dy), timeStamp: Duration(milliseconds: ms)),
+        );
+        await tester.pump(const Duration(milliseconds: 20));
+      }
+
+      await wheel(100, 0, 100);
+      expect(tabs.index, 1);
+      await wheel(60, 0, 120);
+      await wheel(40, 0, 140);
+      await tester.pumpAndSettle();
+      expect(tabs.index, 1);
+      await wheel(12, 100, 600);
+      expect(tabs.offset, 0);
+      expect(tabs.index, 1);
+      await wheel(-100, 2, 1000);
+      await tester.pumpAndSettle();
+      expect(tabs.index, 0);
+      await tester.pumpWidget(const SizedBox());
     },
   );
 
