@@ -40,17 +40,23 @@ class TextOnlyMirrorTest(unittest.TestCase):
 
     def test_rewrite_readme_links_for_gitee(self):
         raw = (
-            '<img src="assets/app_icon.png">'
+            '<img src="assets/app_icon.png"><img src=".github/logo.png">'
             '<a href="doc/readme/zh-home.png">图</a>'
             '[English](README.en.md) [License](LICENSE) [Doc](doc/js_api.md) '
+            '[Dot](.github/workflows/main.yml) [Rel](./doc/faq.md) '
+            '[Local](./README.md) [External](//example.com/path) '
             '[Anchor](#快速上手) [Ext](https://example.com)'
         )
         out = rewrite_readme_for_gitee(raw, "gallhall/venera-v")
         self.assertIn('src="https://cdn.jsdelivr.net/gh/gallhall/venera-v@master/assets/app_icon.png"', out)
         self.assertIn('href="https://cdn.jsdelivr.net/gh/gallhall/venera-v@master/doc/readme/zh-home.png"', out)
+        self.assertIn('src="https://cdn.jsdelivr.net/gh/gallhall/venera-v@master/.github/logo.png"', out)
         self.assertIn('[English](README.en.md)', out)
         self.assertIn('[License](https://github.com/gallhall/venera-v/blob/master/LICENSE)', out)
         self.assertIn('[Doc](https://github.com/gallhall/venera-v/blob/master/doc/js_api.md)', out)
+        self.assertIn('[Dot](https://github.com/gallhall/venera-v/blob/master/.github/workflows/main.yml)', out)
+        self.assertIn('[Rel](https://github.com/gallhall/venera-v/blob/master/doc/faq.md)', out)
+        self.assertIn('[Local](./README.md) [External](//example.com/path)', out)
         self.assertIn('[Anchor](#快速上手)', out)
         self.assertIn('[Ext](https://example.com)', out)
 

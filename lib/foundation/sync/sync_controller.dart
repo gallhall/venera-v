@@ -4,14 +4,13 @@
 library;
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart' show Dio;
 import 'package:flutter/foundation.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/webdav_account.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/network/app_dio.dart' show RHttpAdapter;
 
@@ -81,17 +80,7 @@ class SyncController with ChangeNotifier {
   List<VaultChoice> get sourceChoices =>
       sourceSyncUnlocked ? _sourceChoices : const [];
 
-  String? get _profile {
-    final config = appdata.settings['webdav'];
-    if (config is! List ||
-        config.length != 3 ||
-        config.any((e) => e is! String)) {
-      return null;
-    }
-    return sha256
-        .convert(utf8.encode(jsonEncode(config.take(2).toList())))
-        .toString();
-  }
+  String? get _profile => webDavAccount(appdata.settings['webdav']);
 
   bool get sourceSyncEnabled =>
       _profile != null &&
@@ -493,7 +482,11 @@ class SyncController with ChangeNotifier {
     final local = AppVaultLocal();
     try {
       return await SyncService.withSourceSync(() async {
-        final file = '${App.dataPath}/source-sync-${_profile!}.db';
+        final file = sourceStorePath(
+          App.dataPath,
+          appdata.settings['webdav'] as List,
+          appdata.implicitData,
+        );
         final store = SourceVault.openStore(file);
         try {
           final issue =

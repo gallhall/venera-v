@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:venera/foundation/webdav_account.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/foundation/app.dart';
@@ -67,6 +69,89 @@ void main() {
   tearDown(() {
     DataSync.instance?.dispose();
     DataSync.instance = null;
+  });
+
+  group('WebDAV account upgrade', () {
+    late Map<String, dynamic> original;
+    setUp(() {
+      original = appdata.implicitData;
+      appdata.implicitData = {};
+    });
+    tearDown(() => appdata.implicitData = original);
+    test('normalization keeps other accounts and query values isolated', () {
+      final account = webDavAccount(['https://dav.invalid', 'user', 'pw']);
+      expect(webDavAccount(['https://dav.invalid///', 'user', 'new']), account);
+      expect(webDavAccount(['https://dav.invalid', 'other', 'pw']), isNot(account));
+      expect(
+        webDavAccount(['https://dav.invalid?base=a/', 'user', 'pw']),
+        isNot(webDavAccount(['https://dav.invalid?base=a', 'user', 'pw'])),
+      );
+      final state = <String, dynamic>{'pendingFullBackup': 'other'};
+      expect(migrateWebDavAccount(appdata.settings['webdav'], state), isFalse);
+      expect(state['pendingFullBackup'], 'other');
+      expect(webDavAccount([]), isNull);
+      expect(webDavAccount(['bad', null, 1]), isNull);
+    });
+
+    test('upgrade from 3.6.6 retries a pending backup', () async {
+      final old = sha256
+          .convert(utf8.encode(jsonEncode(['https://dav.invalid/', 'user'])))
+          .toString();
+      appdata.implicitData['webdavAutoSync'] = true;
+      appdata.implicitData['pendingFullBackup'] = old;
+      appdata.implicitData['fullBackupFingerprint'] = {
+        'account': old,
+        'digest': 'previous',
+      };
+      appdata.implicitData['lastFullBackupSuccess'] = {
+        'account': old,
+        'time': 123,
+      };
+      appdata.implicitData['pendingWebdavTempUploads'] = {
+        old: ['20806-5031.venera.0ac0953558c7.uploading'],
+      };
+      final s = DataSync.instance!;
+      final state = appdata.implicitData;
+      final key = s.accountScopeForTest!;
+      state['pendingWebdavTempUploads'][key] = [
+        '20806-5032.venera.111111111111.uploading',
+      ];
+      state['pendingWebdavTempUploads']['other'] = ['unrelated'];
+      expect(migrateWebDavAccount(appdata.settings['webdav'], state), isTrue);
+      expect(migrateWebDavAccount(appdata.settings['webdav'], state), isFalse);
+      expect(s.hasPendingBackup, isTrue);
+      expect(s.lastSuccess?.millisecondsSinceEpoch, 123);
+      expect(s.pendingTempsForTest(key), hasLength(2));
+      expect(state['pendingWebdavTempUploads']['other'], ['unrelated']);
+      expect(state['pendingWebdavTempUploads'].containsKey(old), isFalse);
+      expect(state['fullBackupFingerprint']['account'], key);
+      s.resume();
+      await Future<void>.delayed(Duration.zero);
+      expect(uploads, 1);
+    });
+    test('two-way sync retains automatic mode on slash edit', () {
+      final c = SyncController.forTest(enabled: true);
+      final old = sha256
+          .convert(utf8.encode(jsonEncode(['https://dav.invalid/', 'user'])))
+          .toString();
+      appdata.implicitData['automaticTwoWaySync'] = old;
+      final state = appdata.implicitData;
+      state['webdavSourceSync'] = old;
+      state['lastTwoWaySync'] = {
+        'profile': old,
+        'time': '2026-01-01T00:00:00Z',
+      };
+      migrateWebDavAccount(appdata.settings['webdav'], state);
+      expect(c.automatic, isTrue);
+      c.setConnection(['https://dav.invalid', 'user', 'pass']);
+      expect(c.automatic, isTrue);
+      expect(c.sourceSyncEnabled, isTrue);
+      expect(c.lastSuccess, isNotNull);
+      c.setConnection(['https://dav.invalid/other', 'user', 'pass']);
+      expect(c.automatic, isFalse);
+      expect(c.sourceSyncEnabled, isFalse);
+      c.dispose();
+    });
   });
 
   testWidgets('WebDAV masks the password and keeps edits when toggled', (
@@ -496,6 +581,9 @@ class InitFixture extends ComicSource {
       appdata.settings['webdav'] = ['https://dav-a.invalid/dir1', 'alice', 'p'];
       final scopeA = sync.accountScopeForTest!;
 
+      appdata.settings['webdav'] = ['https://dav-a.invalid/dir1/', 'alice', 'p'];
+      final scopeATrailingSlash = sync.accountScopeForTest!;
+
       appdata.settings['webdav'] = ['https://dav-b.invalid/dir1', 'alice', 'p'];
       final scopeOtherServer = sync.accountScopeForTest!;
 
@@ -505,6 +593,7 @@ class InitFixture extends ComicSource {
       appdata.settings['webdav'] = ['https://dav-a.invalid/dir2', 'alice', 'p'];
       final scopeOtherDir = sync.accountScopeForTest!;
 
+      expect(scopeATrailingSlash, scopeA);
       expect(
         {scopeA, scopeOtherServer, scopeOtherUser, scopeOtherDir},
         hasLength(4),

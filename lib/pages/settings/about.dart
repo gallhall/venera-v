@@ -217,7 +217,11 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
   }
 
   File? _file;
+  String? _digest;
   String? _message;
+
+  bool get _portable =>
+      Platform.isWindows && _file?.path.endsWith('.zip') == true;
 
   @override
   void dispose() {
@@ -230,6 +234,10 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
     final needsDownload = _file?.existsSync() != true;
     final token = needsDownload ? CancelToken() : null;
     setState(() {
+      if (needsDownload) {
+        _file = null;
+        _digest = null;
+      }
       _busy = true;
       _source = null;
       _probing = false;
@@ -244,19 +252,41 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
           cancelToken: token,
           preference: normalizeUpdateSource(appdata.settings['updateSource']),
           onSource: _sourceChanged,
+          onDigest: (digest) => _digest = digest,
           onProgress: _progress,
         );
         if (!mounted || token.isCancelled) return;
         setState(() => _download = null);
+        if (_portable) {
+          _message = 'Restart to update. Active downloads will be paused.'.tl;
+          return;
+        }
       }
       if (_file case final file?) {
-        await _openPackage(file);
+        if (_portable) {
+          if (!await restartPortable(file, _digest!, widget.update.version)) {
+            _message = 'Wait for WebDAV to finish, then try again.'.tl;
+          }
+        } else {
+          await _openPackage(file);
+        }
       } else {
         _message = 'An update package is unavailable for this device.'.tl;
       }
     } catch (e, s) {
       if (token?.isCancelled != true || token?.cancelError?.error != null) {
         Log.error('App Update', e, s);
+        if (_portable && token == null) {
+          if (e is FormatException) {
+            _file = null;
+            _message = 'Could not download the update. Try again.'.tl;
+          } else {
+            _message =
+                'Automatic update failed. Open the folder to extract the ZIP manually.'
+                    .tl;
+          }
+          return;
+        }
         _message = token != null && _download != null
             ? 'Could not download the update. Try again.'.tl
             : 'Could not open the update package. Try again.'.tl;
@@ -325,6 +355,8 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
     final percent = _percent;
     final action = file == null
         ? 'Download update'
+        : _portable
+        ? 'Restart and update'
         : Platform.isIOS
         ? 'Share update package'
         : Platform.isAndroid
@@ -365,6 +397,8 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
             ],
             if (_busy) ...[
               const SizedBox(height: 12),
+              if (!downloading && _portable)
+                Text('Verifying and extracting the update…'.tl),
               if (downloading && _probing)
                 Text('Selecting the fastest download source…'.tl),
               if (downloading && _source != null)
@@ -390,7 +424,12 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                     },
               child: Text('Cancel'.tl),
             ),
-          if (!_busy)
+          if (!_busy && _portable)
+            TextButton(
+              onPressed: () => _openExternal(file!.parent.uri),
+              child: Text('Open folder'.tl),
+            )
+          else if (!_busy)
             TextButton(
               onPressed: () async {
                 if (!await _openExternal(widget.update.releasePage) &&

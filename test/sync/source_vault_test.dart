@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart' show sha256;
+import 'package:venera/foundation/webdav_account.dart';
 import 'package:dio/dio.dart' show Dio;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/foundation/animeko/animeko_source.dart';
@@ -100,6 +102,27 @@ void main() {
     }
     stores.clear();
     temp.deleteSync(recursive: true);
+  });
+
+  test('slash migration retains the active vault and both device identities', () {
+    final config = ['https://dav.invalid/folder/', 'alice', 'pw'];
+    final old = sha256.convert(utf8.encode(jsonEncode(config.take(2).toList())));
+    final legacy = SourceVault.openStore('${temp.path}/source-sync-$old.db');
+    final device = legacy.identity.deviceId;
+    legacy.setMeta('pending-test', 'kept');
+    legacy.dispose();
+    final state = <String, dynamic>{};
+    final other = SourceVault.openStore(sourceStorePath(temp.path, config, state));
+    stores.add(other);
+    expect(other.identity.deviceId, isNot(device));
+    expect(migrateWebDavAccount(config, state, directory: temp.path), isTrue);
+    config[0] = 'https://dav.invalid/folder';
+    expect(migrateWebDavAccount(config, state, directory: temp.path), isFalse);
+    final reopened = SourceVault.openStore(sourceStorePath(temp.path, config, state));
+    stores.add(reopened);
+    expect(reopened.identity.deviceId, device);
+    expect(reopened.meta('pending-test'), 'kept');
+    expect(other.meta('pending-test'), isNull);
   });
 
   SourceVault node(

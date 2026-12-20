@@ -34,6 +34,7 @@ import 'package:venera/pages/sync_page.dart';
 import 'package:venera/pages/video/danmaku_icon.dart';
 import 'package:venera/pages/video/video_test_page.dart';
 import 'package:venera/utils/app_update.dart';
+import 'package:venera/utils/portable_update.dart';
 import 'package:venera/utils/data.dart';
 import 'package:venera/utils/data_sync.dart';
 import 'package:venera/utils/io.dart';
