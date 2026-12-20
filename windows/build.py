@@ -4,6 +4,7 @@ import re
 import sys
 import urllib.request
 from pathlib import Path
+from portable_package import package_portable
 
 # Build-time credentials, written by CI from repository secrets.
 DEFINES = (["--dart-define-from-file=dart_defines.json"]
@@ -45,13 +46,8 @@ if os.getenv("GITHUB_ACTIONS") == "true":
 else:
     subprocess.run(command, shell=True, check=True)
 
-if os.path.exists("build/app-windows.zip"):
-    os.remove("build/app-windows.zip")
-
 version = str.split(str.split(content, 'version: ')[1], '+')[0]
-
-subprocess.run(["tar", "-a", "-c", "-f", f"build/windows/Venera-V-{version}-windows.zip", "-C", "build/windows/x64/runner/Release", "*"]
-               , shell=True, check=True)
+package_portable(Path("build/windows"), version)
 
 issContent = ""
 file = open('windows/build.iss', 'r')

@@ -12,6 +12,7 @@ import 'package:venera/utils/init.dart';
 import 'package:venera/utils/io.dart';
 
 import 'animeko/rss_preferences.dart';
+import 'webdav_account.dart';
 
 export 'package:venera/foundation/reader_settings.dart';
 
@@ -238,7 +239,10 @@ class Appdata with Init {
     if (needsSave || rss || kept) {
       await saveData(false);
     }
-    if (rss || kept) {
+    final migrated = migrateWebDavAccount(
+      settings['webdav'], implicitData, directory: dataPath,
+    );
+    if (rss || kept || migrated) {
       writeImplicitData();
     }
   }

@@ -46,19 +46,19 @@ def rewrite_readme_for_gitee(text, github_repo=DEFAULT_GITHUB_REPO, branch="mast
     blob_base = f"https://github.com/{github_repo}/blob/{branch}/"
 
     def is_relative(target):
-        return bool(target) and not target.startswith(("http://", "https://", "#", "mailto:"))
+        return bool(target) and not target.startswith(("//", "#")) and not re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*:", target)
 
     def replace_html_attr(match):
         attr, quote, target = match.groups()
         if not is_relative(target):
             return match.group(0)
-        return f"{attr}={quote}{cdn_base}{target.lstrip('./')}{quote}"
+        return f"{attr}={quote}{cdn_base}{target.removeprefix('./')}{quote}"
 
     def replace_md_link(match):
         prefix, target, suffix = match.groups()
-        if not is_relative(target) or target in README_FILES:
+        if not is_relative(target) or target.removeprefix('./') in README_FILES:
             return match.group(0)
-        return f"{prefix}{blob_base}{target.lstrip('./')}{suffix}"
+        return f"{prefix}{blob_base}{target.removeprefix('./')}{suffix}"
 
     updated = re.sub(r'\b(src|href)=(["\'])([^"\']+)\2', replace_html_attr, text)
     updated = re.sub(r'(\]\()([^)#]+)(#?[^)]*\))', replace_md_link, updated)

@@ -13,6 +13,7 @@ import 'package:venera/network/app_dio.dart';
 import 'package:venera/pages/auth_page.dart';
 import 'package:venera/pages/main_page.dart';
 import 'package:venera/utils/io.dart';
+import 'package:venera/utils/portable_update.dart';
 import 'package:venera/utils/data_sync.dart';
 import 'package:window_manager/window_manager.dart';
 import 'components/components.dart';
@@ -40,6 +41,7 @@ void main(List<String> args) {
       await launcherIcons.initialize();
       runApp(const MyApp());
       WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
+        if (Platform.isWindows) confirmPortableStartup();
         Log.info("Startup", Log.startedMessage);
       });
       if (App.isDesktop) {

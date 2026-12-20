@@ -16,6 +16,7 @@ class _Update extends Fake implements AppUpdate {
   late Completer<String?> notes;
   late CancelToken notesToken;
   int downloads = 0;
+  File? package;
 
   @override
   Future<String?> loadReleaseNotes(CancelToken token) {
@@ -31,9 +32,11 @@ class _Update extends Fake implements AppUpdate {
     required ProgressCallback onProgress,
     String preference = 'auto',
     SourceChanged? onSource,
+    void Function(String)? onDigest,
   }) async {
     downloads++;
-    return null;
+    onDigest?.call('digest');
+    return package;
   }
 }
 
@@ -49,6 +52,18 @@ void main() {
   Widget dialog(_Update update) => MaterialApp(
     home: Scaffold(body: AppUpdateDialog(update, const ['package'])),
   );
+
+  testWidgets('portable download waits for an explicit restart', (tester) async {
+    final update = _Update()..package = File('Venera-V-3.4.7-windows.zip');
+    await tester.pumpWidget(dialog(update));
+    update.notes.complete(null);
+    await tester.tap(find.text('Download update'));
+    await tester.pumpAndSettle();
+    expect(find.text('Restart and update'), findsOneWidget);
+    expect(find.text('Open folder'), findsOneWidget);
+    expect(update.downloads, 1);
+    expect(tester.takeException(), isNull);
+  }, skip: !Platform.isWindows);
 
   testWidgets('notes retry and scroll without hiding download', (tester) async {
     tester.view.devicePixelRatio = 1;

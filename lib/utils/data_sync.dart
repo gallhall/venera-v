@@ -1,13 +1,12 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:crypto/crypto.dart';
 import 'package:venera/foundation/app_caches.dart';
 import 'package:flutter/foundation.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/components/window_frame.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/webdav_account.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/favorites.dart';
 import 'package:venera/foundation/log.dart';
@@ -176,13 +175,9 @@ class DataSync with ChangeNotifier {
     super.dispose();
   }
 
-  String? get _account {
-    final config = _validateConfig();
-    if (config == null || config.isEmpty) return null;
-    return sha256
-        .convert(utf8.encode(jsonEncode(config.take(2).toList())))
-        .toString();
-  }
+  String? get _account => webDavAccount(appdata.settings['webdav']);
+
+  bool get busy => _active != null;
 
   bool get hasPendingBackup =>
       isEnabled &&
@@ -470,7 +465,8 @@ class DataSync with ChangeNotifier {
       final bytes = await data.readAsBytes();
       if (generation != _restoreGeneration ||
           SyncService.restoringBackup ||
-          !listEquals(config, _validateConfig()) ||
+          account != _account ||
+          config[2] != _validateConfig()?[2] ||
           (automatic && !hasPendingBackup)) {
         return false;
       }

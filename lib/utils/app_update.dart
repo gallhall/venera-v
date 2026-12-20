@@ -268,6 +268,7 @@ class AppUpdate {
     required ProgressCallback onProgress,
     String preference = 'auto',
     SourceChanged? onSource,
+    void Function(String)? onDigest,
   }) async {
     final client = _client();
     try {
@@ -278,6 +279,7 @@ class AppUpdate {
       );
       final asset = selectAsset(release, packageNames);
       if (asset == null) return null;
+      onDigest?.call(asset._sha256);
 
       final cache = Directory(p.join(App.cachePath, 'app_updates'));
       await cache.create(recursive: true);
@@ -331,6 +333,12 @@ class AppUpdate {
             entry.path != installer.path &&
             (await entry.stat()).modified.isBefore(cutoff)) {
           await entry.deleteIgnoreError();
+        } else if (entry is Directory &&
+            p.basename(entry.path).startsWith('portable-') &&
+            (await entry.stat()).modified.isBefore(cutoff) &&
+            await File(p.join(entry.path, 'portable-update.exe')).exists()) {
+          // The detached helper cannot remove its own executable on Windows.
+          await entry.deleteIgnoreError(recursive: true);
         }
       }
     } on FileSystemException {
