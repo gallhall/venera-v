@@ -70,6 +70,23 @@ class TextOnlyMirrorTest(unittest.TestCase):
         self.assertEqual(new.count("@" + "b" * 40 + "/doc/readme/zh-home.png"), 2)
         self.assertIn("/blob/master/doc/faq.md", new)
 
+    def test_markdown_screenshots_use_pinned_urls_for_preview_and_full_size(self):
+        raw = (
+            '![首页](./doc/readme/zh-home.png "首页") '
+            '[![Reader](doc/readme/en-page.png)](./doc/readme/en-page.png#full) '
+            '[![Badge](https://img.shields.io/example)](LICENSE) '
+            '[English](README.en.md) ![External](//example.com/icon.png)'
+        )
+        for ref in ("a" * 40, "b" * 40):
+            cdn = f"https://cdn.jsdelivr.net/gh/gallhall/venera-v@{ref}/doc/readme/"
+            self.assertEqual(
+                rewrite_readme_for_gitee(raw, asset_ref=ref),
+                f'![首页]({cdn}zh-home.png "首页") '
+                f'[![Reader]({cdn}en-page.png)]({cdn}en-page.png#full) '
+                '[![Badge](https://img.shields.io/example)](https://github.com/gallhall/venera-v/blob/master/LICENSE) '
+                '[English](README.en.md) ![External](//example.com/icon.png)',
+            )
+
     @patch("gitee_release.time.sleep")
     def test_readmes_only_rechecks_after_timeout_without_touching_releases(self, sleep):
         self.mirror.asset_ref = "b" * 40
@@ -107,7 +124,7 @@ class TextOnlyMirrorTest(unittest.TestCase):
         with self.assertRaises(requests.ConnectionError):
             self.mirror.sync_readmes_only(".")
         self.assertEqual(self.mirror.request.call_count, 3)
-        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(sleep.call_args_list, [call(5), call(10)])
 
     def test_syncs_readmes_when_changed_and_skips_when_current(self):
         with tempfile.TemporaryDirectory() as tmp:
