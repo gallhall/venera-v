@@ -102,6 +102,13 @@ class _SmoothScrollProviderState extends State<SmoothScrollProvider> {
           return;
         }
         if (pointerSignal is PointerScrollEvent) {
+          // Smooth scrolling animates directly, outside the signal resolver.
+          if (HorizontalWheelTabSwitcher.isHorizontalScroll(
+            pointerSignal.scrollDelta,
+          )) {
+            final tabs = context.findAncestorWidgetOfExactType<WheelTabBarView>();
+            if (tabs != null && tabs.controller.length > 1) return;
+          }
           if (HardwareKeyboard.instance.isShiftPressed) {
             return;
           }

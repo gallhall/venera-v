@@ -58,6 +58,7 @@ part 'menu.dart';
 part 'message.dart';
 part 'navigation_bar.dart';
 part 'scroll.dart';
+part 'wheel_tab_bar_view.dart';
 part 'select.dart';
 part 'sub_page.dart';
 part 'comic.dart';
