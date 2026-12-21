@@ -1,0 +1,151 @@
+import 'dart:convert';
+import 'dart:ffi';
+
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:venera/utils/app_update.dart';
+
+const mirror = 'https://mirror.example';
+const github = 'api.github.com';
+const cdn = 'cdn.jsdelivr.net';
+
+Map<String, dynamic> release(String version, [String body = 'notes']) {
+  final build = version.replaceAll('.', '');
+  final app = AppUpdate.fromPubspec('version: $version+$build', '0.0.0')!;
+  final names = {
+    for (final abi in Abi.values) ...app.packageNames(abi),
+    ...app.packageNames(Abi.windowsX64, portable: true),
+    ...app.packageNames(Abi.linuxX64, arch: true),
+  };
+  expect(names, hasLength(11));
+  return {
+    'tag_name': 'v$version',
+    'draft': false,
+    'prerelease': false,
+    'body': body,
+    'assets': [
+      for (final name in names)
+        <String, dynamic>{
+          'name': name,
+          'size': 123,
+          'state': 'uploaded',
+          'digest': 'sha256:${'a' * 64}',
+          'browser_download_url':
+              'https://github.com/gallhall/venera-v/releases/download/v$version/$name',
+        },
+    ],
+  };
+}
+
+void main() {
+  late Dio client;
+  late Map<String, Object> responses;
+  late List<RequestOptions> requests;
+  setUp(() {
+    responses = {};
+    requests = [];
+    client = Dio();
+    client.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (req, handler) {
+          requests.add(req);
+          final data = responses[req.uri.host];
+          if (data == 'timeout') return;
+          if (data == null) {
+            handler.reject(DioException(requestOptions: req));
+            return;
+          }
+          handler.resolve(
+            Response(
+              requestOptions: req,
+              data: data is String ? data : jsonEncode(data),
+              statusCode: 200,
+            ),
+          );
+        },
+      ),
+    );
+  });
+  tearDown(() => client.close(force: true));
+
+  Future<AppUpdate?> check({bool manual = false}) => AppUpdate.checkSources(
+    client,
+    '3.6.9',
+    mirror: mirror,
+    manual: manual,
+    timeout: const Duration(milliseconds: 400),
+  );
+
+  test(
+    'manual lookup prefers newest complete release and reuses its metadata',
+    () async {
+      responses = {
+        'mirror.example': release('3.6.9'),
+        github: release('3.7.0', 'origin'),
+        cdn: release('3.6.8'),
+      };
+      final result = (await check(manual: true))!;
+      expect(result.version, '3.7.0');
+      expect(result.buildNumber, '370');
+      expect(requests.map((r) => r.uri.host), unorderedEquals(responses.keys));
+      expect(
+        requests.every((r) => r.headers['Cache-Control'] == 'no-cache'),
+        isTrue,
+      );
+      expect(
+        result.releaseNotes(await result.releaseFor(client, CancelToken())),
+        'origin',
+      );
+      expect(requests, hasLength(3));
+    },
+  );
+
+  test(
+    'mirror wins ties and an unresponsive endpoint cannot block it',
+    () async {
+      responses = {
+        'mirror.example': release('3.7.0', 'mirror'),
+        github: release('3.7.0'),
+        cdn: 'timeout',
+      };
+      final result = (await check())!;
+      expect(
+        result.releaseNotes(await result.releaseFor(client, CancelToken())),
+        'mirror',
+      );
+      expect(requests, hasLength(3));
+    },
+  );
+
+  test('CDN works alone despite an invalid response and an outage', () async {
+    responses = {'mirror.example': '<html>', cdn: release('3.7.0')};
+    expect((await check())?.version, '3.7.0');
+  });
+
+  test('only a complete current version means no update', () async {
+    for (final data in [null, '[]', release('3.6.8')]) {
+      if (data != null) responses[github] = data;
+      await expectLater(check(), throwsFormatException);
+    }
+    responses[github] = release('3.6.9');
+    expect(await check(), isNull);
+  });
+
+  test(
+    'draft, prerelease, incomplete or invalid installer cannot win',
+    () async {
+      for (final data in [
+        release('3.7.1')..['draft'] = true,
+        release('3.7.1')..['prerelease'] = true,
+        release('3.7.1')..['assets'].removeLast(),
+        release('3.7.1')..['assets'][0]['digest'] = null,
+        release(
+          '3.7.1',
+        )..['assets'][0]['browser_download_url'] = 'https://other.test/app.apk',
+      ]) {
+        responses = {github: data, cdn: release('3.7.0')};
+        expect((await check())?.version, '3.7.0');
+      }
+    },
+  );
+}

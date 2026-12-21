@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:ffi' show Abi;
 
 import 'package:crypto/crypto.dart';
@@ -24,12 +26,10 @@ export 'update_download.dart'
 
 const _repository = 'gallhall/venera-v';
 
-/// pubspec.yaml of master, through jsDelivr.
-///
-/// CI writes a version into master only after the installers of its release
-/// are uploaded, so the version here can always be installed.
-const latestPubspecUrl =
-    'https://cdn.jsdelivr.net/gh/$_repository@master/pubspec.yaml';
+const _githubLatest =
+    'https://api.github.com/repos/$_repository/releases/latest';
+const _cdnMetadata =
+    'https://cdn.jsdelivr.net/gh/$_repository@master/update.json';
 
 class AppUpdate {
   AppUpdate._(this.version, this.buildNumber);
@@ -52,21 +52,102 @@ class AppUpdate {
     return AppUpdate._(match[1]!, match[2]!);
   }
 
-  static Future<AppUpdate?>? _pendingCheck;
+  // A manual check never joins a startup request using cached HTTP responses.
+  static final _checks = <bool, Future<AppUpdate?>>{};
 
-  static Future<AppUpdate?> check() =>
-      _pendingCheck ??= _check().whenComplete(() => _pendingCheck = null);
+  static Future<AppUpdate?> check({bool manual = false}) =>
+      _checks.putIfAbsent(manual, () async {
+        final client = _client();
+        try {
+          return await checkSources(client, App.version, manual: manual);
+        } finally {
+          client.close(force: true);
+          _checks.remove(manual);
+        }
+      });
 
-  static Future<AppUpdate?> _check() async {
-    final client = AppDio(
-      BaseOptions(receiveTimeout: const Duration(seconds: 20)),
-    );
-    try {
-      final res = await client.get<String>(latestPubspecUrl);
-      return fromPubspec(res.data ?? '', App.version);
-    } finally {
-      client.close();
+  // A release exists before the build jobs finish. Require the same artifacts
+  // as check_release_assets.sh, each with its own trusted URL and SHA-256.
+  static AppUpdate? _published(Map<String, dynamic> data) {
+    final tag = data['tag_name'];
+    if (tag is! String || !RegExp(r'^v[1-9]\d{0,6}\.\d\.\d$').hasMatch(tag)) {
+      return null;
     }
+    final version = tag.substring(1);
+    final update = AppUpdate._(version, version.replaceAll('.', ''));
+    final names = {
+      for (final abi in Abi.values) ...update.packageNames(abi),
+      ...update.packageNames(Abi.windowsX64, portable: true),
+      ...update.packageNames(Abi.linuxX64, arch: true),
+    };
+    if (!names.every((name) => update.selectAsset(data, [name]) != null)) {
+      return null;
+    }
+    return update;
+  }
+
+  @visibleForTesting
+  static Future<AppUpdate?> checkSources(
+    Dio client,
+    String current, {
+    bool manual = false,
+    String mirror = mirrorBaseUrl,
+    Duration timeout = const Duration(seconds: 6),
+  }) async {
+    Future<AppUpdate?> probe(String url) async {
+      final token = CancelToken();
+      try {
+        final response = await client
+            .get<String>(
+              url,
+              cancelToken: token,
+              options: Options(
+                responseType: ResponseType.plain,
+                receiveTimeout: timeout,
+                headers: {
+                  'Accept': 'application/json',
+                  if (manual) 'Cache-Control': 'no-cache',
+                },
+              ),
+            )
+            .timeout(timeout);
+        final data = jsonDecode(response.data ?? '');
+        if (data is! Map<String, dynamic>) return null;
+        final update = _published(data);
+        if (update == null) return null;
+        // Keep the verified snapshot for notes and download, even when the
+        // provider that was tried first is behind or becomes unavailable.
+        if (url == _githubLatest) {
+          update._githubRelease = data;
+        } else {
+          update._cdnRelease = data;
+        }
+        return update;
+      } on TimeoutException {
+        token.cancel();
+        return null;
+      } on DioException {
+        return null;
+      } on FormatException {
+        return null;
+      }
+    }
+
+    final results = await Future.wait([
+      if (validMirror(mirror)) probe('$mirror/update.json'),
+      probe(_githubLatest),
+      probe(_cdnMetadata),
+    ]);
+    AppUpdate? best;
+    for (final candidate in results.whereType<AppUpdate>()) {
+      if (best == null || compareVersion(candidate.version, best.version)) {
+        best = candidate;
+      }
+    }
+    if (best == null || compareVersion(current, best.version)) {
+      throw const FormatException('No current, complete release metadata');
+    }
+    return best.version == current ? null : best;
   }
 
   /// Matches the installer names checked by CI before publishing a release.
@@ -186,7 +267,7 @@ class AppUpdate {
   Map<String, dynamic>? _githubRelease;
   Map<String, dynamic>? _cdnRelease;
 
-  Dio _client() {
+  static Dio _client() {
     // The app's optional insecure TLS setting must never apply to installers.
     const timeout = Duration(seconds: 15);
     return Dio(BaseOptions(receiveTimeout: timeout))
@@ -207,11 +288,11 @@ class AppUpdate {
     if (cancelToken.cancelError case final error?) throw error;
     if (_githubRelease case final release?) return release;
     final origin = mirrorOrigin ?? mirrorBaseUrl;
-    if (useCdn ?? validMirror(origin)) {
+    if (useCdn ?? (validMirror(origin) || _cdnRelease != null)) {
       if (_cdnRelease == null) {
         final metadataUrls = [
           if (validMirror(origin)) '$origin/update.json',
-          'https://cdn.jsdelivr.net/gh/$_repository@master/update.json',
+          _cdnMetadata,
         ];
         for (final metadataUrl in metadataUrls) {
           try {
@@ -277,7 +358,9 @@ class AppUpdate {
       );
       final asset = selectAsset(release, names);
       if (asset == null) return null;
-      final cached = File(p.join(App.cachePath, UpdatePackageCache.folder, asset.name));
+      final cached = File(
+        p.join(App.cachePath, UpdatePackageCache.folder, asset.name),
+      );
       if (!await cached.exists() || !await asset.matches(cached)) return null;
       return (file: cached, digest: asset._sha256);
     } finally {

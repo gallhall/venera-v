@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 from enum import Enum, auto
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -279,6 +280,74 @@ def refresh_cdn(repository, expected, budget, *, master_advanced=False):
         ) from error
 
 
+def manifest(body, tag):
+    """Compare only installer fields used by the app, independent of order."""
+    try:
+        data = json.loads(body)
+        if (data["tag_name"] != tag or data["draft"] is not False
+                or data["prerelease"] is not False):
+            return None
+        assets = {}
+        for item in data["assets"]:
+            if (item["state"] != "uploaded" or not isinstance(item["size"], int)
+                    or item["size"] <= 0 or not re.fullmatch(r"sha256:[a-fA-F0-9]{64}", item["digest"])):
+                return None
+            assets[item["name"]] = (item["size"], item["digest"], item["browser_download_url"])
+        return assets if len(assets) >= 11 else None
+    except (ValueError, TypeError, KeyError):
+        return None
+
+
+def verify_sources(repository, tag, published, mirror):
+    """Check the actual client URLs, not a cache-busted variant."""
+    budget = Budget(seconds=240)
+    path = f"/gh/{repository}@master/update.json"
+    upstream = f"https://raw.githubusercontent.com/{repository}/master/update.json"
+    for delay in (0, 10, 20, 30):
+        if delay:
+            budget.sleep(delay)
+        result = request(upstream, budget)
+        if result.status == "HTTP 200" and manifest(result.body, tag) == published:
+            break
+    else:
+        raise RefreshError("GitHub master/update.json does not match the published release")
+
+    accepted, _, status = check_purge(request(f"https://purge.jsdelivr.net{path}", budget), path)
+    print(("" if accepted else "::warning::") + f"Metadata purge: {status}", flush=True)
+    pending = {
+        "GitHub latest": f"https://api.github.com/repos/{repository}/releases/latest",
+        "jsDelivr": f"https://cdn.jsdelivr.net{path}",
+    }
+    if mirror:
+        if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]+)?", mirror):
+            raise RefreshError("Invalid update mirror origin")
+        pending["Cloudflare"] = f"{mirror}/update.json"
+    for delay in (0, 15, 30, 45):
+        if delay:
+            budget.sleep(delay)
+        for label, url in list(pending.items()):
+            response = request(url, budget)
+            if response.status == "HTTP 200" and manifest(response.body, tag) == published:
+                print(f"{label} verified {tag}, {len(published)} installers", flush=True)
+                del pending[label]
+            else:
+                print(f"{label} not synchronized ({response.status})", flush=True)
+        if not pending:
+            break
+
+    # Older clients retry Gcore on a connection failure. Its separate cache
+    # may lag even after the public purge succeeds.
+    legacy_budget = Budget(seconds=45)
+    for filename in ("pubspec.yaml", "update.json"):
+        response = request(f"https://gcore.jsdelivr.net/gh/{repository}@master/{filename}", legacy_budget)
+        matches = (response.version() == release_version(tag) if filename == "pubspec.yaml"
+                   else manifest(response.body, tag) == published)
+        if response.status != "HTTP 200" or not matches:
+            print(f"::warning::Legacy Gcore {filename} has not synchronized to {tag}")
+    if pending:
+        raise RefreshError("Update endpoints not synchronized: " + ", ".join(pending))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("repo", type=Path)
@@ -292,12 +361,25 @@ def main():
     budget = Budget()
     try:
         expected = release_version(args.tag)
+        if args.metadata:
+            published = manifest(args.metadata.read_text(encoding="utf-8"), args.tag)
+            if published is None:
+                raise RefreshError("Invalid or incomplete release metadata")
         update = update_master(args.repo, args.tag, expected, budget, args.metadata)
         if update is not MasterUpdate.SUPERSEDED:
-            refresh_cdn(
-                args.repository, expected, budget,
-                master_advanced=update is MasterUpdate.ADVANCED,
-            )
+            # A legacy pubspec cache failure must not prevent the current
+            # clients' manifest purge and verification.
+            try:
+                refresh_cdn(
+                    args.repository, expected, budget,
+                    master_advanced=update is MasterUpdate.ADVANCED,
+                )
+            finally:
+                if args.metadata:
+                    verify_sources(
+                        args.repository, args.tag, published,
+                        os.environ.get("UPDATE_MIRROR_URL", ""),
+                    )
     except (RefreshError, ValueError) as error:
         parser.exit(
             1, f"::error::Installers were published. Update metadata failed: {error}\n"

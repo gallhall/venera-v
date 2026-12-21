@@ -136,14 +136,24 @@ Future<void> checkUpdateUi([
   bool showMessageIfNoUpdate = true,
   bool delay = false,
 ]) async {
+  final cached = updateTask.update;
+  bool changed() =>
+      updateTask.update != cached ||
+      updateTask.installing ||
+      updateTask.running ||
+      updateTask._clearingPackages;
   try {
-    final cached = updateTask.update;
-    if (cached != null &&
-        (showMessageIfNoUpdate || !updateTask.ready || updateTask.installing)) {
+    if (cached != null && (updateTask.running || updateTask.installing)) {
       if (showMessageIfNoUpdate) await showUpdateStatus();
       return;
     }
-    final update = await AppUpdate.check();
+    final update = await AppUpdate.check(manual: showMessageIfNoUpdate);
+    if (changed()) return;
+    if (cached != null &&
+        (update == null || !compareVersion(update.version, cached.version))) {
+      if (showMessageIfNoUpdate) await showUpdateStatus();
+      return;
+    }
     if (update == null) {
       if (showMessageIfNoUpdate) {
         App.rootContext.showMessage(message: 'No new version available'.tl);
@@ -151,18 +161,9 @@ Future<void> checkUpdateUi([
       return;
     }
     if (delay) await Future<void>.delayed(const Duration(seconds: 2));
-    if (_showingUpdateDialog ||
-        updateTask.update != cached ||
-        updateTask.installing ||
-        (cached != null && !compareVersion(update.version, cached.version))) {
-      return;
-    }
+    if (_showingUpdateDialog || changed()) return;
     final packages = await update.devicePackages();
-    if (_showingUpdateDialog ||
-        updateTask.update != cached ||
-        updateTask.installing) {
-      return;
-    }
+    if (_showingUpdateDialog || changed()) return;
     if (cached != null) {
       if (packages.isEmpty) return;
       updateTask.clear();
@@ -170,6 +171,9 @@ Future<void> checkUpdateUi([
     await _presentRelease(update, packages, automatic: !showMessageIfNoUpdate);
   } catch (e, s) {
     Log.error('Check Update', e, s);
+    if (showMessageIfNoUpdate && cached != null && !changed()) {
+      await showUpdateStatus();
+    }
     if (showMessageIfNoUpdate) {
       App.rootNavigatorKey.currentContext?.showMessage(
         message: 'Could not check for updates. Try again.'.tl,
