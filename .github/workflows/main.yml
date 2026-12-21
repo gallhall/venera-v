@@ -613,7 +613,7 @@ jobs:
     concurrency:
       group: release-update-metadata
       queue: max
-    timeout-minutes: 12
+    timeout-minutes: 17
     permissions:
       contents: write
     steps:
@@ -625,9 +625,7 @@ jobs:
         with:
           ref: refs/heads/master
           path: repo
-      - name: Cache release notes and installer checksums for jsDelivr
-        if: vars.UPDATE_MIRROR_URL != '' || vars.GITEE_REPO != ''
-        continue-on-error: true
+      - name: Prepare release metadata for update checks
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -636,7 +634,3 @@ jobs:
           mv metadata.tmp update.json
       - name: Publish and verify the update version
         run: python3 release/.github/scripts/refresh_release_version.py repo "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" --metadata update.json
-      - name: Refresh cached installer checksums
-        if: vars.UPDATE_MIRROR_URL != '' || vars.GITEE_REPO != ''
-        continue-on-error: true
-        run: curl -fsS --max-time 20 "https://purge.jsdelivr.net/gh/$GITHUB_REPOSITORY@master/update.json"

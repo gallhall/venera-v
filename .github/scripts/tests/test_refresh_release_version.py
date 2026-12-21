@@ -41,6 +41,50 @@ def purge_response(*, providers=None, status="finished", throttled=False):
     }))
 
 
+class MetadataVerificationTest(unittest.TestCase):
+    def setUp(self):
+        self.release = json.loads((Path(__file__).resolve().parents[3] / "update.json").read_text(encoding="utf-8"))
+        self.tag = self.release["tag_name"]
+        self.expected = refresh.manifest(json.dumps(self.release), self.tag)
+        self.assertIsNotNone(self.expected)
+
+    def test_rejects_wrong_release_partial_set_and_missing_digest(self):
+        self.assertIsNone(refresh.manifest(json.dumps(self.release), "v0.0.1"))
+        self.release["assets"][0]["digest"] = None
+        self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
+        self.release["assets"] = self.release["assets"][1:4]
+        self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
+
+    def test_late_mirror_retries_and_stale_legacy_endpoint_warns(self):
+        calls = []
+        def get(url, budget):
+            calls.append(url)
+            if "purge.jsdelivr.net" in url:
+                return refresh.Response("HTTP 429")
+            if "gcore." in url or ("mirror.example" in url and calls.count(url) == 1):
+                return refresh.Response("HTTP 200", "{}")
+            return refresh.Response("HTTP 200", json.dumps(self.release))
+
+        output = StringIO()
+        with patch.object(refresh, "request", get), patch.object(refresh.Budget, "sleep"), redirect_stdout(output):
+            refresh.verify_sources(REPOSITORY, self.tag, self.expected, "https://mirror.example")
+        self.assertEqual(calls.count("https://mirror.example/update.json"), 2)
+        self.assertIn("::warning::Legacy Gcore pubspec.yaml", output.getvalue())
+        self.assertIn("::warning::Legacy Gcore update.json", output.getvalue())
+
+    def test_wrong_hash_cannot_pass_on_a_matching_tag(self):
+        def get(url, budget):
+            if "api.github.com" in url:
+                changed = json.loads(json.dumps(self.release))
+                changed["assets"][0]["digest"] = "sha256:" + "0" * 64
+                return refresh.Response("HTTP 200", json.dumps(changed))
+            return refresh.Response("HTTP 200", json.dumps(self.release))
+
+        with patch.object(refresh, "request", get), patch.object(refresh.Budget, "sleep"), redirect_stdout(StringIO()):
+            with self.assertRaisesRegex(refresh.RefreshError, "GitHub latest"):
+                refresh.verify_sources(REPOSITORY, self.tag, self.expected, "")
+
+
 class CdnTest(unittest.TestCase):
     def setUp(self):
         self.now = 0
