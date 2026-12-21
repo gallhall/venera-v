@@ -201,7 +201,7 @@ class _SourceHealthPageState extends State<SourceHealthPage> {
                   leading: checking
                       ? const SizedBox.square(
                           dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: AppLoadingIndicator(),
                         )
                       : Icon(
                           result == null

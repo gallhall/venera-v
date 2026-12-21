@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
@@ -24,7 +25,35 @@ class ReadingStatsPage extends StatefulWidget {
   State<ReadingStatsPage> createState() => _ReadingStatsPageState();
 }
 
-class _ReadingStatsPageState extends State<ReadingStatsPage> {
+class _ReadingStatsPageState extends State<ReadingStatsPage>
+    with WidgetsBindingObserver
+    implements SessionParticipant {
+  @override
+  SessionMap get updateLocation => {
+    'kind': 'stats',
+    'date': selected?.toIso8601String(),
+    'order': order.name,
+  };
+  Timer? _midnight;
+
+  void _scheduleRefresh() {
+    _midnight?.cancel();
+    final time = DateTime.now();
+    _midnight = Timer(dayOf(time, 1).difference(time), () {
+      if (!mounted) return;
+      reload();
+      _scheduleRefresh();
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      reload();
+      _scheduleRefresh();
+    }
+  }
+
   static const _kindKey = 'readingStatsKind';
   static const _rangeKey = 'readingStatsRange';
 
@@ -45,12 +74,21 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
   @override
   void initState() {
     super.initState();
+    final saved = RestoredLocation.of(context);
+    selected = DateTime.tryParse(saved['date'] ?? '');
+    order =
+        StatsOrder.values.where((e) => e.name == saved['order']).firstOrNull ??
+        order;
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleRefresh();
     load();
     DurationRecords().addListener(reload);
   }
 
   @override
   void dispose() {
+    _midnight?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     DurationRecords().removeListener(reload);
     super.dispose();
   }
@@ -106,7 +144,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
               ],
             ),
             SliverToBoxAdapter(
-              child: SwitchListTile(
+              child: AppSwitchTile(
                 title: Text('Record reading and watching'.tl),
                 value: recording,
                 onChanged: (value) {
@@ -117,6 +155,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
                 },
               ),
             ),
+            const SliverPadding(padding: EdgeInsets.only(top: AppSpacing.sm)),
             SliverToBoxAdapter(child: buildFilters()),
             if (stats.works == 0)
               SliverFillRemaining(
@@ -170,8 +209,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
           Wrap(
             spacing: 24,
             children: [
-              Wrap(
-                spacing: 6,
+              AppFilterGroup(
                 children: [
                   chip('Overview', kind == null, () => kind = null),
                   chip(
@@ -186,8 +224,7 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
                   ),
                 ],
               ),
-              Wrap(
-                spacing: 6,
+              AppFilterGroup(
                 children: [
                   for (final r in StatsRange.values)
                     chip(
@@ -346,8 +383,10 @@ class _Summary extends StatelessWidget {
             children: [
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  formatStatsDuration(stats.seconds),
+                child: AppAnimatedCounter(
+                  stats.seconds,
+                  format: formatStatsDuration,
+                  chart: true,
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: colors.primary,

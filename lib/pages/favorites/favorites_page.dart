@@ -3,7 +3,6 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_reorderable_grid_view/widgets/reorderable_builder.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
@@ -45,7 +44,12 @@ class FavoritesPage extends StatefulWidget {
   State<FavoritesPage> createState() => _FavoritesPageState();
 }
 
-class _FavoritesPageState extends State<FavoritesPage> {
+class _FavoritesPageState extends State<FavoritesPage>
+    implements SessionParticipant {
+  @override
+  SessionMap get updateLocation => {
+    'favoriteFolder': {'name': folder, 'isNetwork': isNetwork},
+  };
   String? folder;
 
   bool isNetwork = false;
@@ -67,16 +71,18 @@ class _FavoritesPageState extends State<FavoritesPage> {
 
   @override
   void initState() {
-    var data = appdata.implicitData['favoriteFolder'];
+    var data =
+        RestoredLocation.of(context)['favoriteFolder'] ??
+        appdata.implicitData['favoriteFolder'];
     if (data != null) {
       folder = data['name'];
       isNetwork = data['isNetwork'] ?? false;
     }
     // "All" is a label, not a folder: keep it selected too.
-    if (folder != null
-        && !isNetwork
-        && folder != _localAllFolderLabel
-        && !LocalFavoritesManager().existsFolder(folder!)) {
+    if (folder != null &&
+        !isNetwork &&
+        folder != _localAllFolderLabel &&
+        !LocalFavoritesManager().existsFolder(folder!)) {
       folder = null;
     }
     super.initState();
@@ -119,45 +125,53 @@ class _FavoritesPageState extends State<FavoritesPage> {
   }
 
   void showFolderSelector() {
-    Navigator.of(App.rootContext).push(PageRouteBuilder(
-      transitionDuration: AppDuration.motion(context, AppDuration.page),
-      reverseTransitionDuration: AppDuration.motion(context, AppDuration.layout),
-      barrierDismissible: true,
-      fullscreenDialog: true,
-      opaque: false,
-      barrierColor: context.colorScheme.scrim.toOpacity(0.36),
-      pageBuilder: (context, animation, secondary) {
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: Material(
-            color: context.colorScheme.surfaceContainerLow,
-            borderRadius: BorderRadius.horizontal(right: Radius.circular(AppRadius.xl)),
-            clipBehavior: Clip.antiAlias,
-            child: SizedBox(
-              width: min(300, context.width - 16),
-              child: _LeftBar(
-                withAppbar: true,
-                favPage: this,
-                onSelected: () {
-                  context.pop();
-                },
+    Navigator.of(App.rootContext).push(
+      PageRouteBuilder(
+        transitionDuration: AppDuration.motion(context, AppDuration.page),
+        reverseTransitionDuration: AppDuration.motion(
+          context,
+          AppDuration.layout,
+        ),
+        barrierDismissible: true,
+        fullscreenDialog: true,
+        opaque: false,
+        barrierColor: context.colorScheme.scrim.toOpacity(0.36),
+        pageBuilder: (context, animation, secondary) {
+          return Align(
+            alignment: Alignment.centerLeft,
+            child: Material(
+              color: context.colorScheme.surfaceContainerLow,
+              borderRadius: BorderRadius.horizontal(
+                right: Radius.circular(AppRadius.xl),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: SizedBox(
+                width: min(300, context.width - 16),
+                child: _LeftBar(
+                  withAppbar: true,
+                  favPage: this,
+                  onSelected: () {
+                    context.pop();
+                  },
+                ),
               ),
             ),
-          ),
-        );
-      },
-      transitionsBuilder: (context, animation, secondary, child) {
-        var offset =
-            Tween<Offset>(begin: const Offset(-1, 0), end: const Offset(0, 0));
-        return SlideTransition(
-          position: offset.animate(CurvedAnimation(
-            parent: animation,
-            curve: AppCurves.panel,
-          )),
-          child: child,
-        );
-      },
-    ));
+          );
+        },
+        transitionsBuilder: (context, animation, secondary, child) {
+          var offset = Tween<Offset>(
+            begin: const Offset(-1, 0),
+            end: const Offset(0, 0),
+          );
+          return SlideTransition(
+            position: offset.animate(
+              CurvedAnimation(parent: animation, curve: AppCurves.panel),
+            ),
+            child: child,
+          );
+        },
+      ),
+    );
   }
 
   Widget folderMenu(BuildContext context) {
@@ -176,7 +190,10 @@ class _FavoritesPageState extends State<FavoritesPage> {
         slivers: [
           SliverAppbar(
             leading: folderMenu(context),
-            title: _FavoriteFolderTitle("Favorites".tl, onTap: showFolderSelector),
+            title: _FavoriteFolderTitle(
+              "Favorites".tl,
+              onTap: showFolderSelector,
+            ),
           ),
           SliverFillRemaining(
             hasScrollBody: false,
@@ -204,15 +221,19 @@ class _FavoritesPageState extends State<FavoritesPage> {
     }
     if (!isNetwork) {
       return _LocalFavoritesPage(
-          folder: folder!, key: PageStorageKey("local_$folder"));
+        folder: folder!,
+        key: PageStorageKey("local_$folder"),
+      );
     } else {
       var favoriteData = getFavoriteDataOrNull(folder!);
       if (favoriteData == null) {
         folder = null;
         return buildBody();
       } else {
-        return NetworkFavoritePage(favoriteData,
-            key: PageStorageKey("network_$folder"));
+        return NetworkFavoritePage(
+          favoriteData,
+          key: PageStorageKey("network_$folder"),
+        );
       }
     }
   }
@@ -276,7 +297,12 @@ class _FavoriteMenuButton extends StatelessWidget {
       icon: const Icon(PhosphorIconsRegular.dotsThree),
       onPressed: () {
         final box = context.findRenderObject() as RenderBox;
-        showMenuX(context, box.localToGlobal(Offset.zero), entries, title: title);
+        showMenuX(
+          context,
+          box.localToGlobal(Offset.zero),
+          entries,
+          title: title,
+        );
       },
     );
   }

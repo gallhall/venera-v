@@ -214,7 +214,9 @@ class _CalendarState extends State<_Calendar> {
               ],
             ),
           if (annual)
-            yearGrid()
+            AppAnimatedSwitcher(
+              child: KeyedSubtree(key: ValueKey(shown), child: yearGrid()),
+            )
           else
             month(widget.anchor, week: widget.range == StatsRange.week),
           const SizedBox(height: 10),
@@ -327,7 +329,9 @@ class _Habits extends StatelessWidget {
           ],
           const SizedBox(height: 12),
           ListTile(
-            contentPadding: EdgeInsets.zero,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.md,
+            ),
             leading: Icon(
               PhosphorIconsRegular.medal,
               color: context.colorScheme.primary,
@@ -377,31 +381,37 @@ class _Bars extends StatelessWidget {
               style: ts.s12.copyWith(color: colors.onSurfaceVariant),
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                for (final (i, v) in values.indexed)
-                  Expanded(
-                    child: Tooltip(
-                      message: caption(i),
-                      child: InkWell(
-                        onTap: onTap == null || v == 0 ? null : () => onTap!(i),
-                        child: SizedBox(
-                          height: height,
-                          child: Align(
-                            alignment: Alignment.bottomCenter,
-                            child: Container(
-                              width: (width * 0.72).clamp(0, 40),
-                              height: v == 0
-                                  ? 2
-                                  : (v / peak * height).clamp(3, height),
-                              decoration: BoxDecoration(
-                                color: v == 0
-                                    ? colors.surfaceContainerHighest
-                                    : v == peak
-                                    ? colors.primary
-                                    : colors.primary.withValues(alpha: 0.55),
-                                borderRadius: const BorderRadius.vertical(
-                                  top: Radius.circular(AppRadius.track),
+            AppChartAnimation(
+              key: ValueKey(Object.hashAll(values)),
+              builder: (context, growth) => Row(
+                children: [
+                  for (final (i, v) in values.indexed)
+                    Expanded(
+                      child: Tooltip(
+                        message: caption(i),
+                        child: InkWell(
+                          onTap: onTap == null || v == 0
+                              ? null
+                              : () => onTap!(i),
+                          child: SizedBox(
+                            height: height,
+                            child: Align(
+                              alignment: Alignment.bottomCenter,
+                              child: Container(
+                                width: (width * 0.72).clamp(0, 40),
+                                height: v == 0
+                                    ? 2
+                                    : (v / peak * height).clamp(3, height) *
+                                          growth,
+                                decoration: BoxDecoration(
+                                  color: v == 0
+                                      ? colors.surfaceContainerHighest
+                                      : v == peak
+                                      ? colors.primary
+                                      : colors.primary.withValues(alpha: 0.55),
+                                  borderRadius: const BorderRadius.vertical(
+                                    top: Radius.circular(AppRadius.track),
+                                  ),
                                 ),
                               ),
                             ),
@@ -409,8 +419,8 @@ class _Bars extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
             const SizedBox(height: 5),
             Row(

@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_reorderable_grid_view/widgets/reorderable_builder.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:share_plus/share_plus.dart' as share;
 import 'package:url_launcher/url_launcher.dart' show LaunchMode, launchUrl;
@@ -50,6 +52,7 @@ part 'local_favorites.dart';
 part 'app.dart';
 part 'backup_history.dart';
 part 'about.dart';
+part 'update_task.dart';
 part 'network.dart';
 part 'debug.dart';
 part 'danmaku.dart';
@@ -144,6 +147,23 @@ enum _SettingsCategory {
   }
 }
 
+Widget? restoredSetting(String name) {
+  final entry = _SettingsCategory.values
+      .where((e) => e.name == name)
+      .firstOrNull;
+  return entry == null ? null : Material(child: entry.buildPage());
+}
+
+String? settingName(Widget page) {
+  if (page is AppSettings) return page._category.name;
+  for (final category in _SettingsCategory.values) {
+    if (category.buildPage().runtimeType == page.runtimeType) {
+      return category.name;
+    }
+  }
+  return null;
+}
+
 class SettingsPage extends StatefulWidget {
   const SettingsPage({this.initialPage = -1, super.key});
 
@@ -153,7 +173,14 @@ class SettingsPage extends StatefulWidget {
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends State<SettingsPage> {
+class _SettingsPageState extends State<SettingsPage>
+    implements SessionParticipant {
+  @override
+  SessionMap get updateLocation => {
+    'kind': 'settings',
+    'category': _current?.name,
+  };
+
   _SettingsCategory? _current;
   _Item? _target;
 
@@ -179,6 +206,10 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   void initState() {
+    final saved = RestoredLocation.of(context)['category'];
+    _current = _SettingsCategory.values
+        .where((c) => c.name == saved)
+        .firstOrNull;
     final index = widget.initialPage;
     if (index >= 0 && index <= _SettingsCategory.debug.index) {
       _current = _SettingsCategory.values[index];

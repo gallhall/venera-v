@@ -35,7 +35,13 @@ extension OpenLocalComic on LocalComic {
   /// The player for this video, downloaded from the source [sourceKey]
   /// or imported (`local`). Starts where the history is, or else with the
   /// first downloaded episode.
-  VideoPlayerPage videoPlayer(String sourceKey) {
+  VideoPlayerPage videoPlayer(
+    String sourceKey, {
+    int? initialEp,
+    int? initialGroup,
+    Duration? position,
+    BangumiPlaybackContext? bangumi,
+  }) {
     var history = HistoryManager().find(id, comicType);
     // A download of a Bangumi subject continues from the subject's history.
     var subjectId =
@@ -51,8 +57,10 @@ extension OpenLocalComic on LocalComic {
     return VideoPlayerPage(
       sourceKey: sourceKey,
       details: videoDetails(sourceKey),
-      initialEp: history == null ? ep : null,
-      initialGroup: history == null ? group : null,
+      initialEp: initialEp ?? (history == null ? ep : null),
+      initialGroup: initialGroup ?? (history == null ? group : null),
+      initialPosition: position,
+      bangumi: bangumi,
       history: history ?? History.fromModel(model: this, ep: 0, page: 0),
     );
   }

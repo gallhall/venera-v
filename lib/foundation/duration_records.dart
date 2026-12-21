@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'package:flutter/foundation.dart'
-    show ChangeNotifier, visibleForTesting;
+    show ChangeNotifier;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/log.dart';
@@ -209,14 +209,10 @@ class DurationRecords with ChangeNotifier {
   }
 
   /// What the records of [kind] add up to in [range] at [now] (see
-  /// [computeStats]). Only the records of the range are read.
+  /// [computeStats]). Both periods are needed for the comparison.
   KindStats stats(DurationKind kind, StatsRange range, {DateTime? now}) {
     now ??= DateTime.now();
-    var db = _db;
-    var records = db == null
-        ? const <DurationRecord>[]
-        : DurationRecordTable.of(db, kind, from: rangeStart(range, now));
-    return computeStats(records, kind: kind, range: range, now: now);
+    return computeStats(period(range, now), kind: kind, range: range, now: now);
   }
 
   /// Keep list and calendar queries bounded even for long histories.
@@ -233,7 +229,6 @@ class DurationRecords with ChangeNotifier {
   }
 
   /// Every record, oldest first.
-  @visibleForTesting
   List<DurationRecord> all() {
     var db = _db;
     return db == null ? const [] : DurationRecordTable.all(db);

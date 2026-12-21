@@ -18,9 +18,8 @@ class _AppearanceSettingsState extends State<AppearanceSettings> {
   Future<void> _pickCustomColor(BuildContext context) async {
     final picked = await showDialog<Color>(
       context: context,
-      builder: (dialog) => _CustomThemeColorDialog(
-        initial: customThemeSeed(appdata.settings),
-      ),
+      builder: (dialog) =>
+          _CustomThemeColorDialog(initial: customThemeSeed(appdata.settings)),
     );
     if (picked == null || !mounted) return;
     setState(() {
@@ -103,6 +102,58 @@ class _AppearanceSettingsState extends State<AppearanceSettings> {
                   'standard': 'Standard'.tl,
                   'rounded': 'Rounded'.tl,
                 },
+                onChanged: App.forceRebuild,
+              ),
+            ],
+          ),
+          _SettingsGroup(
+            title: 'Motion and feedback'.tl,
+            icon: PhosphorIconsRegular.waveSine,
+            children: [
+              _SelectSetting(
+                item: _Item.motionMode,
+                settingKey: 'motionMode',
+                optionTranslation: {
+                  'system': 'Follow system'.tl,
+                  'full': 'Full motion'.tl,
+                  'reduced': 'Reduce motion'.tl,
+                  'off': 'Off'.tl,
+                },
+                onChanged: App.forceRebuild,
+              ),
+              _SelectSetting(
+                item: _Item.motionSpeed,
+                settingKey: 'motionSpeed',
+                optionTranslation: {
+                  'slow': 'Slower'.tl,
+                  'standard': 'Standard'.tl,
+                  'fast': 'Faster'.tl,
+                },
+                onChanged: App.forceRebuild,
+              ),
+              _SwitchSetting(
+                item: _Item.pressFeedback,
+                settingKey: 'pressFeedback',
+                onChanged: App.forceRebuild,
+              ),
+              _SwitchSetting(
+                item: _Item.hoverFeedback,
+                settingKey: 'hoverFeedback',
+                onChanged: App.forceRebuild,
+              ),
+              _SwitchSetting(
+                item: _Item.hapticFeedback,
+                settingKey: 'hapticFeedback',
+                onChanged: App.forceRebuild,
+              ),
+              _SwitchSetting(
+                item: _Item.chartMotion,
+                settingKey: 'chartMotion',
+                onChanged: App.forceRebuild,
+              ),
+              _SwitchSetting(
+                item: _Item.smoothScrolling,
+                settingKey: 'smoothScrolling',
                 onChanged: App.forceRebuild,
               ),
             ],
@@ -368,7 +419,9 @@ class _ThemeChoices extends StatelessWidget {
   Widget _swatch(BuildContext context, String key) {
     final active = key == selected;
     final isCustom = key == 'custom';
-    final color = isCustom ? customThemeSeed(appdata.settings) : themeSeeds[key];
+    final color = isCustom
+        ? customThemeSeed(appdata.settings)
+        : themeSeeds[key];
     final ink = color == null || color.computeLuminance() < .18
         ? Colors.white
         : Colors.black87;
@@ -548,7 +601,8 @@ class _CustomThemeColorDialog extends StatefulWidget {
   final Color initial;
 
   @override
-  State<_CustomThemeColorDialog> createState() => _CustomThemeColorDialogState();
+  State<_CustomThemeColorDialog> createState() =>
+      _CustomThemeColorDialogState();
 }
 
 class _CustomThemeColorDialogState extends State<_CustomThemeColorDialog> {
@@ -596,7 +650,9 @@ class _CustomThemeColorDialogState extends State<_CustomThemeColorDialog> {
                   decoration: BoxDecoration(
                     color: current,
                     shape: BoxShape.circle,
-                    border: Border.all(color: context.colorScheme.outlineVariant),
+                    border: Border.all(
+                      color: context.colorScheme.outlineVariant,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 12),

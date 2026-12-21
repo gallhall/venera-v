@@ -142,7 +142,7 @@ class _AnimeCachePageState extends State<AnimeCachePage> {
                 onPressed: () => select(episode, null))
             : SizedBox(width: 72, child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Text('${(entry.progress * 100).toStringAsFixed(0)}%', style: ts.s12),
-                LinearProgressIndicator(value: entry.progress,
+                AppAnimatedProgress(value: entry.progress,
                   borderRadius: BorderRadius.circular(AppRadius.track)),
               ])),
       ));

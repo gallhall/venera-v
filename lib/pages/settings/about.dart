@@ -81,6 +81,7 @@ class _AboutSettingsState extends State<AboutSettings> {
                   ),
                 ).minimumHeight(32),
               ),
+              const UpdateTaskCard(),
               if (validMirror(mirrorBaseUrl))
                 _SelectSetting(
                   item: _Item.updateSource,
@@ -95,6 +96,10 @@ class _AboutSettingsState extends State<AboutSettings> {
                 item: _Item.checkForUpdatesOnStartup,
                 settingKey: "checkUpdateOnStart",
               ),
+              _SwitchSetting(
+                item: _Item.restoreAfterUpdate,
+                settingKey: 'restoreAfterUpdate',
+              ),
               ListTile(
                 leading: const AppIconBox(PhosphorIconsRegular.code, size: 36),
                 title: const Text("Github"),
@@ -104,7 +109,10 @@ class _AboutSettingsState extends State<AboutSettings> {
                 },
               ),
               ListTile(
-                leading: const AppIconBox(PhosphorIconsRegular.paperPlaneTilt, size: 36),
+                leading: const AppIconBox(
+                  PhosphorIconsRegular.paperPlaneTilt,
+                  size: 36,
+                ),
                 title: const Text("Telegram"),
                 trailing: const Icon(PhosphorIconsRegular.arrowSquareOut),
                 onTap: () {
@@ -129,6 +137,12 @@ Future<void> checkUpdateUi([
   bool delay = false,
 ]) async {
   try {
+    final cached = updateTask.update;
+    if (cached != null &&
+        (showMessageIfNoUpdate || !updateTask.ready || updateTask.installing)) {
+      if (showMessageIfNoUpdate) await showUpdateStatus();
+      return;
+    }
     final update = await AppUpdate.check();
     if (update == null) {
       if (showMessageIfNoUpdate) {
@@ -137,20 +151,23 @@ Future<void> checkUpdateUi([
       return;
     }
     if (delay) await Future<void>.delayed(const Duration(seconds: 2));
-    if (_showingUpdateDialog) return;
-    final packages = await update.devicePackages();
-    final context = App.rootNavigatorKey.currentContext;
-    if (context == null || !context.mounted || _showingUpdateDialog) return;
-    _showingUpdateDialog = true;
-    try {
-      await showDialog<void>(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => AppUpdateDialog(update, packages),
-      );
-    } finally {
-      _showingUpdateDialog = false;
+    if (_showingUpdateDialog ||
+        updateTask.update != cached ||
+        updateTask.installing ||
+        (cached != null && !compareVersion(update.version, cached.version))) {
+      return;
     }
+    final packages = await update.devicePackages();
+    if (_showingUpdateDialog ||
+        updateTask.update != cached ||
+        updateTask.installing) {
+      return;
+    }
+    if (cached != null) {
+      if (packages.isEmpty) return;
+      updateTask.clear();
+    }
+    await _presentRelease(update, packages, automatic: !showMessageIfNoUpdate);
   } catch (e, s) {
     Log.error('Check Update', e, s);
     if (showMessageIfNoUpdate) {
@@ -158,6 +175,32 @@ Future<void> checkUpdateUi([
         message: 'Could not check for updates. Try again.'.tl,
       );
     }
+  }
+}
+
+Future<void> _presentRelease(
+  AppUpdate update,
+  List<String> packages, {
+  required bool automatic,
+}) async {
+  if (_showingUpdateDialog || updateTask.update != null) return;
+  if (automatic && !UpdateSession.canPrompt) {
+    UpdateSession.pendingOffer = () =>
+        _presentRelease(update, packages, automatic: true);
+    return;
+  }
+  final context = App.rootNavigatorKey.currentContext;
+  if (context == null || !context.mounted) return;
+  UpdateSession.pendingOffer = null;
+  _showingUpdateDialog = true;
+  try {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AppUpdateDialog(update, packages),
+    );
+  } finally {
+    _showingUpdateDialog = false;
   }
 }
 
@@ -173,131 +216,72 @@ class AppUpdateDialog extends StatefulWidget {
 
 class _AppUpdateDialogState extends State<AppUpdateDialog> {
   bool _busy = false;
-  CancelToken? _download;
   final _notesToken = CancelToken();
   late Future<String?> _notes = widget.update.loadReleaseNotes(_notesToken);
-  int? _percent;
-  bool _probing = false;
-  String? _source;
-  String _stats = '';
-  final _elapsed = Stopwatch();
-  int _lastRefresh = 0;
-
-  void _sourceChanged(UpdateSource? source) {
-    if (!mounted || _download?.isCancelled != false) return;
-    setState(() {
-      if (_source != null || source == null || !_probing) {
-        _elapsed..reset()..start();
-      }
-      _probing = source == null;
-      _source = switch (source) {
-        UpdateSource.github => 'GitHub',
-        UpdateSource.cloudflare => 'Cloudflare',
-        null => null,
-      };
-      _percent = null;
-      _stats = '';
-      _lastRefresh = -250;
-    });
-  }
-
-  void _progress(int received, int total) {
-    final ms = _elapsed.elapsedMilliseconds;
-    if (!mounted || _download?.isCancelled != false ||
-        (ms - _lastRefresh < 250 && received != total)) {
-      return;
-    }
-    _lastRefresh = ms;
-    String mb(int bytes) => (bytes / 1000000).toStringAsFixed(1);
-    setState(() {
-      _percent = (received * 100 ~/ total).clamp(0, 100);
-      _stats = '${mb(received)} / ${mb(total)} MB';
-      if (ms > 0) _stats += '  ·  ${mb(received * 1000 ~/ ms)} MB/s';
-    });
-  }
-
-  File? _file;
-  String? _digest;
   String? _message;
-
   bool get _portable =>
       Platform.isWindows && _file?.path.endsWith('.zip') == true;
+  File? get _file =>
+      updateTask.update == widget.update ? updateTask.file : null;
 
   @override
   void dispose() {
     _notesToken.cancel();
-    _download?.cancel();
     super.dispose();
   }
 
   Future<void> _update() async {
-    final needsDownload = _file?.existsSync() != true;
-    final token = needsDownload ? CancelToken() : null;
-    setState(() {
-      if (needsDownload) {
-        _file = null;
-        _digest = null;
-      }
-      _busy = true;
-      _source = null;
-      _probing = false;
-      _download = token;
-      _percent = null;
-      _message = null;
-    });
-    try {
-      if (token != null) {
-        _file = await widget.update.download(
-          packageNames: widget.packages,
-          cancelToken: token,
-          preference: normalizeUpdateSource(appdata.settings['updateSource']),
-          onSource: _sourceChanged,
-          onDigest: (digest) => _digest = digest,
-          onProgress: _progress,
+    final file = _file;
+    if (_busy || updateTask.installing || updateTask.running) return;
+    if (file == null) {
+      if (Navigator.canPop(context)) {
+        Navigator.pop(context);
+        App.rootNavigatorKey.currentContext?.showMessage(
+          message: 'Downloading in the background. See Home for progress.'.tl,
         );
-        if (!mounted || token.isCancelled) return;
-        setState(() => _download = null);
-        if (_portable) {
-          _message = 'Restart to update. Active downloads will be paused.'.tl;
-          return;
-        }
       }
-      if (_file case final file?) {
-        if (_portable) {
-          if (!await restartPortable(file, _digest!, widget.update.version)) {
-            _message = 'Wait for WebDAV to finish, then try again.'.tl;
-          }
-        } else {
-          await _openPackage(file);
+      await updateTask.start(widget.update, widget.packages);
+      return;
+    }
+    setState(() => _busy = true);
+    updateTask._change(() => updateTask.installing = true);
+    try {
+      final digest = updateTask.digest;
+      if (digest == null ||
+          !await file.exists() ||
+          (await sha256.bind(file.openRead()).first).toString() != digest) {
+        updateTask.file = null;
+        updateTask._remember();
+        _message = 'Could not download the update. Try again.'.tl;
+        return;
+      }
+      if (!mounted) return;
+      await UpdateSession.prepare(widget.update.version);
+      if (!mounted) {
+        UpdateSession.discard();
+        return;
+      }
+      if (_portable) {
+        if (!await restartPortable(file, digest, widget.update.version)) {
+          UpdateSession.discard();
+          _message = 'Wait for WebDAV to finish, then try again.'.tl;
         }
       } else {
-        _message = 'An update package is unavailable for this device.'.tl;
+        await _openPackage(file);
       }
     } catch (e, s) {
-      if (token?.isCancelled != true || token?.cancelError?.error != null) {
-        Log.error('App Update', e, s);
-        if (_portable && token == null) {
-          if (e is FormatException) {
-            _file = null;
-            _message = 'Could not download the update. Try again.'.tl;
-          } else {
-            _message =
-                'Automatic update failed. Open the folder to extract the ZIP manually.'
-                    .tl;
-          }
-          return;
-        }
-        _message = token != null && _download != null
-            ? 'Could not download the update. Try again.'.tl
-            : 'Could not open the update package. Try again.'.tl;
-      }
+      UpdateSession.discard();
+      Log.error('App Update', e, s);
+      _message = _portable
+          ? 'Automatic update failed. Open the folder to extract the ZIP manually.'
+                .tl
+          : 'Could not open the update package. Try again.'.tl;
     } finally {
-      if (mounted) {
-        setState(() {
-          _busy = false;
-          _download = null;
-        });
-      }
+      updateTask._change(() {
+        updateTask.installing = false;
+        updateTask.message = _message;
+      });
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -307,6 +291,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
         'installApk',
         file.path,
       );
+      if (opened != true) UpdateSession.discard();
       _message = opened == true
           ? 'Complete the update in the system installer.'.tl
           : 'Allow this app to install updates in Android settings, then tap Install update again.'
@@ -350,9 +335,15 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: updateTask,
+      builder: (context, _) => _dialog(context),
+    );
+  }
+
+  Widget _dialog(BuildContext context) {
     final file = _file;
-    final downloading = _download != null;
-    final percent = _percent;
+    final downloading = updateTask.running;
     final action = file == null
         ? 'Download update'
         : _portable
@@ -366,15 +357,20 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
     return PopScope(
       canPop: !_busy,
       child: ContentDialog(
-        title: 'New version available'.tl,
+        title: file != null
+            ? 'Update ready'.tl
+            : downloading
+            ? updateTask.status
+            : 'New version available'.tl,
         dismissible: !_busy,
+        pinHeader: true,
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Version @v is available.'.tlParams({'v': widget.update.version}),
             ),
-            if (!_busy && file == null) ...[
+            if (!_busy && !downloading && file == null) ...[
               const SizedBox(height: 16),
               Text(
                 'Release notes'.tl,
@@ -395,19 +391,18 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
               const SizedBox(height: 8),
               Text('Use your signing tool to install the downloaded IPA.'.tl),
             ],
-            if (_busy) ...[
-              const SizedBox(height: 12),
-              if (!downloading && _portable)
-                Text('Verifying and extracting the update…'.tl),
-              if (downloading && _probing)
-                Text('Selecting the fastest download source…'.tl),
-              if (downloading && _source != null)
-                Text("${'Downloading update'.tl} · $_source"),
-              LinearProgressIndicator(
-                value: downloading && percent != null ? percent / 100 : null,
+            if (file != null && !_busy)
+              Text(
+                _portable
+                    ? 'Restart to update. Active downloads will be paused.'.tl
+                    : 'The update is verified. Install now?'.tl,
               ),
-              if (downloading && percent != null) Text('$percent%  ·  $_stats'),
-            ],
+            if (_busy) const AppAnimatedProgress(),
+            if (downloading) Text(updateTask._stats),
+            if (_message == null &&
+                updateTask.update == widget.update &&
+                updateTask.message != null)
+              Text(updateTask.message!),
             if (_message case final message?) ...[
               const SizedBox(height: 8),
               Text(message),
@@ -415,13 +410,17 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
           ],
         ).paddingHorizontal(24),
         actions: [
+          if (!_busy && (downloading || file != null))
+            TextButton(
+              onPressed: () => Navigator.maybePop(context),
+              child: Text('Later'.tl),
+            ),
           if (downloading)
             TextButton(
-              onPressed: _download?.isCancelled == true
-                  ? null
-                  : () {
-                      setState(() => _download?.cancel());
-                    },
+              onPressed: () {
+                updateTask.clear();
+                Navigator.maybePop(context);
+              },
               child: Text('Cancel'.tl),
             ),
           if (!_busy && _portable)
@@ -429,7 +428,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
               onPressed: () => _openExternal(file!.parent.uri),
               child: Text('Open folder'.tl),
             )
-          else if (!_busy)
+          else if (!_busy && file == null && !downloading)
             TextButton(
               onPressed: () async {
                 if (!await _openExternal(widget.update.releasePage) &&
@@ -441,7 +440,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
               },
               child: Text('Release page'.tl),
             ),
-          if (widget.packages.isNotEmpty)
+          if (widget.packages.isNotEmpty && !downloading)
             FilledButton(
               onPressed: _busy ? null : _update,
               child: Text(action.tl),

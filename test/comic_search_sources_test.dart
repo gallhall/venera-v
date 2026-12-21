@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:venera/components/components.dart';
+import 'package:venera/foundation/comic_source/source_speed.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
@@ -23,7 +25,13 @@ ComicSource source(
   null,
   null,
   null,
-  null,
+  FavoriteData(
+    key: key,
+    title: key,
+    multiFolder: false,
+    loadComic: null,
+    loadNext: null,
+  ),
   const [],
   searchable
       ? SearchPageData(null, (q, p, o) async => const Res([]), null)
@@ -58,7 +66,10 @@ ComicSource source(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(AppTranslation.init);
+  setUpAll(() async {
+    await AppTranslation.init();
+    expect(appdata.settings['showSearchSourceSpeed'], isFalse);
+  });
 
   const configured = [
     'comic-b',
@@ -77,6 +88,10 @@ void main() {
       download: () async => const Res(true),
     );
     appdata.settings['language'] = 'en-US';
+    appdata.settings['searchSourceOrder'] = [];
+    appdata.settings['showSearchSourceSpeed'] = true;
+    appdata.settings['smartSortSearchSources'] = false;
+    SourceSpeedRegistry().clear();
     appdata.settings['searchSources'] = [...configured];
     appdata.settings['disabledComicSources'] = ['disabled-comic'];
     final manager = ComicSourceManager();
@@ -188,14 +203,16 @@ void main() {
     expect(find.text('anime-a'), findsNothing);
 
     final comic = find.widgetWithText(ListTile, 'comic-b');
-    await tester.tap(
-      find.descendant(of: comic, matching: find.byTooltip('Delete')),
+    expect(
+      find.descendant(of: comic, matching: find.byType(Switch)),
+      findsOneWidget,
     );
-    await tester.pump();
+    expect(find.byTooltip('Delete'), findsNothing);
     await tester.runAsync(() async {
-      await tester.pumpWidget(const SizedBox());
-      await appdata.saveData(false);
+      await tester.tap(comic);
+      await appdata.withDataWriteLock(() async {});
     });
+    await tester.pumpAndSettle();
 
     expect(appdata.settings['searchSources'], [
       'comic-a',
@@ -203,5 +220,59 @@ void main() {
       'disabled-comic',
       'no-search',
     ]);
+  });
+
+  testWidgets('hidden latency leaves sorting and management results intact', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      SourceSpeedRegistry().record('comic-a', elapsedMs: 123, ok: true);
+      SourceSpeedRegistry().record('comic-b', elapsedMs: 10, ok: false);
+      await appdata.pendingImplicitWrites;
+    });
+    appdata.settings['smartSortSearchSources'] = true;
+    await tester.pumpWidget(const MaterialApp(home: SearchPage()));
+    expect(find.text('comic-a · 123ms'), findsOneWidget);
+    expect(find.text('comic-b · Failed'), findsOneWidget);
+    final toggle = find.text('Show speed test results');
+    await tester.ensureVisible(toggle);
+    await tester.runAsync(() async {
+      await tester.tap(toggle);
+      await appdata.withDataWriteLock(() async {});
+    });
+    await tester.pumpAndSettle();
+    expect(find.text('comic-a'), findsOneWidget);
+    expect(find.text('comic-b'), findsOneWidget);
+    expect(appdata.settings['smartSortSearchSources'], isTrue);
+    expect(ComicSource.configuredSearchSources().first.key, 'comic-a');
+    await tester.pumpWidget(MaterialApp(home: setSearchSourcesWidget()));
+    expect(find.text('123 ms'), findsOneWidget);
+    expect(find.text('Failed'), findsOneWidget);
+    expect(find.text('anime-a'), findsOneWidget);
+    await tester.pumpWidget(const MaterialApp(home: SearchPage()));
+    expect(find.text('comic-a'), findsOneWidget);
+  });
+
+  testWidgets('network favorites keep hidden positions and use switch rows', (
+    tester,
+  ) async {
+    appdata.settings['favorites'] = ['comic-b', 'comic-a'];
+    await tester.pumpWidget(MaterialApp(home: setFavoritesPagesWidget()));
+    expect(find.byType(AppLayoutEditor), findsOneWidget);
+    expect(find.byTooltip('Speed test & sort'), findsNothing);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('comic-b'));
+      await appdata.withDataWriteLock(() async {});
+    });
+    await tester.pumpAndSettle();
+    expect(appdata.settings['favorites'], ['comic-a']);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(MaterialApp(home: setFavoritesPagesWidget()));
+    expect(tester.widget<Switch>(find.byType(Switch).first).value, isFalse);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('comic-b'));
+      await appdata.withDataWriteLock(() async {});
+    });
+    expect(appdata.settings['favorites'], ['comic-b', 'comic-a']);
   });
 }

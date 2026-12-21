@@ -281,6 +281,14 @@ class Settings with ChangeNotifier {
     'color': 'system', // red, pink, purple, green, orange, blue, custom
     'customThemeColor': 0xFF2196F3,
     'fontSizeScale': 1.0, // 0.85 - 1.15
+    'restoreAfterUpdate': true,
+    'motionMode': 'system',
+    'motionSpeed': 'standard',
+    'pressFeedback': true,
+    'hoverFeedback': true,
+    'hapticFeedback': true,
+    'chartMotion': true,
+    'smoothScrolling': true,
     'uiCornerRadius': 'standard', // sharp, standard, rounded
     'pureBlackDarkMode': false,
     'theme_mode': 'system', // light, dark, system
@@ -295,6 +303,9 @@ class Settings with ChangeNotifier {
     'categories': [],
     'categoryPageOrder': [],
     'favorites': [],
+    'favoritePageOrder': [],
+    'searchSourceOrder': [],
+    'showSearchSourceSpeed': false,
     'searchSources': null,
     'smartSortSearchSources': false,
     'syncedVideoSearchMigrated': false,

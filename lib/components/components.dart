@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -12,6 +13,8 @@ import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:syntax_highlight/syntax_highlight.dart';
 import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/update_session.dart';
+export 'package:venera/foundation/update_session.dart';
 import 'package:venera/foundation/app_page_route.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/bangumi/bangumi.dart';
@@ -43,9 +46,21 @@ import 'package:venera/utils/translations.dart';
 
 export 'package:venera/foundation/motion.dart';
 
+part 'motion_widgets.dart';
+part 'task_card.dart';
+part 'details_motion.dart';
 part 'surface.dart';
+part 'selection.dart';
+part 'episodes.dart';
+part 'covers.dart';
+part 'layout_editor.dart';
+part 'reorder.dart';
+part 'reorder_grid.dart';
+part 'reorder_cards.dart';
+part 'list_tile.dart';
 part 'setting_choices.dart';
 part 'image.dart';
+part 'image_frames.dart';
 part 'fallback_image.dart';
 part 'appbar.dart';
 part 'button.dart';

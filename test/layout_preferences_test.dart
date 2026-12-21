@@ -1,5 +1,8 @@
-import 'package:flutter/gestures.dart';
 import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/components.dart';
@@ -9,6 +12,7 @@ import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/home_layout.dart';
 import 'package:venera/foundation/res.dart';
 import 'package:venera/pages/explore_page.dart';
+import 'package:venera/pages/home_page.dart';
 import 'package:venera/pages/settings/settings_page.dart';
 import 'package:venera/utils/translations.dart';
 
@@ -58,6 +62,73 @@ void main() {
     addTearDown(() => appdata.applyBackupSettings(snapshot));
     appdata.settings['language'] = 'en-US';
   });
+  testWidgets('section header separates the count and action', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          width: 320,
+          child: SectionCard(
+            icon: Icons.folder,
+            title: 'Local',
+            actions: [
+              AppBadge('12'),
+              FilledButton.tonal(onPressed: () {}, child: const Text('Import')),
+            ],
+            body: const SizedBox(),
+          ),
+        ),
+      ),
+    ));
+    final button = tester.getTopLeft(find.byType(FilledButton)).dx;
+    final badge = tester.getTopRight(find.byType(AppBadge)).dx;
+    expect(button - badge, greaterThanOrEqualTo(8));
+  });
+
+  testWidgets('switch hover is inset but the full row accepts taps', (tester) async {
+    const key = ValueKey('switch row');
+    var enabled = false;
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData(hoverColor: Colors.blue.withValues(alpha: 0.06)),
+      home: Align(
+        alignment: Alignment.topLeft,
+        child: RepaintBoundary(
+          key: key,
+          child: Material(
+            color: Colors.white,
+            child: SizedBox(
+              width: 320,
+              height: 64,
+              child: AppSwitchTile(
+                title: const Text('Row'),
+                value: enabled,
+                onChanged: (value) => enabled = value,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(600, 400));
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(const Offset(150, 32));
+    await tester.pumpAndSettle();
+    final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(key));
+    final pixels = await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      image.dispose();
+      return bytes!;
+    });
+    int pixel(int x, int y) => pixels!.getUint32((320 * y + x) * 4);
+    expect(pixel(150, 32), isNot(0xffffffff));
+    expect(pixel(2, 32), 0xffffffff);
+    expect(pixel(150, 0), 0xffffffff);
+    expect(pixel(8, 2), 0xffffffff);
+    await tester.tapAt(const Offset(2, 32));
+    expect(enabled, isTrue);
+  });
+
   test(
     'home settings preserve order, ignore unknown ids and share the calendar switch',
     () {
@@ -263,6 +334,44 @@ void main() {
     expect(appdata.settings['categories'], ['genres', 'missing']);
   });
 
+  testWidgets('home search bar opens the shared layout editor directly', (tester) async {
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(
+      body: CustomScrollView(slivers: [HomeSearchBar()]),
+    )));
+    await tester.tap(find.byTooltip('Home layout'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppLayoutEditor), findsOneWidget);
+    expect(find.byType(ReorderableDragStartListener), findsWidgets);
+  });
+
+  testWidgets('sorting moves only measured active rows', (tester) async {
+    List<String>? saved;
+    await tester.pumpWidget(MaterialApp(home: AppLayoutEditor(
+      title: 'Sources',
+      rows: {
+        for (final id in ['a', 'b', 'c', 'd'])
+          id: (title: id, subtitle: null, icon: Icons.search),
+      },
+      order: const ['a', 'b', 'c', 'd', 'missing'],
+      visible: const {'a', 'c', 'd', 'missing'},
+      sort: (ids, cancelled, refresh) async {
+        expect(ids, ['a', 'c', 'd']);
+        return ['d', 'a'];
+      },
+      apply: (order, visible) => saved = List.of(order),
+    )));
+    await tester.tap(find.byType(AppSpeedTestButton));
+    await tester.pumpAndSettle();
+    expect(saved, ['d', 'b', 'c', 'a', 'missing']);
+  });
+
+  test('list feedback stays inside a rounded inset without shrinking hit targets', () {
+    final path = AppListTileShape().getOuterPath(const Rect.fromLTWH(0, 0, 320, 56));
+    expect(path.getBounds(), const Rect.fromLTRB(8, 2, 312, 54));
+    expect(path.contains(const Offset(8, 2)), isFalse);
+    expect(path.contains(const Offset(160, 28)), isTrue);
+  });
+
   testWidgets('layout editors fit narrow screens with large text', (
     tester,
   ) async {
@@ -273,7 +382,14 @@ void main() {
     for (final lang in ['zh-CN', 'en-US']) {
       appdata.settings['language'] = lang;
       appdata.settings['explore_pages'] = ['old page'];
-      for (final editor in [setHomeLayoutWidget, setExplorePagesWidget]) {
+      appdata.settings['favorites'] = ['unavailable'];
+      appdata.settings['searchSources'] = ['unavailable'];
+      for (final editor in [
+        setHomeLayoutWidget,
+        setExplorePagesWidget,
+        setFavoritesPagesWidget,
+        () => setSearchSourcesWidget(),
+      ]) {
         await tester.pumpWidget(
           MaterialApp(
             home: Scaffold(
@@ -285,7 +401,10 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        expect(find.byType(Switch), findsWidgets);
+        expect(find.byType(AppLayoutEditor), findsOneWidget);
+        if (editor == setHomeLayoutWidget || editor == setExplorePagesWidget) {
+          expect(find.byType(Switch), findsWidgets);
+        }
         expect(find.byType(ReorderableDragStartListener), findsWidgets);
         expect(tester.takeException(), isNull);
       }

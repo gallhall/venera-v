@@ -1,5 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:convert';
+import 'package:venera/foundation/update_session.dart';
+import 'package:venera/foundation/app.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +20,9 @@ class _Update extends Fake implements AppUpdate {
   late CancelToken notesToken;
   int downloads = 0;
   File? package;
+  Completer<File?>? transfer;
+  CancelToken? downloadToken;
+  ProgressCallback? report;
 
   @override
   Future<String?> loadReleaseNotes(CancelToken token) {
@@ -35,6 +41,9 @@ class _Update extends Fake implements AppUpdate {
     void Function(String)? onDigest,
   }) async {
     downloads++;
+    downloadToken = cancelToken;
+    report = onProgress;
+    if (transfer != null) return transfer!.future;
     onDigest?.call('digest');
     return package;
   }
@@ -44,16 +53,186 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(AppTranslation.init);
   setUp(() {
+    updateTask.clear();
+    addTearDown(updateTask.clear);
     final language = appdata.settings['language'];
     addTearDown(() => appdata.settings['language'] = language);
     appdata.settings['language'] = 'en-US';
+  });
+
+  test(
+    'restore only once on the requested update, never on ordinary launch',
+    () async {
+      final temp = Directory.systemTemp.createTempSync('update-session-');
+      final old = App.isInitialized;
+      final enabled = appdata.settings['restoreAfterUpdate'];
+      addTearDown(() {
+        App.isInitialized = old;
+        UpdateSession.snapshot = null;
+        appdata.settings['restoreAfterUpdate'] = enabled;
+        temp.deleteSync(recursive: true);
+      });
+      App.cachePath = temp.path;
+      App.isInitialized = true;
+      final path = File('${temp.path}/pending-update-session.json');
+      final state = {
+        'index': 1,
+        'routes': [
+          {'kind': 'search', 'query': 'test'},
+          {'kind': 'reader', 'page': 26},
+        ],
+      };
+      UpdateSession.snapshot = () => state;
+      await UpdateSession.prepare('9.9.9');
+      expect(path.existsSync(), true);
+      expect(UpdateSession.take(), isNull);
+      expect(path.existsSync(), false);
+      void seed() => path.writeAsStringSync(
+        jsonEncode({
+          'target': App.version,
+          'from': '3.0.0',
+          'saved': DateTime.now().millisecondsSinceEpoch,
+          'state': state,
+        }),
+      );
+      seed();
+      expect(UpdateSession.take(), state);
+      expect(UpdateSession.take(), isNull);
+      seed();
+      UpdateSession.discard();
+      expect(UpdateSession.take(), isNull);
+      appdata.settings['restoreAfterUpdate'] = false;
+      await UpdateSession.prepare('9.9.9');
+      expect(path.existsSync(), false);
+      seed();
+      expect(UpdateSession.take(), isNull);
+    },
+  );
+
+  testWidgets(
+    'download dismisses the real dialog, updates Home, cancels and rejects late results',
+    (tester) async {
+      final release = _Update()..transfer = Completer<File?>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Column(
+                children: [
+                  TextButton(
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) =>
+                          AppUpdateDialog(release, const ['package']),
+                    ),
+                    child: const Text('start'),
+                  ),
+                  const UpdateTaskCard(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('start'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.tap(find.text('Download update'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(AppUpdateDialog), findsNothing);
+      expect(release.notesToken.isCancelled, true);
+      expect(release.downloadToken!.isCancelled, false);
+      release.report!(5, 0);
+      release.report!(10, 10);
+      await tester.pump();
+      expect(find.textContaining('100%'), findsOneWidget);
+      expect(updateTask.ready, false);
+      await tester.tap(find.byTooltip('Cancel'));
+      await tester.pump();
+      expect(release.downloadToken!.isCancelled, true);
+      final next = _Update()..transfer = Completer<File?>();
+      unawaited(updateTask.start(next, ['package']));
+      unawaited(updateTask.start(next, ['package']));
+      expect(next.downloads, 1);
+      release.transfer!.complete(File('stale.apk'));
+      await tester.pump();
+      expect(updateTask.update, next);
+      expect(updateTask.ready, false);
+      next.transfer!.complete(File('verified.apk'));
+      await tester.pumpAndSettle();
+      expect(updateTask.ready, true);
+      expect(find.textContaining('Update ready'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a restored position is used once per page', (tester) async {
+    final reads = <Object?>[];
+    await tester.pumpWidget(
+      RestoredLocation(
+        data: const {'listPage': 7, 'fraction': .4},
+        child: Builder(
+          builder: (context) {
+            for (final key in [
+              'listPage',
+              'fraction',
+              'listPage',
+              'fraction',
+            ]) {
+              reads.add(RestoredLocation.takeField(context, key));
+            }
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(reads, [7, .4, null, null]);
+  });
+
+  testWidgets('lock defers the prompt and Later does not reopen it', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    App.mainNavigatorKey = App.rootNavigatorKey;
+    var locked = true;
+    UpdateSession.unlocked = () => !locked;
+    addTearDown(() {
+      App.mainNavigatorKey = null;
+      UpdateSession.unlocked = null;
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorKey: App.rootNavigatorKey,
+        navigatorObservers: [UpdateSession.root],
+        home: const Scaffold(body: UpdateTaskCard()),
+      ),
+    );
+    final release = _Update()..package = File('verified.apk');
+    await updateTask.start(release, ['package']);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(AppUpdateDialog), findsNothing);
+    expect(UpdateSession.pendingOffer, isNotNull);
+    locked = false;
+    UpdateSession.offerWhenReady();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppUpdateDialog), findsOneWidget);
+    await tester.tap(find.text('Later'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(AppUpdateDialog), findsNothing);
+    expect(UpdateSession.pendingOffer, isNull);
   });
 
   Widget dialog(_Update update) => MaterialApp(
     home: Scaffold(body: AppUpdateDialog(update, const ['package'])),
   );
 
-  testWidgets('portable download waits for an explicit restart', (tester) async {
+  testWidgets('portable download waits for an explicit restart', (
+    tester,
+  ) async {
     final update = _Update()..package = File('Venera-V-3.4.7-windows.zip');
     await tester.pumpWidget(dialog(update));
     update.notes.complete(null);
@@ -88,6 +267,14 @@ void main() {
         .toPlainText();
     expect(text, startsWith('Changes\n• New feature'));
     expect(text, endsWith('• New feature'));
+    final close = find.byTooltip('Close');
+    final before = tester.getCenter(close);
+    final notes = find.text('Release notes');
+    final top = tester.getTopLeft(notes).dy;
+    await tester.drag(notes, const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(notes).dy, lessThan(top));
+    expect(tester.getCenter(close), before);
     await tester.tap(find.text('Download update'));
     await tester.pumpAndSettle();
     expect(update.downloads, 1);

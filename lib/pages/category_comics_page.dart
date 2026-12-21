@@ -26,7 +26,17 @@ class CategoryComicsPage extends StatefulWidget {
   State<CategoryComicsPage> createState() => _CategoryComicsPageState();
 }
 
-class _CategoryComicsPageState extends State<CategoryComicsPage> {
+class _CategoryComicsPageState extends State<CategoryComicsPage>
+    implements SessionParticipant {
+  @override
+  SessionMap get updateLocation => {
+    'kind': 'category',
+    'category': widget.category,
+    'key': widget.categoryKey,
+    'param': widget.param,
+    if (error == null) 'options': optionsValue,
+  };
+
   late final CategoryComicsData data;
   late List<CategoryComicsOptions>? options;
   late final CategoryOptionsLoader? optionsLoader;
@@ -179,18 +189,15 @@ class _CategoryComicsPageState extends State<CategoryComicsPage> {
     var group = 0;
     for (var optionList in options!) {
       if (optionList.label.isNotEmpty) {
-        children.add(Padding(
-          padding: const EdgeInsets.only(
-            bottom: 8.0,
-            left: 4.0,
-          ),
-          child: Text(
-            optionList.label.ts(sourceKey),
-            style: ts.s14.copyWith(
-              fontWeight: FontWeight.bold,
+        children.add(
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8.0, left: 4.0),
+            child: Text(
+              optionList.label.ts(sourceKey),
+              style: ts.s14.copyWith(fontWeight: FontWeight.bold),
             ),
           ),
-        ));
+        );
       }
       children.add(
         HorizontalCoverList(

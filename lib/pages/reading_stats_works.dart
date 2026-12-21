@@ -175,7 +175,7 @@ class _Ranking extends StatelessWidget {
     Widget tile(BuildContext context, int index) {
       final item = list[index];
       final value = order.value(item);
-      return InkWell(
+      return AppListTile(
         onTap: () => _showRecords(
           context,
           'Work statistics'.tl,
@@ -215,7 +215,7 @@ class _Ranking extends StatelessWidget {
                       style: ts.s14.copyWith(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 5),
-                    LinearProgressIndicator(
+                    AppAnimatedProgress(chart:true,
                       value: max == 0 ? 0 : value / max,
                       borderRadius: BorderRadius.circular(AppRadius.track),
                     ),

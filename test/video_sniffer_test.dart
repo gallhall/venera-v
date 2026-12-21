@@ -4,8 +4,38 @@ import 'package:venera/foundation/video/video_sniff_operation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/video/video_sniffer.dart';
+import 'package:venera/foundation/kazumi/kazumi_source.dart';
 
 void main() {
+  test('AGE failure clip is not an episode, including signed media URLs', () {
+    const base = 'https://kjjsaas-sh.oss-cn-shanghai.aliyuncs.com/u/3401405881/';
+    const clip = '${base}20240818-936952-fc31b16575e80a7562cdb1f81a39c6b0.mp4';
+    final exclude = KazumiSource.excludedStreamPattern('kazumi_AGE');
+    for (final url in [clip, '$clip?t=1', '$clip#video']) {
+      expect(VideoSniffer.streamCandidate(url, kind: 'media', exclude: exclude), isNull);
+    }
+    expect(VideoSniffer.isStream('${base}short.mp4', exclude: exclude), isTrue);
+    expect(KazumiSource.excludedStreamPattern('kazumi_other'), isNull);
+  });
+
+  test('only AGE on Windows opens the known nested player frames', () {
+    final pattern = KazumiSource.playerFramePattern('kazumi_AGE', windows: true)!;
+    for (final host in ['m3u8', 'yyds']) {
+      expect(pattern.hasMatch('https://$host.wuzhoupai.com:8443/?url=demo'), isTrue);
+    }
+    for (final url in [
+      'https://m3u8.wuzhoupai.com:8443/?url=',
+      'https://m3u8.wuzhoupai.com.example.org:8443/?url=demo',
+      'https://m3u8.wuzhoupai.com:8443/episode.m3u8',
+      'https://other.example.org/?url=demo',
+    ]) {
+      expect(pattern.hasMatch(url), isFalse);
+    }
+    expect(KazumiSource.playerFramePattern('kazumi_AGE', windows: false), isNull);
+    expect(KazumiSource.playerFramePattern('kazumi_other', windows: true), isNull);
+  });
+
+
   test('native headers keep recent URLs, omitted referer and direct precedence', () {
     final headers = SniffRequestHeaders();
     for (var i = 0; i < 1000; i++) {

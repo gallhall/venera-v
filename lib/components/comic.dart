@@ -1083,6 +1083,14 @@ class ComicListState extends State<ComicList> {
 
   /// The page shown in paging mode.
   int _page = 1;
+  int get sessionPage => _page;
+
+  @override
+  void initState() {
+    super.initState();
+    final page = RestoredLocation.takeField(context, 'listPage');
+    if (page is int && page > 1 && page <= 10000) _page = page;
+  }
 
   late bool enablePageStorage = widget.enablePageStorage;
 

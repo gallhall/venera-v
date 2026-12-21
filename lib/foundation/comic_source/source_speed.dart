@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:venera/utils/translations.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -6,6 +7,11 @@ import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/network/network_error.dart';
 
 typedef SourceSpeedSample = ({int elapsedMs, bool ok, int checkedAtMs});
+
+extension SourceSpeedLabel on SourceSpeedSample {
+  String label({bool compact = false}) =>
+      ok ? "$elapsedMs${compact ? '' : ' '}ms" : 'Failed'.tl;
+}
 
 /// Tracks measured search/browse latencies per source and orders search sources
 /// by responsiveness when smart sorting is enabled.

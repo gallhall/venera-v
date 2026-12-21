@@ -151,25 +151,8 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
           ),
           child: buildEpChangeButton(),
         ),
-        AnimatedPositioned(
-          duration: AppDuration.motion(context, AppDuration.overlay),
-          curve: AppCurves.panel,
-          top: _isOpen ? 0 : -(kTopBarHeight + context.padding.top),
-          left: 0,
-          right: 0,
-          height: kTopBarHeight + context.padding.top,
-          child: buildTop(),
-        ),
-        AnimatedPositioned(
-          duration: AppDuration.motion(context, AppDuration.overlay),
-          curve: AppCurves.panel,
-          bottom: _isOpen
-              ? 0
-              : -(kBottomBarHeight + MediaQuery.of(context).padding.bottom),
-          left: 0,
-          right: 0,
-          child: buildBottom(),
-        ),
+        AppAnimatedOverlayBar(visible:_isOpen,height:kTopBarHeight + context.padding.top,child:buildTop()),
+        AppAnimatedOverlayBar(visible:_isOpen,bottom:true,child:buildBottom()),
       ],
     );
   }
@@ -224,6 +207,7 @@ class _ReaderScaffoldState extends State<_ReaderScaffold> {
                       ),
               ),
               const SizedBox(width: 8),
+              const UpdateReadyAction(),
               if (shouldShowChapterComments())
                 Tooltip(
                   message: "Chapter Comments".tl,

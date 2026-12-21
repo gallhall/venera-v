@@ -475,7 +475,7 @@ class _CommentsViewState extends State<CommentsView> {
                 child: SizedBox(
                   width: AppSpacing.xl,
                   height: AppSpacing.xl,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: AppLoadingIndicator(),
                 ),
               )
             else

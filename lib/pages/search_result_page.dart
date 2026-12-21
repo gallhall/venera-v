@@ -1,3 +1,4 @@
+import 'package:venera/utils/search_suggestions.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/foundation/res.dart';
 import 'package:flutter/material.dart';
@@ -29,7 +30,16 @@ class SearchResultPage extends StatefulWidget {
   State<SearchResultPage> createState() => _SearchResultPageState();
 }
 
-class _SearchResultPageState extends State<SearchResultPage> {
+class _SearchResultPageState extends State<SearchResultPage>
+    implements SessionParticipant {
+  @override
+  SessionMap get updateLocation => {
+    'kind': 'results',
+    'query': text,
+    'source': sourceKey,
+    'options': options,
+  };
+
   late SearchBarController controller;
 
   final searchFocusNode = FocusNode();
@@ -73,7 +83,10 @@ class _SearchResultPageState extends State<SearchResultPage> {
       suggestionsController.entry = OverlayEntry(
         builder: (context) {
           return Positioned(
-            top: context.padding.top + 16 + MediaQuery.textScalerOf(context).scale(56),
+            top:
+                context.padding.top +
+                16 +
+                MediaQuery.textScalerOf(context).scale(56),
             left: 0,
             right: 0,
             bottom: 0,
@@ -105,10 +118,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
     }
     var searchSource = sourceKey;
     // TODO: Move it to a better place
-    const enabledSources = [
-      'nhentai',
-      'ehentai',
-    ];
+    const enabledSources = ['nhentai', 'ehentai'];
     if (!enabledSources.contains(searchSource)) {
       return text;
     }
@@ -122,14 +132,11 @@ class _SearchResultPageState extends State<SearchResultPage> {
   void initState() {
     sourceKey = widget.sourceKey;
     text = checkAutoLanguage(widget.text);
-    controller = SearchBarController(
-      currentText: text,
-      onSearch: search,
-    );
+    controller = SearchBarController(currentText: text, onSearch: search);
     // Growable: the settings dialog clears it when the source changes.
     options = List.of(widget.options ?? const []);
     validateOptions();
-    appdata.addSearchHistory(text);
+    if (RestoredLocation.of(context).isEmpty) appdata.addSearchHistory(text);
     suggestionsController = _SuggestionsController(controller, sourceKey);
     super.initState();
   }
@@ -158,10 +165,7 @@ class _SearchResultPageState extends State<SearchResultPage> {
         child: Text("Change keyword".tl),
       ),
       key: Key(text + options.toString() + sourceKey),
-      errorLeading: AppSearchBar(
-        controller: controller,
-        action: buildAction(),
-      ),
+      errorLeading: AppSearchBar(controller: controller, action: buildAction()),
       leadingSliver: SliverSearchBar(
         controller: controller,
         focusNode: searchFocusNode,
@@ -172,32 +176,29 @@ class _SearchResultPageState extends State<SearchResultPage> {
           ? null
           : (i) {
               if (!source.isEnabled) {
-                return Future.value(Res<List<Comic>>.error('Source disabled'.tl));
+                return Future.value(
+                  Res<List<Comic>>.error('Source disabled'.tl),
+                );
               }
-              return source.searchPageData!.loadPage!(
-                text,
-                i,
-                options,
-              );
+              return source.searchPageData!.loadPage!(text, i, options);
             },
       loadNext: source.searchPageData!.loadNext == null
           ? null
           : (i) {
               if (!source.isEnabled) {
-                return Future.value(Res<List<Comic>>.error('Source disabled'.tl));
+                return Future.value(
+                  Res<List<Comic>>.error('Source disabled'.tl),
+                );
               }
-              return source.searchPageData!.loadNext!(
-                text,
-                i,
-                options,
-              );
+              return source.searchPageData!.loadNext!(text, i, options);
             },
     );
   }
 
   Widget buildAction() {
     final source = ComicSource.find(sourceKey);
-    final filters = source?.searchPageData?.searchOptions ?? const <SearchOptions>[];
+    final filters =
+        source?.searchPageData?.searchOptions ?? const <SearchOptions>[];
     var count = 0;
     for (var i = 0; i < filters.length && i < options.length; i++) {
       if (options[i] != filters[i].defaultValue) count++;
@@ -239,7 +240,11 @@ class _SearchResultPageState extends State<SearchResultPage> {
           icon: icon,
           label: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 160),
-            child: Text(source.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            child: Text(
+              source.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ),
       );
@@ -278,27 +283,12 @@ class _SuggestionsController {
 
     suggestions.clear();
 
-    bool check(String text, String key, String value) {
-      if (text.removeAllBlank == "") {
-        return false;
-      }
-      if (key.length >= text.length && key.substring(0, text.length) == text ||
-          (key.contains(" ") &&
-              key.split(" ").last.length >= text.length &&
-              key.split(" ").last.substring(0, text.length) == text)) {
-        return true;
-      } else if (value.length >= text.length && value.contains(text)) {
-        return true;
-      }
-      return false;
-    }
-
     void find(Map<String, String> map, TranslationType type) {
       for (var element in map.entries) {
         if (suggestions.length > 200) {
           break;
         }
-        if (check(text, element.key, element.value)) {
+        if (matchesSuggestion(text, element.key, element.value)) {
           suggestions.add(Pair(element.key, type));
         }
       }
@@ -369,9 +359,7 @@ class _SuggestionsState extends State<_Suggestions> {
       return ListTile(
         title: Text(value.left, maxLines: 2),
         subtitle: Text(
-          showTranslation
-              ? '${value.right.name}: $subTitle'
-              : value.right.name,
+          showTranslation ? '${value.right.name}: $subTitle' : value.right.name,
           style: TextStyle(color: context.colorScheme.onSurfaceVariant),
         ),
         trailing: IconButton(
@@ -411,52 +399,14 @@ class _SuggestionsState extends State<_Suggestions> {
     );
   }
 
-  bool check(String text, String key, String value) {
-    if (text.removeAllBlank == "") {
-      return false;
-    }
-    if (key.length >= text.length && key.substring(0, text.length) == text ||
-        (key.contains(" ") &&
-            key.split(" ").last.length >= text.length &&
-            key.split(" ").last.substring(0, text.length) == text)) {
-      return true;
-    } else if (value.length >= text.length && value.contains(text)) {
-      return true;
-    }
-    return false;
-  }
-
   void onSelected(String text, TranslationType? type) {
     var controller = widget.controller.controller;
-    var words = controller.text.split(" ");
-    if (words.length >= 2 &&
-        check(
-          "${words[words.length - 2]} ${words[words.length - 1]}",
-          text,
-          text.translateTagsToCN,
-        )) {
-      controller.text = controller.text.replaceLast(
-        "${words[words.length - 2]} ${words[words.length - 1]}",
-        "",
-      );
-    } else {
-      controller.text = controller.text.replaceLast(
-        words[words.length - 1],
-        "",
-      );
-    }
-    final source = ComicSource.find(widget.controller.sourceKey);
-    String insert;
-    if (source?.onTagSuggestionSelected != null) {
-      insert = source!.onTagSuggestionSelected!(type?.name ?? '', text);
-    } else {
-      var t = text;
-      if (t.contains(' ')) {
-        t = "'$t'";
-      }
-      insert = type != null ? "${type.name}:$t" : t;
-    }
-    controller.text += "$insert ";
+    controller.text = applySuggestion(
+      controller.text,
+      text,
+      type,
+      ComicSource.find(widget.controller.sourceKey),
+    );
     widget.controller.suggestions.clear();
     widget.controller.remove();
   }
@@ -491,8 +441,10 @@ class _SearchSettingsDialogState extends State<_SearchSettingsDialog> {
   @override
   Widget build(BuildContext context) {
     final sources = ComicSource.configuredSearchSources(
-      mediaType: ComicSource.find(widget.state.sourceKey)?.usesGeneralSearch == false
-          ? SourceMediaType.video : SourceMediaType.comic,
+      mediaType:
+          ComicSource.find(widget.state.sourceKey)?.usesGeneralSearch == false
+          ? SourceMediaType.video
+          : SourceMediaType.comic,
     );
     return ContentDialog(
       title: "Settings".tl,

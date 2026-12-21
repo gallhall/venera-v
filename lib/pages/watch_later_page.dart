@@ -38,13 +38,13 @@ void showWatchLaterStartedToast(List<WatchLaterItem> removed) {
 /// Opens [item] like a history entry: a Bangumi subject, or an anime bound
 /// to one, its subject page; anything else its details page.
 void openWatchLater(WatchLaterItem item, int heroID) => openWork(
-      sourceKey: item.sourceKey,
-      id: item.id,
-      title: item.title,
-      cover: item.cover,
-      coverProvider: comicCoverProvider(item),
-      heroID: heroID,
-    );
+  sourceKey: item.sourceKey,
+  id: item.id,
+  title: item.title,
+  cover: item.cover,
+  coverProvider: comicCoverProvider(item),
+  heroID: heroID,
+);
 
 class WatchLaterPage extends StatefulWidget {
   const WatchLaterPage({super.key});
@@ -56,6 +56,7 @@ class WatchLaterPage extends StatefulWidget {
 class _WatchLaterPageState extends State<WatchLaterPage> {
   var items = WatchLater().all();
 
+  final _selection = AppSelection<WatchLaterItem>();
   bool multiSelectMode = false;
 
   Map<WatchLaterItem, bool> selected = {};
@@ -150,7 +151,9 @@ class _WatchLaterPageState extends State<WatchLaterPage> {
           onPressed: () => setState(() => multiSelectMode = true),
         ),
     ];
-    return PopScope(
+    return AppSelectionScope(
+      active: multiSelectMode,
+      selectAll: () => setState(() => selected = AppSelection.all(items)),
       canPop: !multiSelectMode,
       onPopInvokedWithResult: (didPop, result) {
         if (multiSelectMode) exitSelectMode();
@@ -173,7 +176,9 @@ class _WatchLaterPageState extends State<WatchLaterPage> {
                     child: IconButton(
                       onPressed: multiSelectMode ? exitSelectMode : context.pop,
                       icon: Icon(
-                        multiSelectMode ? PhosphorIconsRegular.x : PhosphorIconsRegular.arrowLeft,
+                        multiSelectMode
+                            ? PhosphorIconsRegular.x
+                            : PhosphorIconsRegular.arrowLeft,
                       ),
                     ),
                   ),
@@ -200,13 +205,16 @@ class _WatchLaterPageState extends State<WatchLaterPage> {
                   onLongPressed: null,
                   onTap: (c, heroID) {
                     var item = c as WatchLaterItem;
-                    if (!multiSelectMode) {
+                    if (!multiSelectMode && !AppSelection.modifier) {
                       openWatchLater(item, heroID);
                       return;
                     }
                     setState(() {
-                      if (selected.remove(item) == null) selected[item] = true;
-                      if (selected.isEmpty) multiSelectMode = false;
+                      multiSelectMode = _selection.toggle(
+                        selected,
+                        items,
+                        item,
+                      );
                     });
                   },
                   // The tile menu has an entry to take it off.

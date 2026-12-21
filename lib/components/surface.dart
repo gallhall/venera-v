@@ -70,7 +70,7 @@ class AppCard extends StatelessWidget {
         child: content,
       );
     }
-    return Card(
+    final card = Card(
       elevation: 0,
       color: colors.surfaceContainerLow,
       margin: margin,
@@ -78,6 +78,7 @@ class AppCard extends StatelessWidget {
       shape: shape,
       child: content,
     );
+    return onTap != null || onLongPress != null ? AppPressable(child: card) : card;
   }
 }
 
@@ -160,6 +161,10 @@ class AppChoiceChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     return ChoiceChip(
+      chipAnimationStyle: ChipAnimationStyle(
+        selectAnimation: AnimationStyle(duration:AppDuration.motion(context,AppDuration.fast)),
+        enableAnimation: AnimationStyle(duration:AppDuration.motion(context,AppDuration.fast)),
+      ),
       label: Text(label),
       selected: selected,
       showCheckmark: false,
@@ -513,7 +518,7 @@ Future<void> showActionSheet(
                     for (final entry in entries) ...[
                       if (entry.section case final String section)
                         _MenuSection(section),
-                      InkWell(
+                      AppListTile(
                         onTap: () {
                           if (chosen != null) {
                             return;
@@ -1069,7 +1074,8 @@ class _InlineSelectTileState<T> extends State<InlineSelectTile<T>> {
 }
 
 class AnimatedChevron extends StatelessWidget {
-  const AnimatedChevron({super.key, required this.expanded});
+  const AnimatedChevron({super.key, required this.expanded,this.size});
+  final double? size;
 
   final bool expanded;
 
@@ -1079,7 +1085,7 @@ class AnimatedChevron extends StatelessWidget {
       turns: expanded ? 0.5 : 0,
       duration: AppDuration.motion(context, AppDuration.standard),
       curve: AppCurves.expand,
-      child: const Icon(PhosphorIconsRegular.caretDown),
+      child: Icon(PhosphorIconsRegular.caretDown,size:size),
     );
   }
 }
@@ -1813,7 +1819,8 @@ class _SectionCardHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
-    return InkWell(
+    return AppListTile(
+      inset: AppSpacing.xs,
       onTap: onTap ?? onToggle,
       child: Padding(
         padding: dense
@@ -1841,7 +1848,10 @@ class _SectionCardHeader extends StatelessWidget {
                 ],
               ),
             ),
-            ...actions,
+            for (final (index, action) in actions.indexed) ...[
+              if (index > 0) const SizedBox(width: AppSpacing.sm),
+              action,
+            ],
             if (onToggle != null)
               IconButton(
                 tooltip: (expanded ? 'Collapse' : 'Expand').tl,
@@ -2151,435 +2161,6 @@ class _DescriptionBodyState extends State<DescriptionBody> {
         );
       },
     );
-  }
-}
-
-/// Mouse dragging and Shift-wheel scrolling, scoped to a horizontal cover list.
-/// Scrollable reads only dx normally, leaving vertical wheel input to the page.
-class HorizontalCoverList extends StatelessWidget {
-  const HorizontalCoverList({super.key, required this.child});
-
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final behavior = ScrollConfiguration.of(context);
-    return ScrollConfiguration(
-      behavior: behavior.copyWith(
-        dragDevices: {...behavior.dragDevices, PointerDeviceKind.mouse},
-        pointerAxisModifiers: {
-          LogicalKeyboardKey.shiftLeft,
-          LogicalKeyboardKey.shiftRight,
-        },
-      ),
-      child: child,
-    );
-  }
-}
-
-/// Chinese and Japanese text may wrap between any two characters, so a short
-/// last word such as the season in "转生就是剑 第二季" ends up split as
-/// "第 / 二季". Glue that word with word joiners; the space before it stays a
-/// break, so it moves to the next line whole.
-String keepLastWordTogether(String title, {int maxLength = 6}) {
-  final space = title.trimRight().lastIndexOf(' ');
-  if (space <= 0) {
-    return title;
-  }
-  final last = title.substring(space + 1).trimRight();
-  if (last.isEmpty || last.characters.length > maxLength) {
-    return title;
-  }
-  return title.substring(0, space + 1) + last.characters.join(_wordJoiner);
-}
-
-const _wordJoiner = '⁠';
-
-/// Paint the interaction overlay above opaque cover images.
-class CoverButton extends StatelessWidget {
-  const CoverButton({
-    super.key,
-    required this.onTap,
-    required this.child,
-    required this.label,
-    this.onLongPress,
-    this.borderRadius,
-    this.clipChild = true,
-  });
-
-  /// A cover with a caption under it: the cover clips its own corners, only
-  /// the press highlight is rounded, and the caption is never cut.
-  const CoverButton.captioned({
-    super.key,
-    required this.onTap,
-    required this.child,
-    required this.label,
-    this.onLongPress,
-  }) : borderRadius = null,
-       clipChild = false;
-
-  final VoidCallback onTap;
-  final VoidCallback? onLongPress;
-  final Widget child;
-  final String label;
-  final BorderRadius? borderRadius;
-
-  /// Round the child's corners too. Off when the child holds text that
-  /// reaches the corners, which the rounding would cut.
-  final bool clipChild;
-
-  @override
-  Widget build(BuildContext context) {
-    final radius = borderRadius ??
-        BorderRadius.circular(clipChild ? AppRadius.md : AppRadius.xs);
-    final button = Stack(
-      fit: StackFit.passthrough,
-      children: [
-        ExcludeSemantics(
-          child: ExcludeFocus(child: IgnorePointer(child: child)),
-        ),
-        Positioned.fill(
-          child: Material(
-            type: MaterialType.transparency,
-            child: InkWell(
-              onTap: onTap,
-              onLongPress: onLongPress,
-              borderRadius: radius,
-              mouseCursor: SystemMouseCursors.click,
-              child: Semantics(label: label, child: const SizedBox.expand()),
-            ),
-          ),
-        ),
-      ],
-    );
-    if (!clipChild) {
-      return button;
-    }
-    return ClipRRect(borderRadius: radius, child: button);
-  }
-}
-
-class ComicCoverButton extends StatelessWidget {
-  const ComicCoverButton({
-    super.key,
-    required this.comic,
-    required this.heroID,
-    required this.onTap,
-  });
-
-  final Comic comic;
-  final int heroID;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: 98,
-      child: CoverButton(
-        label: comic.title,
-        onTap: onTap,
-        child: Hero(
-          tag: 'cover$heroID',
-          child: ColoredBox(
-            color: context.colorScheme.surfaceContainerHigh,
-            child: FallbackImage(
-              image: comicCoverProvider(comic),
-              fallback: _historyCoverFallback(comic),
-              width: 98,
-              height: 132,
-              fit: BoxFit.cover,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class EpisodeGridItem {
-  const EpisodeGridItem({
-    required this.label,
-    required this.onTap,
-    this.selected = false,
-    this.watched = false,
-    this.downloaded = false,
-  });
-
-  final String label;
-  final VoidCallback? onTap;
-  final bool selected;
-  final bool watched;
-  final bool downloaded;
-}
-
-/// Shared sizing and collapse rules for box and lazy sliver episode grids.
-class _EpisodeGridLayout {
-  _EpisodeGridLayout({
-    required double maxWidth,
-    required bool allLabelsShort,
-    required int count,
-    required int maxRows,
-    required bool showAll,
-    int? selectedIndex,
-  }) {
-    final minWidth = allLabelsShort ? 64.0 : 160.0;
-    columns = math.max(
-      1,
-      ((maxWidth + AppSpacing.sm) / (minWidth + AppSpacing.sm)).floor(),
-    );
-    tileWidth = (maxWidth - AppSpacing.sm * (columns - 1)) / columns;
-    var limit = columns * maxRows;
-    if (selectedIndex != null && selectedIndex >= limit && selectedIndex < count) {
-      limit = (selectedIndex ~/ columns + 1) * columns;
-    }
-    visibleCount = showAll ? count : math.min(count, limit);
-  }
-
-  late final int columns;
-  late final double tileWidth;
-  late final int visibleCount;
-}
-
-class _EpisodeShowAll extends StatelessWidget {
-  const _EpisodeShowAll({required this.count, required this.onPressed});
-
-  final int count;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: AppSpacing.sm),
-      child: Center(
-        child: TextButton(
-          style: TextButton.styleFrom(
-            minimumSize: Size.zero,
-            padding: const EdgeInsets.symmetric(
-              horizontal: AppSpacing.md,
-              vertical: AppSpacing.sm,
-            ),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          onPressed: onPressed,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text("${"Show all".tl} ($count)"),
-              const SizedBox(width: AppSpacing.xs),
-              const Icon(PhosphorIconsRegular.caretDown, size: 18),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Equal-width tiles, collapsed to a few rows including the selected episode.
-class EpisodeGrid extends StatefulWidget {
-  const EpisodeGrid({super.key, required this.items, this.maxRows = 4});
-
-  final List<EpisodeGridItem> items;
-  final int maxRows;
-
-  @override
-  State<EpisodeGrid> createState() => _EpisodeGridState();
-}
-
-class _EpisodeGridState extends State<EpisodeGrid> {
-  bool showAll = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final items = widget.items;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final layout = _EpisodeGridLayout(
-          maxWidth: constraints.maxWidth,
-          allLabelsShort: items.every((e) => e.label.length <= 4),
-          count: items.length,
-          maxRows: widget.maxRows,
-          showAll: showAll,
-          selectedIndex: items.indexWhere((e) => e.selected),
-        );
-        return Column(
-          children: [
-            SizedBox(
-              width: double.infinity,
-              child: Wrap(
-                spacing: AppSpacing.sm,
-                runSpacing: AppSpacing.sm,
-                children: [
-                  for (var i = 0; i < layout.visibleCount; i++)
-                    SizedBox(
-                      width: layout.tileWidth,
-                      child: EpisodeTile(items[i]),
-                    ),
-                ],
-              ),
-            ),
-            if (layout.visibleCount < items.length)
-              _EpisodeShowAll(
-                count: items.length,
-                onPressed: () => setState(() => showAll = true),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-/// A lazy chapter grid. Selection is supplied without evaluating hidden items.
-class SliverEpisodeGrid extends StatefulWidget {
-  const SliverEpisodeGrid({
-    super.key,
-    required this.count,
-    required this.itemBuilder,
-    required this.allLabelsShort,
-    this.selectedIndex,
-    this.maxRows = 8,
-    this.expandedByDefault = false,
-  });
-
-  final int count;
-  final EpisodeGridItem Function(int index) itemBuilder;
-  final bool allLabelsShort;
-  final int? selectedIndex;
-  final int maxRows;
-  final bool expandedByDefault;
-
-  @override
-  State<SliverEpisodeGrid> createState() => _SliverEpisodeGridState();
-}
-
-class _SliverEpisodeGridState extends State<SliverEpisodeGrid> {
-  late bool showAll = widget.expandedByDefault;
-
-  @override
-  Widget build(BuildContext context) {
-    return SliverLayoutBuilder(
-      builder: (context, constraints) {
-        final layout = _EpisodeGridLayout(
-          maxWidth: constraints.crossAxisExtent,
-          allLabelsShort: widget.allLabelsShort,
-          count: widget.count,
-          maxRows: widget.maxRows,
-          showAll: showAll,
-          selectedIndex: widget.selectedIndex,
-        );
-        return SliverMainAxisGroup(
-          slivers: [
-            SliverGrid(
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: layout.columns,
-                mainAxisExtent: 48,
-                crossAxisSpacing: AppSpacing.sm,
-                mainAxisSpacing: AppSpacing.sm,
-              ),
-              delegate: SliverChildBuilderDelegate(
-                (context, index) => EpisodeTile(widget.itemBuilder(index)),
-                childCount: layout.visibleCount,
-              ),
-            ),
-            if (layout.visibleCount < widget.count)
-              SliverToBoxAdapter(
-                child: _EpisodeShowAll(
-                  count: widget.count,
-                  onPressed: () => setState(() => showAll = true),
-                ),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class EpisodeTile extends StatelessWidget {
-  const EpisodeTile(this.item, {super.key, this.expand = false});
-
-  final EpisodeGridItem item;
-  final bool expand;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final enabled = item.onTap != null;
-    final foreground = item.selected
-        ? colors.onPrimary
-        : item.watched
-        ? colors.onSurfaceVariant
-        : colors.onSurface;
-    final labelColor = enabled || item.selected
-        ? foreground
-        : foreground.withValues(alpha: 0.38);
-    final label = Text(
-      item.label,
-      maxLines: !expand && MediaQuery.textScalerOf(context).scale(14) <= 15
-          ? 2
-          : 1,
-      textAlign: expand ? TextAlign.start : TextAlign.center,
-      overflow: TextOverflow.ellipsis,
-      style: ts.s14.copyWith(
-        height: 1.25,
-        fontWeight: item.selected ? FontWeight.w600 : null,
-        color: labelColor,
-      ),
-    );
-    final radius = BorderRadius.circular(AppRadius.sm);
-    Widget tile = Semantics(
-      selected: item.selected,
-      button: true,
-      enabled: enabled,
-      child: Material(
-        color: item.selected
-            ? colors.primary
-            : item.watched
-            ? colors.surfaceContainer
-            : colors.surfaceContainerHigh,
-        borderRadius: radius,
-        child: InkWell(
-          borderRadius: radius,
-          onTap: item.onTap,
-          child: SizedBox(
-            height: 48,
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: expand ? AppSpacing.md : AppSpacing.xs,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (item.watched && !item.selected) ...[
-                    Icon(PhosphorIconsRegular.check, size: 14, color: labelColor),
-                    const SizedBox(width: AppSpacing.xs),
-                  ],
-                  Flexible(
-                    fit: expand ? FlexFit.tight : FlexFit.loose,
-                    child: item.label.length <= 4 && !expand
-                        ? FittedBox(fit: BoxFit.scaleDown, child: label)
-                        : label,
-                  ),
-                  if (item.downloaded) ...[
-                    const SizedBox(width: AppSpacing.xs),
-                    Icon(
-                      PhosphorIconsRegular.downloadSimple,
-                      size: 16,
-                      color: item.selected ? colors.onPrimary : colors.primary,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    if (item.label.length > 4) {
-      tile = Tooltip(message: item.label, child: tile);
-    }
-    return tile;
   }
 }
 

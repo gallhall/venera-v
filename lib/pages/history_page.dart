@@ -56,10 +56,11 @@ class _HistoryPageState extends State<HistoryPage> {
   HistoryKindFilter kind = HistoryKindFilter.all;
 
   /// [comics] narrowed by the search box and the kind chips.
-  List<History> get shownComics =>
-      filterHistories(comics, query: query, kind: kind)
-          .where((item) => isBlocked(item) == null)
-          .toList();
+  List<History> get shownComics => filterHistories(
+    comics,
+    query: query,
+    kind: kind,
+  ).where((item) => isBlocked(item) == null).toList();
 
   /// Applies a new search or kind, dropping selections that are now hidden
   /// so a multi-select delete never removes entries the user cannot see.
@@ -74,14 +75,12 @@ class _HistoryPageState extends State<HistoryPage> {
     });
   }
 
+  final _selection = AppSelection<History>();
   bool multiSelectMode = false;
   Map<History, bool> selectedComics = {};
 
-  void selectAll() {
-    setState(() {
-      selectedComics = shownComics.asMap().map((k, v) => MapEntry(v, true));
-    });
-  }
+  void selectAll() =>
+      setState(() => selectedComics = AppSelection.all<History>(shownComics));
 
   void deSelect() {
     setState(() {
@@ -89,14 +88,12 @@ class _HistoryPageState extends State<HistoryPage> {
     });
   }
 
-  void invertSelection() {
-    setState(() {
-      shownComics.asMap().forEach((k, v) {
-        selectedComics[v] = !selectedComics.putIfAbsent(v, () => false);
-      });
-      selectedComics.removeWhere((k, v) => !v);
-    });
-  }
+  void invertSelection() => setState(
+    () => selectedComics = AppSelection.inverse<History>(
+      shownComics,
+      selectedComics,
+    ),
+  );
 
   void _removeHistory(History comic) {
     _removeHistories([comic]);
@@ -123,13 +120,13 @@ class _HistoryPageState extends State<HistoryPage> {
   /// where its source can be picked, like a Bangumi history entry; anything
   /// else its details page.
   void openHistory(History h, int heroID) => openWork(
-        sourceKey: h.sourceKey,
-        id: h.id,
-        title: h.title,
-        cover: h.cover,
-        coverProvider: comicCoverProvider(h),
-        heroID: heroID,
-      );
+    sourceKey: h.sourceKey,
+    id: h.id,
+    title: h.title,
+    cover: h.cover,
+    coverProvider: comicCoverProvider(h),
+    heroID: heroID,
+  );
 
   void _refreshHistory(History comic) async {
     var result = await HistoryManager().refreshHistoryInfo(comic);
@@ -145,50 +142,31 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   void _refreshAllHistories() async {
-    bool isCanceled = false;
-    void onCancel() {
-      isCanceled = true;
-    }
-
-    var loadingController = showLoadingDialog(
-      App.rootContext,
-      withProgress: true,
-      cancelButtonText: "Cancel".tl,
-      onCancel: onCancel,
-      message: "Refreshing Histories".tl,
-    );
-
     int success = 0;
     int failed = 0;
     int skipped = 0;
-
-    await for (var progress
-        in HistoryManager().refreshAllHistoriesStream(
-          cancelled: () => isCanceled || loadingController.closed || !mounted,
-        )) {
-      if (isCanceled || loadingController.closed || !mounted) {
-        return;
-      }
-      if (progress.total > 0) {
-        loadingController.setProgress(progress.current / progress.total);
-      }
-      success = progress.success;
-      failed = progress.failed;
-      skipped = progress.skipped;
-    }
-
-    if (isCanceled || loadingController.closed) return;
-    loadingController.close();
-
+    final completed = await runProgressTask(
+      context,
+      "Refreshing Histories".tl,
+      (cancelled) =>
+          HistoryManager().refreshAllHistoriesStream(cancelled: cancelled),
+      (progress) {
+        success = progress.success;
+        failed = progress.failed;
+        skipped = progress.skipped;
+        return progress.total > 0 ? progress.current / progress.total : 1.0;
+      },
+    );
+    if (!completed) return;
     if (mounted) {
       App.rootContext.showMessage(
         message:
             "Refresh Completed: Success @success, Failed @failed, Skipped @skipped"
                 .tlParams({
-          'success': success,
-          'failed': failed,
-          'skipped': skipped,
-        }),
+                  'success': success,
+                  'failed': failed,
+                  'skipped': skipped,
+                }),
       );
     }
   }
@@ -322,7 +300,9 @@ class _HistoryPageState extends State<HistoryPage> {
       ),
     ];
 
-    return PopScope(
+    return AppSelectionScope(
+      active: multiSelectMode,
+      selectAll: selectAll,
       canPop: !multiSelectMode,
       onPopInvokedWithResult: (didPop, result) {
         if (multiSelectMode) {
@@ -333,118 +313,123 @@ class _HistoryPageState extends State<HistoryPage> {
         }
       },
       child: Scaffold(
-        body: AppContentWidth(child: SmoothCustomScrollView(
-          slivers: [
-            Theme(
-              data: Theme.of(context).copyWith(
-                colorScheme: context.colorScheme.copyWith(
-                  surface: multiSelectMode
-                      ? context.colorScheme.surfaceContainer
-                      : context.colorScheme.surface,
-                ),
-                iconButtonTheme: IconButtonThemeData(
-                  style: IconButton.styleFrom(shape: const StadiumBorder()),
-                ),
-              ),
-              child: SliverAppbar(
-                leading: Tooltip(
-                  message: multiSelectMode ? "Cancel".tl : "Back".tl,
-                  child: IconButton(
-                    onPressed: () {
-                      if (multiSelectMode) {
-                        setState(() {
-                          multiSelectMode = false;
-                          selectedComics.clear();
-                        });
-                      } else {
-                        context.pop();
-                      }
-                    },
-                    icon: multiSelectMode
-                        ? const Icon(PhosphorIconsRegular.x)
-                        : const Icon(PhosphorIconsRegular.arrowLeft),
+        body: AppContentWidth(
+          child: SmoothCustomScrollView(
+            slivers: [
+              Theme(
+                data: Theme.of(context).copyWith(
+                  colorScheme: context.colorScheme.copyWith(
+                    surface: multiSelectMode
+                        ? context.colorScheme.surfaceContainer
+                        : context.colorScheme.surface,
+                  ),
+                  iconButtonTheme: IconButtonThemeData(
+                    style: IconButton.styleFrom(shape: const StadiumBorder()),
                   ),
                 ),
-                title: multiSelectMode
-                    ? Text(selectedWorksTitle(selectedComics.keys))
-                    : Text('History'.tl),
-                actions: multiSelectMode ? selectActions : normalActions,
-              ),
-            ),
-            if (comics.isNotEmpty)
-              SliverToBoxAdapter(child: buildFilterBar(context)),
-            if (comics.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(24),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const AppIconBox(PhosphorIconsRegular.clockCounterClockwise, size: 56),
-                        const SizedBox(height: 16),
-                        Text(
-                          "No history yet".tl,
-                          style: ts.s16.copyWith(
-                            color: context.colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+                child: SliverAppbar(
+                  leading: Tooltip(
+                    message: multiSelectMode ? "Cancel".tl : "Back".tl,
+                    child: IconButton(
+                      onPressed: () {
+                        if (multiSelectMode) {
+                          setState(() {
+                            multiSelectMode = false;
+                            selectedComics.clear();
+                          });
+                        } else {
+                          context.pop();
+                        }
+                      },
+                      icon: multiSelectMode
+                          ? const Icon(PhosphorIconsRegular.x)
+                          : const Icon(PhosphorIconsRegular.arrowLeft),
                     ),
                   ),
+                  title: multiSelectMode
+                      ? Text(selectedWorksTitle(selectedComics.keys))
+                      : Text('History'.tl),
+                  actions: multiSelectMode ? selectActions : normalActions,
                 ),
-              )
-            else if (shown.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: AppEmptyView(
-                  icon: PhosphorIconsRegular.magnifyingGlassMinus,
-                  text: "No matching history".tl,
-                ),
-              )
-            else
-              SliverGridComics(
-                comics: shown,
-                selections: selectedComics,
-                onLongPressed: null,
-                onTap: multiSelectMode
-                    ? (c, heroID) {
-                        setState(() {
-                          if (selectedComics.containsKey(c as History)) {
-                            selectedComics.remove(c);
-                          } else {
-                            selectedComics[c] = true;
-                          }
-                          if (selectedComics.isEmpty) {
-                            multiSelectMode = false;
-                          }
-                        });
-                      }
-                    : (c, heroID) => openHistory(c as History, heroID),
-                badgeBuilder: (c) {
-                  return ComicType.fromKey(c.sourceKey).sourceName;
-                },
-                menuBuilder: (c) {
-                  return [
-                    if (c.sourceKey != 'local')
-                      MenuEntry(
-                        icon: PhosphorIconsRegular.arrowClockwise,
-                        text: 'Refresh Info'.tl,
+              ),
+              if (comics.isNotEmpty)
+                SliverToBoxAdapter(child: buildFilterBar(context)),
+              if (comics.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const AppIconBox(
+                            PhosphorIconsRegular.clockCounterClockwise,
+                            size: 56,
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            "No history yet".tl,
+                            style: ts.s16.copyWith(
+                              color: context.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              else if (shown.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: AppEmptyView(
+                    icon: PhosphorIconsRegular.magnifyingGlassMinus,
+                    text: "No matching history".tl,
+                  ),
+                )
+              else
+                SliverGridComics(
+                  comics: shown,
+                  selections: selectedComics,
+                  onLongPressed: null,
+                  onTap: (c, heroID) {
+                    if (!multiSelectMode && !AppSelection.modifier) {
+                      openHistory(c as History, heroID);
+                      return;
+                    }
+                    setState(
+                      () => multiSelectMode = _selection.toggle(
+                        selectedComics,
+                        shown,
+                        c as History,
+                      ),
+                    );
+                  },
+                  badgeBuilder: (c) {
+                    return ComicType.fromKey(c.sourceKey).sourceName;
+                  },
+                  menuBuilder: (c) {
+                    return [
+                      if (c.sourceKey != 'local')
+                        MenuEntry(
+                          icon: PhosphorIconsRegular.arrowClockwise,
+                          text: 'Refresh Info'.tl,
+                          onClick: () {
+                            _refreshHistory(c as History);
+                          },
+                        ),
+                      MenuEntry.delete(
+                        context,
                         onClick: () {
-                          _refreshHistory(c as History);
+                          _removeHistory(c as History);
                         },
                       ),
-                    MenuEntry.delete(context,
-                      onClick: () {
-                        _removeHistory(c as History);
-                      },
-                    ),
-                  ];
-                },
-              ),
-          ],
-        )),
+                    ];
+                  },
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -452,17 +437,13 @@ class _HistoryPageState extends State<HistoryPage> {
   String getDescription(History h) {
     var res = "";
     if (h.ep >= 1) {
-      res += "Chapter @ep".tlParams({
-        "ep": h.ep,
-      });
+      res += "Chapter @ep".tlParams({"ep": h.ep});
     }
     if (h.page >= 1) {
       if (h.ep >= 1) {
         res += " - ";
       }
-      res += "Page @page".tlParams({
-        "page": h.page,
-      });
+      res += "Page @page".tlParams({"page": h.page});
     }
     return res;
   }

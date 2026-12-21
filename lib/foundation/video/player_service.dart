@@ -214,6 +214,8 @@ abstract interface class VideoPlayback {
 /// Pages should only talk to this class, so that the engine can be replaced
 /// without touching the UI.
 class PlayerService implements VideoPlayback {
+  bool pauseNextOpen=false;
+  void Function()? onOpenedPaused;
   PlayerService._(this._player, this._controller) {
     _controller?.rect.addListener(_onOutputRect);
     _subscriptions.addAll([
@@ -1158,7 +1160,9 @@ class PlayerService implements VideoPlayback {
     _failures.reset();
     _anime4kOpening = true;
     try {
-      await _player.open(media, play: play);
+      await _player.open(media, play: play && !pauseNextOpen);
+      if(pauseNextOpen)onOpenedPaused?.call();
+      pauseNextOpen=false;
     } finally {
       _anime4kOpening = false;
     }

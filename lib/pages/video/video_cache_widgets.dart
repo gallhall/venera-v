@@ -285,7 +285,7 @@ class VideoCacheEpisodeRow extends StatelessWidget {
           ]),
           if (active) ...[
             const SizedBox(height: AppSpacing.sm),
-            LinearProgressIndicator(value: entry.progress,
+            AppAnimatedProgress(value: entry.progress,
               borderRadius: BorderRadius.circular(AppRadius.track)),
             const SizedBox(height: AppSpacing.xs),
             Text('${(entry.progress * 100).toStringAsFixed(1)}% \u00b7 '
@@ -334,7 +334,7 @@ class _VideoCacheSettingsPageState extends State<VideoCacheSettingsPage> {
   Widget build(BuildContext context) => SubPage(title: 'Download settings'.tl,
     body: ListView(children: [
       if (PlatformCapabilities.instance.networkType.isSupported)
-        AppCard(child: SwitchListTile(title: Text('Download BT only on Wi-Fi'.tl, style: ts.s14),
+        AppCard(child: AppSwitchTile(title: Text('Download BT only on Wi-Fi'.tl, style: ts.s14),
           value: appdata.settings['btDownloadWifiOnly'] == true,
           onChanged: (value) {
             setState(() => appdata.settings['btDownloadWifiOnly'] = value);

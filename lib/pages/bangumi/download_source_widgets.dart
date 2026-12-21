@@ -97,12 +97,7 @@ class DownloadModeMenu extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: AppSpacing.xs),
-                AnimatedRotation(
-                  turns: open ? 0.5 : 0,
-                  duration: AppDuration.motion(context, AppDuration.fast),
-                  curve: AppCurves.expand,
-                  child: const Icon(PhosphorIconsRegular.caretDown, size: 18),
-                ),
+                AnimatedChevron(expanded:open,size:18),
               ],
             ),
           ),

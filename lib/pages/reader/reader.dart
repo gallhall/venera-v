@@ -7,7 +7,6 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_memory_info/flutter_memory_info.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
@@ -20,6 +19,7 @@ import 'package:venera/components/window_frame.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/bangumi/bangumi.dart';
+import 'package:venera/foundation/bangumi/playback_context.dart';
 import 'package:venera/foundation/cache_manager.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/comic_type.dart';
@@ -53,7 +53,8 @@ import 'package:window_manager/window_manager.dart';
 import 'package:battery_plus/battery_plus.dart';
 
 import 'package:venera/pages/bangumi/bangumi_sync_message.dart';
-import 'package:venera/pages/watch_later_page.dart' show showWatchLaterStartedToast;
+import 'package:venera/pages/watch_later_page.dart'
+    show showWatchLaterStartedToast;
 import 'reader_chain.dart';
 
 part 'scaffold.dart';
@@ -135,11 +136,31 @@ class Reader extends StatefulWidget {
 }
 
 class _ReaderState extends State<Reader>
-    with _ReaderLocation, _ReaderWindow, _VolumeListener, _ImagePerPageHandler {
+    with _ReaderLocation, _ReaderWindow, _VolumeListener, _ImagePerPageHandler
+    implements SessionParticipant {
+  @override
+  SessionMap get updateLocation {
+    final h = history ?? widget.history;
+    if (_updateHistoryTimer?.isActive == true) {
+      _updateHistoryTimer?.cancel();
+      HistoryManager().addHistory(h, notifyLater: true);
+    }
+    final view = _imageViewController;
+    return {
+      'kind': 'reader',
+      'id': widget.cid,
+      'source': widget.type.sourceKey,
+      'ep': h.ep,
+      'group': h.group,
+      'page': h.page,
+      if (view is _ContinuousModeState) 'fraction': view.visibleFraction,
+    };
+  }
+
   int _chapterViewGeneration = 0;
 
-  bool get seamlessChapters => mode.isContinuous &&
-      settings.seamlessChapters != false;
+  bool get seamlessChapters =>
+      mode.isContinuous && settings.seamlessChapters != false;
 
   @override
   bool toChapter(int c, {bool toLastPage = false}) {
@@ -153,8 +174,10 @@ class _ReaderState extends State<Reader>
   @override
   bool toNextPage() {
     final controller = _imageViewController;
-    if (seamlessChapters && page == maxPage &&
-        !isLastChapterOfGroup && controller is _ContinuousModeState) {
+    if (seamlessChapters &&
+        page == maxPage &&
+        !isLastChapterOfGroup &&
+        controller is _ContinuousModeState) {
       controller.advanceChapter();
       return true;
     }
@@ -164,8 +187,10 @@ class _ReaderState extends State<Reader>
   @override
   bool toPrevPage() {
     final controller = _imageViewController;
-    if (seamlessChapters && page == 1 &&
-        controller is _ContinuousModeState && controller.retreatChapter()) {
+    if (seamlessChapters &&
+        page == 1 &&
+        controller is _ContinuousModeState &&
+        controller.retreatChapter()) {
       return true;
     }
     return super.toPrevPage();
@@ -173,9 +198,8 @@ class _ReaderState extends State<Reader>
 
   Future<List<String>> loadChapterImages(int chapter) async {
     late final List<String> loaded;
-    if (type == ComicType.local || LocalManager().isDownloaded(
-      cid, type, chapter, widget.chapters,
-    )) {
+    if (type == ComicType.local ||
+        LocalManager().isDownloaded(cid, type, chapter, widget.chapters)) {
       loaded = await LocalManager().getImages(cid, type, chapter);
     } else {
       final cp = widget.chapters?.ids.elementAtOrNull(chapter - 1);
@@ -227,10 +251,8 @@ class _ReaderState extends State<Reader>
     if (widget.chapters == null) return false;
     var source = ComicSource.find(type.sourceKey);
     if (source?.chapterCommentsLoader == null) return false;
-    return settings.showChapterComments ==
-            true &&
-        settings.showChapterCommentsAtEnd ==
-            true;
+    return settings.showChapterComments == true &&
+        settings.showChapterCommentsAtEnd == true;
   }
 
   @override
@@ -300,9 +322,7 @@ class _ReaderState extends State<Reader>
         page = 1;
       }
     }
-    mode = ReaderMode.fromKey(
-      settings.readerMode,
-    );
+    mode = ReaderMode.fromKey(settings.readerMode);
     history = widget.history;
     if (!settings.showSystemStatusBar) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersive);
@@ -384,9 +404,7 @@ class _ReaderState extends State<Reader>
             builder: (context) {
               return _ReaderScaffold(
                 child: _ReaderGestureDetector(
-                  child: _ReaderImages(
-                    key: ValueKey(_chapterViewGeneration),
-                  ),
+                  child: _ReaderImages(key: ValueKey(_chapterViewGeneration)),
                 ),
               );
             },
@@ -452,12 +470,14 @@ class _ReaderState extends State<Reader>
       }
       if (images != null && page >= maxPage) {
         _activity.chapterFinished('${history!.group}-${history!.ep}');
-        BangumiManager().onFinished(
-          sourceKey: type.sourceKey,
-          id: cid,
-          title: widget.chapters?.titles.elementAtOrNull(chapter - 1) ?? '',
-          position: history!.ep,
-        ).then(showBangumiSyncResult);
+        BangumiManager()
+            .onFinished(
+              sourceKey: type.sourceKey,
+              id: cid,
+              title: widget.chapters?.titles.elementAtOrNull(chapter - 1) ?? '',
+              position: history!.ep,
+            )
+            .then(showBangumiSyncResult);
       }
       history!.time = DateTime.now();
       _updateHistoryTimer?.cancel();
@@ -514,7 +534,7 @@ abstract mixin class _ImagePerPageHandler {
   late int _lastImagesPerPage;
 
   late bool _lastOrientation;
-  
+
   /// Track if we were on the chapter comments page before orientation change
   bool _wasOnCommentsPage = false;
 
@@ -531,13 +551,13 @@ abstract mixin class _ImagePerPageHandler {
   String get cid;
 
   ComicType get type;
-  
+
   /// Whether the current page is the chapter comments page
   bool get isOnChapterCommentsPage;
-  
+
   /// Get the max page (excluding comments page)
   int get maxPage;
-  
+
   /// Get images list for calculating maxPage
   List<String>? get images;
 
@@ -565,7 +585,7 @@ abstract mixin class _ImagePerPageHandler {
       return settings.readerScreenPicNumberForLandscape;
     }
   }
-  
+
   /// Calculate maxPage with a specific imagesPerPage value
   int _calcMaxPage(int imagesPerPageValue) => calcReaderMaxPage(
     images,
@@ -584,7 +604,7 @@ abstract mixin class _ImagePerPageHandler {
       // if we were on the comments page before the orientation change
       int oldMaxPage = _calcMaxPage(_lastImagesPerPage);
       _wasOnCommentsPage = page > oldMaxPage;
-      
+
       _adjustPageForImagesPerPageChange(
         _lastImagesPerPage,
         currentImagesPerPage,
@@ -623,7 +643,7 @@ abstract mixin class _ImagePerPageHandler {
 
     // Clamp to valid range (1 to maxPage)
     newPage = newPage.clamp(1, maxPage);
-    
+
     // If we were on the comments page, stay on the comments page
     if (_wasOnCommentsPage) {
       page = maxPage + 1;
@@ -798,7 +818,8 @@ abstract mixin class _ReaderLocation {
       autoPageTurningTimer!.cancel();
       autoPageTurningTimer = null;
     } else {
-      int interval = appdata.settings.reader(cid, type.sourceKey)
+      int interval = appdata.settings
+          .reader(cid, type.sourceKey)
           .autoPageTurningInterval;
       autoPageTurningTimer = Timer.periodic(Duration(seconds: interval), (_) {
         if (page == maxPage) {

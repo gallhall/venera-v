@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
+import 'package:venera/pages/settings/settings_page.dart'
+    show UpdateReadyAction, updateTask;
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/history.dart';
@@ -92,7 +94,8 @@ class _VideoControlsState extends State<VideoControls> {
   /// the plugin sets the app's audio session to mix with others while it
   /// listens and deactivates it when it stops, which interrupts playback.
   /// The volume is read when a swipe starts instead.
-  final listensVolumeKeys = PlatformCapabilities.instance.volumeKeys.isSupported;
+  final listensVolumeKeys =
+      PlatformCapabilities.instance.volumeKeys.isSupported;
 
   final focusNode = FocusNode();
 
@@ -411,7 +414,7 @@ class _VideoControlsState extends State<VideoControls> {
     rateBeforeSpeedUp = player.currentRate;
     if (rateBeforeSpeedUp >= _speedUpFactor) return;
     player.setRate(_speedUpFactor);
-    HapticFeedback.lightImpact();
+    AppHaptics.drop();
     setVisible(false);
     setState(() => speedingUp = true);
   }
@@ -538,14 +541,18 @@ class _VideoControlsState extends State<VideoControls> {
           onLongPressCancel: onLongPressEnd,
           onHorizontalDragStart: desktop ? null : (_) => onHorizontalStart(),
           onHorizontalDragUpdate: desktop
-              ? null : (d) => onHorizontalUpdate(d, size.width),
+              ? null
+              : (d) => onHorizontalUpdate(d, size.width),
           onHorizontalDragEnd: desktop ? null : (_) => onHorizontalEnd(),
           onHorizontalDragCancel: desktop
-              ? null : () => onHorizontalEnd(apply: false),
+              ? null
+              : () => onHorizontalEnd(apply: false),
           onVerticalDragStart: desktop
-              ? null : (d) => onVerticalStart(d, size.width),
+              ? null
+              : (d) => onVerticalStart(d, size.width),
           onVerticalDragUpdate: desktop
-              ? null : (d) => onVerticalUpdate(d, size.height),
+              ? null
+              : (d) => onVerticalUpdate(d, size.height),
           onVerticalDragEnd: desktop ? null : (_) => onVerticalEnd(),
           onVerticalDragCancel: desktop ? null : onVerticalEnd,
         );
@@ -555,25 +562,22 @@ class _VideoControlsState extends State<VideoControls> {
             widget.child,
             gestures,
             MediaLoadingTransition(
-              child: widget.loadingOverlay ??
+              child:
+                  widget.loadingOverlay ??
                   (buffering && swipeSeekTarget == null
                       ? const MediaLoadingView()
                       : null),
             ),
-            IgnorePointer(
-              ignoring: !visible,
-              child: AnimatedOpacity(
-                opacity: visible ? 1 : 0,
-                duration: AppDuration.motion(context, AppDuration.fast),
-                curve: AppCurves.fade,
-                child: Listener(
-                  // Any touch on the controls keeps them shown.
-                  onPointerDown: (_) => scheduleHide(),
-                  behavior: HitTestBehavior.translucent,
-                  child: ValueListenableBuilder(
-                    valueListenable: widget.controls,
-                    builder: (context, c, _) => buildControls(context, c),
-                  ),
+            AppAnimatedVisibility(
+              visible: visible,
+              duration: AppDuration.fast,
+              child: Listener(
+                // Any touch on the controls keeps them shown.
+                onPointerDown: (_) => scheduleHide(),
+                behavior: HitTestBehavior.translucent,
+                child: ValueListenableBuilder(
+                  valueListenable: widget.controls,
+                  builder: (context, c, _) => buildControls(context, c),
                 ),
               ),
             ),
@@ -682,7 +686,9 @@ class _VideoControlsState extends State<VideoControls> {
               context,
               title: "More".tl,
               options: {for (int i = 0; i < more.length; i++) i: more[i].label},
-              icons: {for (int i = 0; i < more.length; i++) i: more[i].buildIcon(20)},
+              icons: {
+                for (int i = 0; i < more.length; i++) i: more[i].buildIcon(20),
+              },
             );
             if (choice != null && context.mounted) {
               more[choice].onPressed(context);
@@ -702,11 +708,7 @@ class _VideoControlsState extends State<VideoControls> {
     return widgetButton(Icon(icon, size: size), onPressed, tooltip: tooltip);
   }
 
-  Widget widgetButton(
-    Widget icon,
-    VoidCallback onPressed, {
-    String? tooltip,
-  }) {
+  Widget widgetButton(Widget icon, VoidCallback onPressed, {String? tooltip}) {
     return IconButton(
       icon: icon,
       color: MediaOverlayColors.content,
@@ -749,7 +751,18 @@ class _VideoControlsState extends State<VideoControls> {
                       ),
                     ),
                   ),
-                  ...buildActions(context, actions, room),
+                  const UpdateReadyAction(color: MediaOverlayColors.content),
+                  ListenableBuilder(
+                    listenable: updateTask,
+                    builder: (_, _) => Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: buildActions(
+                        context,
+                        actions,
+                        room - (updateTask.ready ? 48 : 0),
+                      ),
+                    ),
+                  ),
                 ],
               );
             },
@@ -846,11 +859,15 @@ class _VideoControlsState extends State<VideoControls> {
                 final width = constraints.maxWidth;
                 // Put time and volume above transport in narrow desktop windows.
                 final compact =
-                    width < 440 + MediaQuery.textScalerOf(context).scale(12) * 10;
+                    width <
+                    440 + MediaQuery.textScalerOf(context).scale(12) * 10;
                 final transport = [
                   if (c.onPrevious != null)
-                    button(PhosphorIconsFill.skipBack, c.onPrevious!,
-                        tooltip: 'Previous chapter'.tl),
+                    button(
+                      PhosphorIconsFill.skipBack,
+                      c.onPrevious!,
+                      tooltip: 'Previous chapter'.tl,
+                    ),
                   button(
                     playing ? PhosphorIconsFill.pause : PhosphorIconsFill.play,
                     player.playOrPause,
@@ -858,8 +875,11 @@ class _VideoControlsState extends State<VideoControls> {
                     size: 28,
                   ),
                   if (c.onNext != null)
-                    button(PhosphorIconsFill.skipForward, c.onNext!,
-                        tooltip: 'Next chapter'.tl),
+                    button(
+                      PhosphorIconsFill.skipForward,
+                      c.onNext!,
+                      tooltip: 'Next chapter'.tl,
+                    ),
                 ];
                 return Column(
                   mainAxisSize: MainAxisSize.min,
@@ -903,7 +923,8 @@ class _VideoControlsState extends State<VideoControls> {
                                   ...buildActions(
                                     context,
                                     c.actions,
-                                    available.maxWidth - (danmaku == null ? 0 : 40),
+                                    available.maxWidth -
+                                        (danmaku == null ? 0 : 40),
                                     iconSize: 24,
                                   ),
                                 ],
@@ -917,7 +938,9 @@ class _VideoControlsState extends State<VideoControls> {
                                 ? PhosphorIconsBold.cornersIn
                                 : PhosphorIconsBold.cornersOut,
                             c.onToggleFullscreen!,
-                            tooltip: c.isFullscreen ? 'Exit full screen'.tl : 'Fullscreen'.tl,
+                            tooltip: c.isFullscreen
+                                ? 'Exit full screen'.tl
+                                : 'Fullscreen'.tl,
                           ),
                       ],
                     ),
@@ -938,7 +961,9 @@ class _VideoControlsState extends State<VideoControls> {
     if (volume == 0) {
       return PhosphorIconsBold.speakerSlash;
     }
-    return volume < 0.5 ? PhosphorIconsBold.speakerLow : PhosphorIconsBold.speakerHigh;
+    return volume < 0.5
+        ? PhosphorIconsBold.speakerLow
+        : PhosphorIconsBold.speakerHigh;
   }
 
   Widget buildVolumeSlider() {
@@ -966,7 +991,9 @@ class _VideoControlsState extends State<VideoControls> {
         trackShape: const _PlayerSeekTrackShape(),
         activeTrackColor: color,
         inactiveTrackColor: MediaOverlayColors.content.withValues(alpha: 0.3),
-        secondaryActiveTrackColor: MediaOverlayColors.content.withValues(alpha: 0.5),
+        secondaryActiveTrackColor: MediaOverlayColors.content.withValues(
+          alpha: 0.5,
+        ),
         thumbColor: color,
         overlayColor: color.withAlpha(60),
         thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
@@ -1089,7 +1116,9 @@ class _VideoControlsState extends State<VideoControls> {
     } else if (value == 0) {
       icon = PhosphorIconsBold.speakerSlash;
     } else {
-      icon = value < 0.5 ? PhosphorIconsBold.speakerLow : PhosphorIconsBold.speakerHigh;
+      icon = value < 0.5
+          ? PhosphorIconsBold.speakerLow
+          : PhosphorIconsBold.speakerHigh;
     }
     return MediaPill(
       child: SizedBox(
@@ -1111,7 +1140,8 @@ class _VideoControlsState extends State<VideoControls> {
     );
   }
 
-  TextStyle get _bubbleText => ts.s14.copyWith(color: MediaOverlayColors.content);
+  TextStyle get _bubbleText =>
+      ts.s14.copyWith(color: MediaOverlayColors.content);
 }
 
 /// Equal side slots keep play centred even on the first or last episode.

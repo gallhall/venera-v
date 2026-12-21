@@ -15,7 +15,14 @@ class BangumiSearchPage extends StatefulWidget {
   State<BangumiSearchPage> createState() => _BangumiSearchPageState();
 }
 
-class _BangumiSearchPageState extends State<BangumiSearchPage> {
+class _BangumiSearchPageState extends State<BangumiSearchPage>
+    implements SessionParticipant {
+  @override
+  SessionMap get updateLocation => {
+    'kind': 'animeSearch',
+    'query': controller.text,
+  };
+
   late final controller = TextEditingController(text: widget.keyword);
   final results = <BangumiSubject>[];
   final focusNode = FocusNode();
@@ -178,7 +185,9 @@ class _BangumiSearchPageState extends State<BangumiSearchPage> {
                   if (empty) ...[
                     SliverToBoxAdapter(
                       child: ListTile(
-                        leading: const Icon(PhosphorIconsRegular.clockCounterClockwise),
+                        leading: const Icon(
+                          PhosphorIconsRegular.clockCounterClockwise,
+                        ),
                         title: Text('Search History'.tl),
                         trailing: TextButton(
                           onPressed: history.isEmpty
@@ -204,8 +213,12 @@ class _BangumiSearchPageState extends State<BangumiSearchPage> {
                                 controller.text = word;
                                 search();
                               },
-                              deleteIcon: const Icon(PhosphorIconsRegular.trash),
-                              deleteIconColor: Theme.of(context).colorScheme.error,
+                              deleteIcon: const Icon(
+                                PhosphorIconsRegular.trash,
+                              ),
+                              deleteIconColor: Theme.of(
+                                context,
+                              ).colorScheme.error,
                               onDeleted: () => updateHistory(remove: word),
                               deleteButtonTooltipMessage: 'Delete'.tl,
                             ),
@@ -267,11 +280,15 @@ class _BangumiSearchPageState extends State<BangumiSearchPage> {
                       results.isEmpty
                           ? SliverFillRemaining(
                               hasScrollBody: false,
-                              child: AppErrorView(message: error!,
-                                  retry: () => search()),
+                              child: AppErrorView(
+                                message: error!,
+                                retry: () => search(),
+                              ),
                             )
                           : SliverListFooter.error(
-                              message: error!, retry: () => search(next: true)),
+                              message: error!,
+                              retry: () => search(next: true),
+                            ),
                     if (!loading && results.isEmpty && error == null)
                       buildEmpty(
                         keyword.isEmpty ? 'Search Bangumi'.tl : 'No results'.tl,

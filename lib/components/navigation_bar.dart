@@ -179,7 +179,7 @@ class NaviPaneState extends State<NaviPane>
   @override
   void initState() {
     controller = AnimationController(
-      duration: AppDuration.layout,
+      duration: AppDuration.scaled(AppDuration.layout),
       lowerBound: 1,
       upperBound: 3,
       vsync: this,
@@ -229,7 +229,7 @@ class NaviPaneState extends State<NaviPane>
     // Use the same progress for the rail, labels and content inset.
     controller.animateTo(
       target,
-      duration: AppDuration.layout,
+      duration: AppDuration.scaled(AppDuration.layout),
       curve: AppCurves.layout,
     );
   }
@@ -581,7 +581,7 @@ class _BottomNavigationState extends State<_BottomNavigation>
     with SingleTickerProviderStateMixin {
   late final _motion = AnimationController(
     vsync: this,
-    duration: AppDuration.bottomSelection,
+    duration: AppDuration.scaled(AppDuration.bottomSelection),
     value: 1,
   );
   late double _from = widget.selected.toDouble();
@@ -871,8 +871,8 @@ class _NaviMainViewState extends State<_NaviMainView>
   late final AnimationController _opacity = AnimationController(
     vsync: this,
     value: 1,
-    duration: AppDuration.tabEnter,
-    reverseDuration: AppDuration.tabExit,
+    duration: AppDuration.scaled(AppDuration.tabEnter),
+    reverseDuration: AppDuration.scaled(AppDuration.tabExit),
   )..addStatusListener((status) {
     if (status == AnimationStatus.dismissed) {
       setState(() => _setVisiblePage(state.currentPage));

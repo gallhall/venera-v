@@ -180,15 +180,22 @@ class _FollowUpdatesPageState extends AutomaticGlobalState<FollowUpdatesPage> {
               buildConfigured(context),
             if (folder != null) ...[
               const SliverPadding(padding: EdgeInsets.only(top: 8)),
-              SliverToBoxAdapter(child: SwitchListTile(
-                title: Text('In-app update reminders'.tl),
-                subtitle: Text('Notify me when automatic checks find updates in this folder.'.tl),
-                value: appdata.settings['followUpdateReminders'] == true,
-                onChanged: (enabled) {
-                  setState(() => appdata.settings['followUpdateReminders'] = enabled);
-                  appdata.saveData();
-                },
-              )),
+              SliverToBoxAdapter(
+                child: AppSwitchTile(
+                  title: Text('In-app update reminders'.tl),
+                  subtitle: Text(
+                    'Notify me when automatic checks find updates in this folder.'
+                        .tl,
+                  ),
+                  value: appdata.settings['followUpdateReminders'] == true,
+                  onChanged: (enabled) {
+                    setState(
+                      () => appdata.settings['followUpdateReminders'] = enabled,
+                    );
+                    appdata.saveData();
+                  },
+                ),
+              ),
               buildUpdatedComics(),
               buildAllComics(),
             ],
@@ -439,29 +446,14 @@ class _FollowUpdatesPageState extends AutomaticGlobalState<FollowUpdatesPage> {
     var count = LocalFavoritesManager().count(folder);
 
     if (count > 0) {
-      bool isCanceled = false;
-      void onCancel() {
-        isCanceled = true;
-      }
-
-      var loadingController = showLoadingDialog(
-        App.rootContext,
-        withProgress: true,
-        cancelButtonText: "Cancel".tl,
-        onCancel: onCancel,
-        message: "Updating comics...".tl,
+      final completed = await runProgressTask(
+        context,
+        "Updating comics...".tl,
+        (_) => updateFolder(folder, true),
+        (progress) =>
+            progress.total == 0 ? 1.0 : progress.current / progress.total,
       );
-
-      await for (var progress in updateFolder(folder, true)) {
-        if (isCanceled) {
-          return;
-        }
-        loadingController.setProgress(
-          progress.total == 0 ? 1 : progress.current / progress.total,
-        );
-      }
-
-      loadingController.close();
+      if (!completed || !mounted) return;
     }
 
     setState(() {
@@ -476,32 +468,17 @@ class _FollowUpdatesPageState extends AutomaticGlobalState<FollowUpdatesPage> {
   void checkNow() async {
     FollowUpdatesService._cancelChecking?.call();
 
-    bool isCanceled = false;
-    void onCancel() {
-      isCanceled = true;
-    }
-
-    var loadingController = showLoadingDialog(
-      App.rootContext,
-      withProgress: true,
-      cancelButtonText: "Cancel".tl,
-      onCancel: onCancel,
-      message: "Updating comics...".tl,
-    );
-
     int updated = 0;
-
-    await for (var progress in updateFolder(folder!, true)) {
-      if (isCanceled) {
-        return;
-      }
-      loadingController.setProgress(
-        progress.total == 0 ? 1 : progress.current / progress.total,
-      );
-      updated = progress.updated;
-    }
-
-    loadingController.close();
+    final completed = await runProgressTask(
+      context,
+      "Updating comics...".tl,
+      (_) => updateFolder(folder!, true),
+      (progress) {
+        updated = progress.updated;
+        return progress.total == 0 ? 1.0 : progress.current / progress.total;
+      },
+    );
+    if (!completed || !mounted) return;
 
     if (updated > 0) {
       GlobalState.findOrNull<_FollowUpdatesWidgetState>()?.updateCount();
@@ -589,7 +566,6 @@ abstract class FollowUpdatesService {
       ),
     );
   }
-
 
   static void Function()? _cancelChecking;
 

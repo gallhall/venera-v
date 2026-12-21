@@ -21,7 +21,11 @@ class ExplorePage extends StatefulWidget {
 }
 
 class _ExplorePageState extends State<ExplorePage>
-    with TickerProviderStateMixin, AutomaticKeepAliveClientMixin<ExplorePage> {
+    with TickerProviderStateMixin, AutomaticKeepAliveClientMixin<ExplorePage>
+    implements SessionParticipant {
+  @override
+  SessionMap get updateLocation => {'tab': controller.index};
+
   late TabController controller;
 
   bool showFB = true;
@@ -52,10 +56,7 @@ class _ExplorePageState extends State<ExplorePage>
       setState(() {
         pages = explorePages;
         controller.dispose();
-        controller = TabController(
-          length: pages.length,
-          vsync: this,
-        );
+        controller = TabController(length: pages.length, vsync: this);
       });
     } else if (sourcesChanged) {
       setState(() {});
@@ -94,6 +95,10 @@ class _ExplorePageState extends State<ExplorePage>
     pages = configuredPages();
     ComicSourceManager().addListener(onSourcesChanged);
     controller = TabController(
+      initialIndex: ((RestoredLocation.of(context)['tab'] as int?) ?? 0).clamp(
+        0,
+        pages.isEmpty ? 0 : pages.length - 1,
+      ),
       length: pages.length,
       vsync: this,
     );
@@ -184,7 +189,10 @@ class _ExplorePageState extends State<ExplorePage>
         child: AppEmptyView(
           icon: PhosphorIconsRegular.compass,
           text: msg,
-          action: FilledButton.tonal(onPressed: onTap, child: Text("Manage".tl)),
+          action: FilledButton.tonal(
+            onPressed: onTap,
+            child: Text("Manage".tl),
+          ),
         ),
       ),
     );
@@ -256,32 +264,18 @@ class _ExplorePageState extends State<ExplorePage>
                     ),
                   ),
                 ),
-              )
+              ),
             ],
           ),
         ),
         Positioned(
           right: 16,
           bottom: context.padding.bottom + AppSpacing.lg,
-          child: AnimatedSwitcher(
-            duration: AppDuration.motion(context, AppDuration.fast),
-            reverseDuration: AppDuration.motion(context, AppDuration.dismiss),
-            switchInCurve: AppCurves.panel,
-            switchOutCurve: AppCurves.fade,
+          child: AppAnimatedSwitcher(
+            slide: true,
             child: showFB ? buildFAB() : const SizedBox(),
-            transitionBuilder: (widget, animation) {
-              var tween = Tween<Offset>(
-                  begin: const Offset(0, 0.25), end: Offset.zero);
-              return FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: tween.animate(animation),
-                  child: widget,
-                ),
-              );
-            },
           ),
-        )
+        ),
       ],
     );
   }
@@ -376,8 +370,13 @@ class _SingleExplorePageState extends AutomaticGlobalState<_SingleExplorePage>
 }
 
 class _MixedExplorePage extends StatefulWidget {
-  const _MixedExplorePage(this.data, this.sourceKey,
-      {super.key, this.controller, required this.refreshHandlerCallback});
+  const _MixedExplorePage(
+    this.data,
+    this.sourceKey, {
+    super.key,
+    this.controller,
+    required this.refreshHandlerCallback,
+  });
 
   final ExplorePageData data;
 
@@ -414,9 +413,7 @@ class _MixedExplorePageState
     for (var part in data) {
       if (part is ExplorePagePart) {
         if (cache.isNotEmpty) {
-          yield SliverGridComics(
-            comics: (cache),
-          );
+          yield SliverGridComics(comics: (cache));
           cache = [];
         }
         yield* _buildExplorePagePart(part, widget.sourceKey);
@@ -425,9 +422,7 @@ class _MixedExplorePageState
       }
     }
     if (cache.isNotEmpty) {
-      yield SliverGridComics(
-        comics: (cache),
-      );
+      yield SliverGridComics(comics: (cache));
     }
   }
 
@@ -460,7 +455,9 @@ class _MixedExplorePageState
 }
 
 Iterable<Widget> _buildExplorePagePart(
-    ExplorePagePart part, String sourceKey) sync* {
+  ExplorePagePart part,
+  String sourceKey,
+) sync* {
   Widget buildTitle(ExplorePagePart part) {
     return SliverToBoxAdapter(
       child: Padding(

@@ -846,7 +846,7 @@ class _CheckUpdatesButtonState extends State<_CheckUpdatesButton> {
           ? SizedBox(
               width: 18,
               height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: AppLoadingIndicator(),
             )
           : Icon(PhosphorIconsRegular.arrowsClockwise),
       label: Text("Check updates".tl),
@@ -1201,7 +1201,7 @@ class _ComicSourceCardState extends State<_ComicSourceCard> {
           trailing: loading
               ? const SizedBox.square(
                   dimension: 24,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: AppLoadingIndicator(),
                 )
               : const Icon(PhosphorIconsRegular.arrowClockwise),
         );
