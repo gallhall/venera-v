@@ -14,6 +14,7 @@ import 'package:venera/pages/auth_page.dart';
 import 'package:venera/pages/main_page.dart';
 import 'package:venera/utils/io.dart';
 import 'package:venera/utils/portable_update.dart';
+import 'package:venera/utils/update_package_cache.dart';
 import 'package:venera/utils/data_sync.dart';
 import 'package:window_manager/window_manager.dart';
 import 'components/components.dart';
@@ -44,6 +45,12 @@ void main(List<String> args) {
         WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
           if (Platform.isWindows) confirmPortableStartup();
           Log.info("Startup", Log.startedMessage);
+          // Give the detached Windows updater time to observe the first frame
+          // and release its executable before reclaiming its working files.
+          unawaited(Future<void>.delayed(
+            Platform.isWindows ? const Duration(seconds: 5) : Duration.zero,
+            () => UpdatePackageCache(App.cachePath, App.version).clear(),
+          ));
         });
         if (App.isDesktop) {
           windowManager.waitUntilReadyToShow().then((_) async {

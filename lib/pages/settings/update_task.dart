@@ -15,6 +15,21 @@ class AppUpdateController extends ChangeNotifier {
   bool _probing = false;
   String _stats = '';
   bool installing = false;
+  bool _clearingPackages = false;
+
+  Future<bool> clearPackages(AppCaches caches) async {
+    if (_clearingPackages || running || installing) return false;
+    _clearingPackages = true;
+    try {
+      await caches.packages.clear(includePending: true);
+      final current = file;
+      if (current != null && !current.existsSync()) clear();
+      return true;
+    } finally {
+      _clearingPackages = false;
+    }
+  }
+
   bool _needsOffer = false;
   bool get running => _download != null;
   bool get ready => file != null;
@@ -99,7 +114,12 @@ class AppUpdateController extends ChangeNotifier {
         return;
       }
       final cached = await release.verifiedCache(names);
-      if (update != null || cached == null) return;
+      if (_clearingPackages ||
+          update != null ||
+          cached == null ||
+          !cached.file.existsSync()) {
+        return;
+      }
       update = release;
       packages = names;
       file = cached.file;
@@ -173,7 +193,7 @@ class AppUpdateController extends ChangeNotifier {
   }
 
   Future<void> start(AppUpdate release, List<String> names) async {
-    if (running || installing || ready) return;
+    if (_clearingPackages || running || installing || ready) return;
     update = release;
     packages = names;
     final token = _download = CancelToken();
@@ -229,6 +249,7 @@ Future<void> _offerInstall(AppUpdate release) async {
       !updateTask._needsOffer ||
       updateTask.update != release ||
       !updateTask.ready ||
+      updateTask._clearingPackages ||
       updateTask.installing) {
     return;
   }

@@ -10,9 +10,10 @@ ImageProvider? _historyCoverFallback(Comic comic) {
 
 /// The cover provider comic tiles use, for pages opened from a tile to show
 /// the same cached image.
-ImageProvider? comicCoverProvider(Comic comic) => _findImageProvider(comic);
+ImageProvider? comicCoverProvider(Comic comic, {bool preferLocal = false}) =>
+    _findImageProvider(comic, preferLocal: preferLocal);
 
-ImageProvider? _findImageProvider(Comic comic) {
+ImageProvider? _findImageProvider(Comic comic, {bool preferLocal = false}) {
   ImageProvider image;
   if (comic is LocalComic) {
     image = LocalComicImageProvider(comic);
@@ -38,7 +39,9 @@ ImageProvider? _findImageProvider(Comic comic) {
       comic.cover,
       sourceKey: comic.sourceKey,
       cid: comic.id,
-      fallbackToLocalCover: comic is FavoriteItem,
+      recoverCover: true,
+      preferLocalCover:
+          preferLocal || comic is FavoriteItem || comic is WatchLaterItem,
     );
   }
   return image;

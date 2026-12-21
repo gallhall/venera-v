@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/bangumi/bangumi.dart';
 import 'package:venera/foundation/comic_type.dart';
+import 'package:venera/foundation/cache_manager.dart';
+import 'package:venera/network/images.dart';
 import 'package:venera/foundation/watch_later.dart';
 import 'package:venera/pages/home_page.dart';
 import 'package:venera/foundation/home_layout.dart';
@@ -19,6 +21,7 @@ import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/foundation/image_provider/history_image_provider.dart';
+import 'package:venera/foundation/image_provider/cached_image.dart';
 import 'package:venera/foundation/res.dart';
 
 const oldUrl = 'https://example.test/old.gif';
@@ -90,6 +93,38 @@ class _Cover extends HistoryImageProvider {
     }, onError: (e, s) => result.completeError(e, s));
     stream.addListener(listener);
     return result.future.whenComplete(() => stream.removeListener(listener));
+  }
+}
+
+class _Snapshot extends CachedImageProvider {
+  _Snapshot(String source, {bool recover = true})
+      : super(oldUrl, sourceKey: source, cid: '1', recoverCover: recover);
+
+  @override
+  Future<Uint8List> load(chunkEvents, checkStop) async {
+    final request = RequestOptions(path: oldUrl);
+    throw DioException.badResponse(
+      statusCode: 410,
+      requestOptions: request,
+      response: Response(requestOptions: request, statusCode: 410),
+    );
+  }
+
+  @override
+  Future<Uint8List> loadReplacement(String replacement) async {
+    expect(replacement, newUrl);
+    return gif;
+  }
+
+  Future<Uint8List> resolveBytes({bool cache = false}) async {
+    final events = StreamController<ImageChunkEvent>.broadcast();
+    try {
+      return await loadForDecode(events, () {}, (done) {
+        if (cache) done();
+      });
+    } finally {
+      await events.close();
+    }
   }
 }
 
@@ -166,6 +201,44 @@ void main() {
       expect(saved.readEpisode, contains('2'));
     },
   );
+
+  test('saved covers and history share recovery without creating history', () async {
+    final tile = _Snapshot(source.key);
+    final bytes = tile.resolveBytes();
+    await source.started.future;
+    final render = cover.render();
+    await Future<void>.delayed(Duration.zero);
+    manager.remove('1', history.type);
+    source.resume.complete();
+    await render;
+    expect(await bytes, gif);
+    expect(manager.getAll(), isEmpty);
+    expect(source.requests, 1);
+  });
+
+  test('a refreshed snapshot can load offline using its old cache key', () async {
+    source.resume.complete();
+    final tile = _Snapshot(source.key);
+    expect(await tile.resolveBytes(cache: true), gif);
+    final saved = CachedImageProvider(oldUrl, sourceKey: source.key, cid: '1', recoverCover: true);
+    final events = StreamController<ImageChunkEvent>.broadcast();
+    addTearDown(events.close);
+    final key = ImageDownloader.thumbnailKey(oldUrl, source.key, '1');
+    for (var i = 0; i < 100 && await CacheManager().findCache(key) == null; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    expect(await CacheManager().findCache(key), isNotNull);
+    expect(await saved.load(events, () {}), gif);
+    expect(manager.getAll().single.cover, oldUrl);
+    expect(source.requests, 1);
+  });
+
+  test('ordinary thumbnails do not refresh a work', () async {
+    source.resume.complete();
+    await expectLater(_Snapshot(source.key, recover: false).resolveBytes(),
+        throwsA(isA<DioException>()));
+    expect(source.requests, 0);
+  });
 
   test('deletion during recovery is final', () async {
     final render = cover.render();

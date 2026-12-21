@@ -18,7 +18,7 @@ Future<bool> restartPortable(File zip, String digest, String version) async {
   if (_syncing) return false;
   final executable = File(Platform.resolvedExecutable);
   final helper = File(p.join(executable.parent.path, 'portable-update.exe'));
-  final work = await zip.parent.createTemp('portable-');
+  final work = await zip.parent.createTemp('portable-$version-');
   final copy = await helper.copy(p.join(work.path, 'portable-update.exe'));
   final ready = File(p.join(work.path, 'ready'));
   final error = File(p.join(work.path, 'error'));
