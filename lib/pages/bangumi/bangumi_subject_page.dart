@@ -91,7 +91,16 @@ class BangumiSubjectPage extends StatefulWidget {
   State<BangumiSubjectPage> createState() => _BangumiSubjectPageState();
 }
 
-class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
+class _BangumiSubjectPageState extends State<BangumiSubjectPage>
+    with AppDetailsMotion<BangumiSubjectPage>
+    implements SessionParticipant {
+  @override
+  SessionMap get updateLocation => {
+    'kind': 'subject',
+    'subject': widget.subjectId,
+    'reverse': reverseEpisodes,
+    'expanded': unmatchedExpanded,
+  };
   final manager = BangumiManager();
   BangumiSubject? subject;
   List<BangumiEpisode> episodes = [];
@@ -111,38 +120,11 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
   bool _showRaw = appdata.settings['btShowRaw'] == true;
   late bool _autoContinuePending = widget.autoContinue;
   bool unmatchedExpanded = false;
+  @override
   final scrollController = ScrollController();
   late final Object coverHero = widget.heroID == null
       ? Object()
       : 'cover${widget.heroID}';
-  bool showAppbarTitle = false, showFAB = false;
-  ColorScheme? _coverTint;
-  (ImageProvider, Brightness)? _tintKey;
-
-  void _updateCoverTint(Brightness brightness) {
-    final image = subject?.image ?? '';
-    if (image.isEmpty) {
-      _tintKey = null;
-      _coverTint = null;
-      return;
-    }
-    final key = (CachedImageProvider(image), brightness);
-    if (_tintKey == key) {
-      return;
-    }
-    _tintKey = key;
-    _coverTint = null;
-    ColorScheme.fromImageProvider(provider: key.$1, brightness: brightness)
-        .then((colors) {
-          if (mounted && _tintKey == key) {
-            setState(() => _coverTint = colors);
-          }
-        })
-        .catchError((Object error) {
-          // An unavailable cover leaves the application palette in place.
-        });
-  }
-
   late bool reverseEpisodes = appdata.settings['reverseChapterOrder'] ?? false;
   BangumiCollection? collection;
   String? collectionError, collectionToken;
@@ -155,6 +137,9 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
     matcher.addListener(onMatcherChanged);
     scrollController.addListener(onScroll);
     appdata.settings.addListener(onSettingsChanged);
+    final saved = RestoredLocation.of(context);
+    if (saved['reverse'] is bool) reverseEpisodes = saved['reverse'];
+    unmatchedExpanded = saved['expanded'] == true;
     ComicSourceManager().addListener(onSettingsChanged);
     HistoryManager().addListener(onSettingsChanged);
     LocalFavoritesManager().addListener(onFavoritesChanged);
@@ -228,7 +213,9 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
     if (!mounted) return;
     setState(() {});
     sourceUpdates.value++;
-    var settled = sources.any((row) => !row.loading && _loadingSources.contains(row));
+    var settled = sources.any(
+      (row) => !row.loading && _loadingSources.contains(row),
+    );
     _loadingSources
       ..clear()
       ..addAll(sources.where((row) => row.loading));
@@ -257,18 +244,6 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
       setState(() {});
       sourceUpdates.value++;
     });
-  }
-
-  void onScroll() {
-    var offset =
-        scrollController.position.pixels -
-        scrollController.position.minScrollExtent;
-    if (showFAB != (offset > 0) || showAppbarTitle != (offset > 100)) {
-      setState(() {
-        showFAB = offset > 0;
-        showAppbarTitle = offset > 100;
-      });
-    }
   }
 
   Future<void> loadCollection() async {
@@ -373,7 +348,9 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
       title: 'Search with alias'.tl,
       options: {for (final name in allNames) name: name},
     );
-    if (mounted && keyword != null) await matcher.searchRow(row, keyword: keyword);
+    if (mounted && keyword != null) {
+      await matcher.searchRow(row, keyword: keyword);
+    }
   }
 
   Future<void> searchCustom(SubjectSourceRow row) async {
@@ -399,13 +376,15 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
     if (download != null) {
       // Downloaded: played at once, from whichever source it came.
       var progress = manager.localProgress(widget.subjectId);
-      await App.rootContext.to(() => downloadedBangumiPlayer(
-        matcher.playbackContext(subject!, episodes, episode.number),
-        download,
-        position: progress.episode == episode.number && !progress.finished
-            ? Duration(seconds: progress.position)
-            : Duration.zero,
-      ));
+      await App.rootContext.to(
+        () => downloadedBangumiPlayer(
+          matcher.playbackContext(subject!, episodes, episode.number),
+          download,
+          position: progress.episode == episode.number && !progress.finished
+              ? Duration(seconds: progress.position)
+              : Duration.zero,
+        ),
+      );
       return;
     }
     setState(() {
@@ -426,8 +405,12 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
             : Duration.zero,
       );
     } catch (e) {
-      var recovered = await matcher.recover(candidate, e,
-        retryCached: retryCached, hadDetails: refreshedDetails != null);
+      var recovered = await matcher.recover(
+        candidate,
+        e,
+        retryCached: retryCached,
+        hadDetails: refreshedDetails != null,
+      );
       if (mounted && recovered != null) {
         setState(() => playing = false);
         await play(episode, retryCached: false);
@@ -464,8 +447,8 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
 
   /// A downloaded episode plays before any source is matched, also offline.
   bool canPlayEpisode(BangumiEpisode? episode) =>
-      canPlay || episode != null && !playing && subject != null &&
-          isDownloaded(episode);
+      canPlay ||
+      episode != null && !playing && subject != null && isDownloaded(episode);
 
   bool get canPlay =>
       current != null &&
@@ -593,16 +576,28 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
 
   Future<void> download() async {
     final active = current;
-    await showSubPage(context,
-      AnimeCachePage(subjectId: widget.subjectId,
-        playbackSource: active == null ? null : (sourceKey: active.sourceKey, id: active.id),
-        title: subject?.displayName ?? widget.initialTitle ?? 'Episode cache'.tl,
-        initialEpisodeId: continueEpisode?.id));
+    await showSubPage(
+      context,
+      AnimeCachePage(
+        subjectId: widget.subjectId,
+        playbackSource: active == null
+            ? null
+            : (sourceKey: active.sourceKey, id: active.id),
+        title:
+            subject?.displayName ?? widget.initialTitle ?? 'Episode cache'.tl,
+        initialEpisodeId: continueEpisode?.id,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    _updateCoverTint(Theme.of(context).brightness);
+    resolveCoverTint(
+      (subject?.image ?? '').isEmpty
+          ? null
+          : CachedImageProvider(subject!.image),
+      Theme.of(context).brightness,
+    );
     return PopScope(
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) return;
@@ -610,7 +605,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
         matcher.stop();
       },
       child: Theme(
-        data: posterTheme(Theme.of(context), _coverTint),
+        data: posterTheme(Theme.of(context), coverTint),
         child: Builder(builder: _buildPage),
       ),
     );
@@ -622,7 +617,8 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
       final preview = widget.preview;
       return Scaffold(
         body: DetailsLoadingView(
-          cover: widget.initialCoverProvider ??
+          cover:
+              widget.initialCoverProvider ??
               ((widget.initialCover ?? preview?.image ?? '').isEmpty
                   ? null
                   : CachedImageProvider(widget.initialCover ?? preview!.image)),
@@ -631,10 +627,8 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
         ),
       );
     }
-    final appbarTitle = AnimatedOpacity(
-      opacity: showAppbarTitle ? 1 : 0,
-      duration: AppDuration.motion(context, AppDuration.standard),
-      curve: AppCurves.fade,
+    final appbarTitle = AppAnimatedVisibility(
+      visible: showAppbarTitle,
       child: Text(subject?.displayName ?? 'Bangumi'),
     );
     final appbarActions = [
@@ -675,8 +669,10 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
                 buildActions(context),
                 if (collectionError != null)
                   SliverToBoxAdapter(
-                    child: AppErrorView.inline(message: collectionError!,
-                        retry: loadCollection),
+                    child: AppErrorView.inline(
+                      message: collectionError!,
+                      retry: loadCollection,
+                    ),
                   ),
                 if (loading)
                   const SliverToBoxAdapter(child: AppLoadingView())
@@ -711,7 +707,8 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
   Widget buildTitle(BangumiSubject subject, BuildContext context) {
     return SliverLazyToBoxAdapter(
       child: PosterHeader(
-        topInset: MediaQuery.paddingOf(context).top +
+        topInset:
+            MediaQuery.paddingOf(context).top +
             MediaQuery.textScalerOf(context).scale(56),
         backdrop: subject.image.isEmpty
             ? null
@@ -794,8 +791,10 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
     var progress = manager.localProgress(widget.subjectId);
     var hasHistory = progress.episode > 0;
     var continueDownloaded = !canPlay && canPlayEpisode(continueEpisode);
-    final playLoading = playing ||
-        (!canPlay && !continueDownloaded &&
+    final playLoading =
+        playing ||
+        (!canPlay &&
+            !continueDownloaded &&
             (_waitingForInitialMatch || sources.any((s) => s.loading)));
     var playLabel = hasHistory
         ? '${'Continue'.tl} \u00b7 ${'Episode @ep'.tlParams({'ep': progress.episode})}'
@@ -803,97 +802,105 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
     return SliverLazyToBoxAdapter(
       child: Column(
         children: [
-          Builder(builder: (context) {
-            final actions = <Widget>[
-              if (hasHistory && !mobile)
+          Builder(
+            builder: (context) {
+              final actions = <Widget>[
+                if (hasHistory && !mobile)
+                  ActionPill(
+                    primary: true,
+                    icon: const Icon(PhosphorIconsRegular.play),
+                    text: playLabel,
+                    onPressed: canPlayEpisode(continueEpisode)
+                        ? continueWatching
+                        : pickSource,
+                    isLoading: playLoading,
+                  ),
+                if (!mobile || hasHistory)
+                  ActionPill(
+                    primary: !hasHistory,
+                    icon: const Icon(PhosphorIconsRegular.playCircle),
+                    text: 'Play'.tl,
+                    onPressed: canPlayEpisode(episodes.firstOrNull)
+                        ? playFirst
+                        : pickSource,
+                    isLoading: playLoading,
+                  ),
+                // Narrow layouts have a Download button below these instead.
+                if (!mobile)
+                  ActionPill(
+                    icon: const Icon(PhosphorIconsRegular.downloadSimple),
+                    text: 'Download'.tl,
+                    onPressed: download,
+                  ),
                 ActionPill(
-                  primary: true,
-                  icon: const Icon(PhosphorIconsRegular.play),
-                  text: playLabel,
-                  onPressed: canPlayEpisode(continueEpisode)
-                      ? continueWatching : pickSource,
-                  isLoading: playLoading,
+                  icon: const Icon(PhosphorIconsRegular.heart),
+                  activeIcon: const Icon(PhosphorIconsFill.heart),
+                  isActive: LocalFavoritesManager().isExist(
+                    bangumiHistoryId(subject.id),
+                    ComicType.bangumi,
+                  ),
+                  text: 'Favorite'.tl,
+                  onPressed: openLocalFavorites,
+                  onLongPressed: quickFavorite,
                 ),
-              if (!mobile || hasHistory)
                 ActionPill(
-                  primary: !hasHistory,
-                  icon: const Icon(PhosphorIconsRegular.playCircle),
-                  text: 'Play'.tl,
-                  onPressed: canPlayEpisode(episodes.firstOrNull)
-                      ? playFirst : pickSource,
-                  isLoading: playLoading,
+                  icon: const Icon(PhosphorIconsRegular.clock),
+                  activeIcon: const Icon(PhosphorIconsFill.clock),
+                  isActive: WatchLater().contains(
+                    bangumiHistoryId(subject.id),
+                    ComicType.bangumi,
+                  ),
+                  text: 'Watch Later'.tl,
+                  onPressed: () => toggleWatchLater(
+                    WatchLaterItem(
+                      id: bangumiHistoryId(subject.id),
+                      type: ComicType.bangumi,
+                      title: subject.displayName,
+                      subtitle: subject.platform,
+                      cover: subject.image,
+                    ),
+                  ),
                 ),
-              // Narrow layouts have a Download button below these instead.
-              if (!mobile)
                 ActionPill(
-                  icon: const Icon(PhosphorIconsRegular.downloadSimple),
-                  text: 'Download'.tl,
-                  onPressed: download,
+                  icon: const Icon(PhosphorIconsRegular.bookmarkSimple),
+                  activeIcon: const Icon(PhosphorIconsFill.bookmarkSimple),
+                  isActive: collection != null,
+                  text: 'Bangumi collection and progress'.tl,
+                  onPressed: openCollection,
                 ),
-              ActionPill(
-                icon: const Icon(PhosphorIconsRegular.heart),
-                activeIcon: const Icon(PhosphorIconsFill.heart),
-                isActive: LocalFavoritesManager().isExist(
-                  bangumiHistoryId(subject.id),
-                  ComicType.bangumi,
+                ActionPill(
+                  icon: const Icon(PhosphorIconsRegular.chatCircleText),
+                  text: 'Subject short reviews'.tl,
+                  onPressed: showComments,
                 ),
-                text: 'Favorite'.tl,
-                onPressed: openLocalFavorites,
-                onLongPressed: quickFavorite,
-              ),
-              ActionPill(
-                icon: const Icon(PhosphorIconsRegular.clock),
-                activeIcon: const Icon(PhosphorIconsFill.clock),
-                isActive: WatchLater().contains(
-                  bangumiHistoryId(subject.id),
-                  ComicType.bangumi,
+                ActionPill(
+                  icon: const Icon(PhosphorIconsRegular.televisionSimple),
+                  activeIcon: const Icon(PhosphorIconsRegular.screencast),
+                  isActive: current != null,
+                  text:
+                      ComicSource.find(current?.sourceKey ?? '')?.name ??
+                      'Playback sources'.tl,
+                  onPressed: pickSource,
                 ),
-                text: 'Watch Later'.tl,
-                onPressed: () => toggleWatchLater(WatchLaterItem(
-                  id: bangumiHistoryId(subject.id),
-                  type: ComicType.bangumi,
-                  title: subject.displayName,
-                  subtitle: subject.platform,
-                  cover: subject.image,
-                )),
-              ),
-              ActionPill(
-                icon: const Icon(PhosphorIconsRegular.bookmarkSimple),
-                activeIcon: const Icon(PhosphorIconsFill.bookmarkSimple),
-                isActive: collection != null,
-                text: 'Bangumi collection and progress'.tl,
-                onPressed: openCollection,
-              ),
-              ActionPill(
-                icon: const Icon(PhosphorIconsRegular.chatCircleText),
-                text: 'Subject short reviews'.tl,
-                onPressed: showComments,
-              ),
-              ActionPill(
-                icon: const Icon(PhosphorIconsRegular.televisionSimple),
-                activeIcon: const Icon(PhosphorIconsRegular.screencast),
-                isActive: current != null,
-                text:
-                    ComicSource.find(current?.sourceKey ?? '')?.name ??
-                    'Playback sources'.tl,
-                onPressed: pickSource,
-              ),
-              ActionPill(
-                icon: const Icon(PhosphorIconsRegular.shareNetwork),
-                text: 'Share'.tl,
-                onPressed: () =>
-                    Share.shareText('${subject.displayName}\n${subject.url}'),
-              ),
-            ];
-            return DetailActions(
-              actions: actions,
-              compact: mobile,
-              onDownload: download,
-              onStart: canPlayEpisode(continueEpisode) ? continueWatching : null,
-              startLabel: playLabel,
-              loading: playLoading,
-            );
-          }),
+                ActionPill(
+                  icon: const Icon(PhosphorIconsRegular.shareNetwork),
+                  text: 'Share'.tl,
+                  onPressed: () =>
+                      Share.shareText('${subject.displayName}\n${subject.url}'),
+                ),
+              ];
+              return DetailActions(
+                actions: actions,
+                compact: mobile,
+                onDownload: download,
+                onStart: canPlayEpisode(continueEpisode)
+                    ? continueWatching
+                    : null,
+                startLabel: playLabel,
+                loading: playLoading,
+              );
+            },
+          ),
           if (history != null)
             DetailProgressCard(
               video: true,
@@ -902,8 +909,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
               description: history.description,
               onTap: canPlayEpisode(continueEpisode) ? continueWatching : null,
             ),
-          if (playError != null)
-            AppErrorView.inline(message: playError!),
+          if (playError != null) AppErrorView.inline(message: playError!),
           if (playError != null)
             TextButton.icon(
               onPressed: pickSource,
@@ -940,18 +946,19 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
         label: text,
         onTap: onTap,
         onLongPress: () => copy(text),
-        onSecondaryTapDown: (details) => showMenuX(context, details.globalPosition, [
-          MenuEntry(
-            icon: PhosphorIconsRegular.eye,
-            text: 'View'.tl,
-            onClick: onTap,
-          ),
-          MenuEntry(
-            icon: PhosphorIconsRegular.copy,
-            text: 'Copy'.tl,
-            onClick: () => copy(text),
-          ),
-        ], title: subject.displayName),
+        onSecondaryTapDown: (details) =>
+            showMenuX(context, details.globalPosition, [
+              MenuEntry(
+                icon: PhosphorIconsRegular.eye,
+                text: 'View'.tl,
+                onClick: onTap,
+              ),
+              MenuEntry(
+                icon: PhosphorIconsRegular.copy,
+                text: 'Copy'.tl,
+                onClick: () => copy(text),
+              ),
+            ], title: subject.displayName),
       );
     }
 
@@ -1019,8 +1026,7 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
             flipY: reverseEpisodes,
             child: const Icon(PhosphorIconsRegular.sortAscending),
           ),
-          onPressed: () =>
-              setState(() => reverseEpisodes = !reverseEpisodes),
+          onPressed: () => setState(() => reverseEpisodes = !reverseEpisodes),
         ),
       ],
       slivers: [
@@ -1031,9 +1037,8 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
           allLabelsShort: false,
           selectedIndex: selectedIndex,
           itemBuilder: (index) {
-            final episode = episodes[reverseEpisodes
-                ? episodes.length - index - 1
-                : index];
+            final episode =
+                episodes[reverseEpisodes ? episodes.length - index - 1 : index];
             final name = episode.nameCn.isEmpty ? episode.name : episode.nameCn;
             var title = 'Episode @ep'.tlParams({'ep': episode.number});
             if (name.isNotEmpty) {
@@ -1061,7 +1066,8 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
           leading: const Icon(PhosphorIconsRegular.televisionSimple),
           title: Text(row.source.name),
           subtitle: Text(
-            'Web page sniffing is not supported on Linux; this source is unavailable'.tl,
+            'Web page sniffing is not supported on Linux; this source is unavailable'
+                .tl,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
@@ -1125,8 +1131,10 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
   }
 
   List<Widget> sourceList(void Function(Comic) onPick) {
-    var unmatched = sources.where((row) =>
-        row.source.isPlaybackSupported && row.chosen == null && !row.loading);
+    var unmatched = sources.where(
+      (row) =>
+          row.source.isPlaybackSupported && row.chosen == null && !row.loading,
+    );
     return [
       SectionCard(
         icon: PhosphorIconsRegular.televisionSimple,
@@ -1157,17 +1165,25 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
                 child: ListTile(
                   title: Text(
                     (loading || _waitingForInitialMatch
-                        ? 'Loading' : 'Please add some sources').tl,
+                            ? 'Loading'
+                            : 'Please add some sources')
+                        .tl,
                   ),
                 ),
               ),
-            for (var row in sources.where((row) => !row.source.isPlaybackSupported))
-              sourceCard(row, onPick),
-            for (var row in sources.where((row) =>
-                row.source.isPlaybackSupported && row.chosen != null))
+            for (var row in sources.where(
+              (row) => !row.source.isPlaybackSupported,
+            ))
               sourceCard(row, onPick),
             for (var row in sources.where(
-              (row) => row.source.isPlaybackSupported && row.chosen == null && row.loading,
+              (row) => row.source.isPlaybackSupported && row.chosen != null,
+            ))
+              sourceCard(row, onPick),
+            for (var row in sources.where(
+              (row) =>
+                  row.source.isPlaybackSupported &&
+                  row.chosen == null &&
+                  row.loading,
             ))
               sourceCard(row, onPick),
             if (unmatched.isNotEmpty)
@@ -1189,7 +1205,9 @@ class _BangumiSubjectPageState extends State<BangumiSubjectPage> {
   }
 
   Widget buildSources() {
-    return SliverToBoxAdapter(child: Column(children: sourceList(matcher.select)));
+    return SliverToBoxAdapter(
+      child: Column(children: sourceList(matcher.select)),
+    );
   }
 }
 
@@ -1276,8 +1294,8 @@ class _PlaySourceCardState extends State<_PlaySourceCard> {
                               (row.loading
                                   ? 'Loading'.tl
                                   : row.onlyWithoutChineseSubtitles
-                                      ? 'Only releases without Chinese subtitles'.tl
-                                      : 'No matching result'.tl),
+                                  ? 'Only releases without Chinese subtitles'.tl
+                                  : 'No matching result'.tl),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: ts.s12.copyWith(
@@ -1310,11 +1328,12 @@ class _PlaySourceCardState extends State<_PlaySourceCard> {
                     const SizedBox(
                       width: 20,
                       height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: AppLoadingIndicator(),
                     )
                   else if (cloudflare != null)
                     FilledButton.tonal(
-                      onPressed: () => passCloudflare(cloudflare, widget.onRetry),
+                      onPressed: () =>
+                          passCloudflare(cloudflare, widget.onRetry),
                       child: Text('Verify'.tl),
                     )
                   else

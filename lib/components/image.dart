@@ -26,9 +26,9 @@ class AnimatedImage extends StatefulWidget {
     Map<String, String>? headers,
     int? cacheWidth,
     int? cacheHeight,
-  })  : image = ResizeImage.resizeIfNeeded(cacheWidth, cacheHeight, image),
-        assert(cacheWidth == null || cacheWidth > 0),
-        assert(cacheHeight == null || cacheHeight > 0);
+  }) : image = ResizeImage.resizeIfNeeded(cacheWidth, cacheHeight, image),
+       assert(cacheWidth == null || cacheWidth > 0),
+       assert(cacheHeight == null || cacheHeight > 0);
 
   final ImageProvider image;
 
@@ -74,18 +74,22 @@ class AnimatedImage extends StatefulWidget {
 
 class _AnimatedImageState extends State<AnimatedImage>
     with WidgetsBindingObserver {
-  ImageStream? _imageStream;
-  ImageInfo? _imageInfo;
-  ImageChunkEvent? _loadingProgress;
-  bool _isListeningToStream = false;
+  late final _frames = AppImageFrames(
+    changed: () {
+      if (mounted) setState(() {});
+    },
+    onFirstFrame: (sync) =>
+        _fadeFirstFrame = !_reducedMotion && !sync && _imageInfo == null,
+    onError: (error, stack) => widget.onError?.call(error, stack),
+  );
+  ImageStream? get _imageStream => _frames.stream;
+  ImageInfo? get _imageInfo => _frames.info;
+
   late bool _invertColors;
-  int? _frameNumber;
-  bool _wasSynchronouslyLoaded = false;
+
   bool _fadeFirstFrame = false;
   bool _reducedMotion = false;
   late DisposableBuildContext<State<AnimatedImage>> _scrollAwareContext;
-  Object? _lastException;
-  ImageStreamCompleterHandle? _completerHandle;
 
   static final Map<int, Size> _cache = {};
 
@@ -102,10 +106,8 @@ class _AnimatedImageState extends State<AnimatedImage>
   void dispose() {
     assert(_imageStream != null);
     WidgetsBinding.instance.removeObserver(this);
-    _stopListeningToStream();
-    _completerHandle?.dispose();
+    _frames.dispose();
     _scrollAwareContext.dispose();
-    _replaceImage(info: null);
     super.dispose();
   }
 
@@ -117,9 +119,9 @@ class _AnimatedImageState extends State<AnimatedImage>
     _resolveImage();
 
     if (TickerMode.valuesOf(context).enabled) {
-      _listenToStream();
+      _frames.listen();
     } else {
-      _stopListeningToStream(keepStreamAlive: true);
+      _frames.pause(keepStreamAlive: true);
     }
 
     super.didChangeDependencies();
@@ -148,7 +150,8 @@ class _AnimatedImageState extends State<AnimatedImage>
   }
 
   void _updateInvertColors() {
-    _invertColors = MediaQuery.maybeInvertColorsOf(context) ??
+    _invertColors =
+        MediaQuery.maybeInvertColorsOf(context) ??
         SemanticsBinding.instance.accessibilityFeatures.invertColors;
   }
 
@@ -157,127 +160,19 @@ class _AnimatedImageState extends State<AnimatedImage>
       context: _scrollAwareContext,
       imageProvider: widget.image,
     );
-    final ImageStream newStream =
-        provider.resolve(createLocalImageConfiguration(
-      context,
-      size: widget.width != null && widget.height != null
-          ? Size(widget.width!, widget.height!)
-          : null,
-    ));
+    final ImageStream newStream = provider.resolve(
+      createLocalImageConfiguration(
+        context,
+        size: widget.width != null && widget.height != null
+            ? Size(widget.width!, widget.height!)
+            : null,
+      ),
+    );
     _updateSourceStream(newStream);
   }
 
-  ImageStreamListener? _imageStreamListener;
-
-  ImageStreamListener _getListener({bool recreateListener = false}) {
-    if (_imageStreamListener == null || recreateListener) {
-      _lastException = null;
-      _imageStreamListener = ImageStreamListener(
-        _handleImageFrame,
-        onChunk: _handleImageChunk,
-        onError: (Object error, StackTrace? stackTrace) {
-          // 图片加错错误回调
-          widget.onError?.call(error, stackTrace);
-          setState(() {
-            _lastException = error;
-          });
-        },
-      );
-    }
-    return _imageStreamListener!;
-  }
-
-  void _handleImageFrame(ImageInfo imageInfo, bool synchronousCall) {
-    setState(() {
-      if (_frameNumber == null) {
-        _fadeFirstFrame =
-            !_reducedMotion && !synchronousCall && _imageInfo == null;
-      }
-      _replaceImage(info: imageInfo);
-      _loadingProgress = null;
-      _lastException = null;
-      _frameNumber = _frameNumber == null ? 0 : _frameNumber! + 1;
-      _wasSynchronouslyLoaded = _wasSynchronouslyLoaded | synchronousCall;
-    });
-  }
-
-  void _handleImageChunk(ImageChunkEvent event) {
-    setState(() {
-      _loadingProgress = event;
-      _lastException = null;
-    });
-  }
-
-  void _replaceImage({required ImageInfo? info}) {
-    final ImageInfo? oldImageInfo = _imageInfo;
-    SchedulerBinding.instance
-        .addPostFrameCallback((_) => oldImageInfo?.dispose());
-    _imageInfo = info;
-  }
-
-  // Updates _imageStream to newStream, and moves the stream listener
-  // registration from the old stream to the new stream (if a listener was
-  // registered).
   void _updateSourceStream(ImageStream newStream) {
-    if (_imageStream?.key == newStream.key) {
-      return;
-    }
-
-    if (_isListeningToStream) {
-      _imageStream!.removeListener(_getListener());
-    }
-
-    if (!widget.gaplessPlayback) {
-      setState(() {
-        _replaceImage(info: null);
-      });
-    }
-
-    setState(() {
-      _loadingProgress = null;
-      _frameNumber = null;
-      _fadeFirstFrame = false;
-      _wasSynchronouslyLoaded = false;
-    });
-
-    _imageStream = newStream;
-    if (_isListeningToStream) {
-      _imageStream!.addListener(_getListener());
-    }
-  }
-
-  void _listenToStream() {
-    if (_isListeningToStream) {
-      return;
-    }
-
-    _imageStream!.addListener(_getListener());
-    _completerHandle?.dispose();
-    _completerHandle = null;
-
-    _isListeningToStream = true;
-  }
-
-  /// Stops listening to the image stream, if this state object has attached a
-  /// listener.
-  ///
-  /// If the listener from this state is the last listener on the stream, the
-  /// stream will be disposed. To keep the stream alive, set `keepStreamAlive`
-  /// to true, which create [ImageStreamCompleterHandle] to keep the completer
-  /// alive and is compatible with the [TickerMode] being off.
-  void _stopListeningToStream({bool keepStreamAlive = false}) {
-    if (!_isListeningToStream) {
-      return;
-    }
-
-    if (keepStreamAlive &&
-        _completerHandle == null &&
-        _imageStream?.completer != null) {
-      _completerHandle = _imageStream!.completer!.keepAlive();
-    }
-
-    _imageStream!.removeListener(_getListener());
-    _isListeningToStream = false;
+    _frames.change(newStream, gapless: widget.gaplessPlayback);
   }
 
   @override
@@ -286,17 +181,14 @@ class _AnimatedImageState extends State<AnimatedImage>
 
     if (_imageInfo != null) {
       if (widget.part != null) {
-        result =  CustomPaint(
+        result = CustomPaint(
           isComplex: true,
           painter: ImagePainter(
             image: _imageInfo!.image,
             part: widget.part!,
             fit: widget.fit ?? BoxFit.cover,
           ),
-          child: SizedBox(
-            width: widget.width,
-            height: widget.height,
-          ),
+          child: SizedBox(width: widget.width, height: widget.height),
         );
       } else {
         result = RawImage(
@@ -318,10 +210,8 @@ class _AnimatedImageState extends State<AnimatedImage>
           filterQuality: widget.filterQuality,
         );
       }
-    } else if (_lastException != null) {
-      result = const Center(
-        child: Icon(PhosphorIconsRegular.warningCircle),
-      );
+    } else if (_frames.error != null) {
+      result = const Center(child: Icon(PhosphorIconsRegular.warningCircle));
 
       if (!widget.excludeFromSemantics) {
         result = Semantics(
@@ -338,16 +228,7 @@ class _AnimatedImageState extends State<AnimatedImage>
     // Never hold on to the previous image while its ImageInfo is disposed.
     // Only fade the first asynchronous frame, not cache hits or GIF frames.
     if (!_fadeFirstFrame) return result;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: AppDuration.fast,
-      curve: AppCurves.fade,
-      builder: (context, opacity, child) => Opacity(
-        opacity: opacity,
-        child: child,
-      ),
-      child: result,
-    );
+    return AppImageTransition(child: result);
   }
 
   @override
@@ -355,11 +236,13 @@ class _AnimatedImageState extends State<AnimatedImage>
     super.debugFillProperties(description);
     description.add(DiagnosticsProperty<ImageStream>('stream', _imageStream));
     description.add(DiagnosticsProperty<ImageInfo>('pixels', _imageInfo));
-    description.add(DiagnosticsProperty<ImageChunkEvent>(
-        'loadingProgress', _loadingProgress));
-    description.add(DiagnosticsProperty<int>('frameNumber', _frameNumber));
-    description.add(DiagnosticsProperty<bool>(
-        'wasSynchronouslyLoaded', _wasSynchronouslyLoaded));
+    description.add(
+      DiagnosticsProperty<ImageChunkEvent>('loadingProgress', _frames.progress),
+    );
+    description.add(DiagnosticsProperty<int>('frameNumber', _frames.frame));
+    description.add(
+      DiagnosticsProperty<bool>('wasSynchronouslyLoaded', _frames.synchronous),
+    );
   }
 }
 
@@ -369,12 +252,7 @@ class ImagePart {
   final double? x2;
   final double? y2;
 
-  const ImagePart({
-    this.x1,
-    this.y1,
-    this.x2,
-    this.y2,
-  });
+  const ImagePart({this.x1, this.y1, this.x2, this.y2});
 }
 
 class ImagePainter extends CustomPainter {
@@ -400,7 +278,11 @@ class ImagePainter extends CustomPainter {
         part.y2 ?? image.height.toDouble(),
       ),
     );
-    var fitted = applyBoxFit(fit, Size(src.width, src.height), size).destination;
+    var fitted = applyBoxFit(
+      fit,
+      Size(src.width, src.height),
+      size,
+    ).destination;
     var dst = Alignment.center.inscribe(fitted, Offset.zero & size);
     canvas.drawImageRect(image, src, dst, Paint());
   }

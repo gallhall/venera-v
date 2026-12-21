@@ -341,7 +341,7 @@ class _NetworkSectionState extends State<_NetworkSection> {
               ? const SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: AppLoadingIndicator(),
                 )
               : _HoverButton(
                   isFavorite: isFavorite,
@@ -431,7 +431,7 @@ class _NetworkSectionState extends State<_NetworkSection> {
                 ? const SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: AppLoadingIndicator(),
                   )
                 : _HoverButton(
                     isFavorite: isAdded,

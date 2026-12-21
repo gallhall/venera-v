@@ -82,8 +82,10 @@ Future<void> init() async {
   CacheManager().setLimitSize(appdata.settings['cacheSize']);
   unawaited(TorrentStreamer.instance.maintainCache());
   _checkOldConfigs();
-  await _step('Synced video search', AppVaultLocal.migrateSyncedVideoSearch)
-      .wait();
+  await _step(
+    'Synced video search',
+    AppVaultLocal.migrateSyncedVideoSearch,
+  ).wait();
   if (App.isAndroid) {
     handleLinks();
   }
@@ -94,7 +96,7 @@ Future<void> init() async {
   if (App.isAndroid) {
     try {
       await FlutterDisplayMode.setHighRefreshRate();
-    } catch(e) {
+    } catch (e) {
       Log.error("Display Mode", "Failed to set high refresh rate: $e");
     }
   }
@@ -146,7 +148,8 @@ void _checkOldConfigs() {
   final lastCheck = appdata.implicitData['lastCheckUpdate'];
   return (
     app: appdata.settings['checkUpdateOnStart'] == true,
-    sources: lastCheck is! int || now - lastCheck >= Duration.millisecondsPerDay,
+    sources:
+        lastCheck is! int || now - lastCheck >= Duration.millisecondsPerDay,
   );
 }
 
@@ -154,9 +157,11 @@ void _checkOldConfigs() {
 void checkUpdates() {
   final now = DateTime.now().millisecondsSinceEpoch;
   final checks = startupUpdateChecks(now);
-  if (checks.app) {
-    unawaited(checkUpdateUi(false, true));
-  }
+  unawaited(
+    updateTask.recover().then((_) {
+      if (checks.app) return checkUpdateUi(false, true);
+    }),
+  );
   if (checks.sources) {
     appdata.implicitData['lastCheckUpdate'] = now;
     appdata.writeImplicitData();

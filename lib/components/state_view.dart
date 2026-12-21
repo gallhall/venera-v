@@ -78,7 +78,7 @@ class ComicGridPlaceholder extends StatelessWidget {
                     return SliverGrid.builder(
                       gridDelegate: grid,
                       itemCount: last + 1,
-                      itemBuilder: (_, _) => tile,
+                      itemBuilder: (_, _) => AppImageTransition(child:tile),
                     );
                   },
                 ),

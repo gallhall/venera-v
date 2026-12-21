@@ -100,12 +100,9 @@ class _ReaderImagesState extends State<_ReaderImages> {
       );
     } else {
       if (reader.mode.isGallery) {
-        var showComments =
-            reader.settings.showChapterComments ==
-            true;
+        var showComments = reader.settings.showChapterComments == true;
         var showCommentsAtEnd =
-            reader.settings.showChapterCommentsAtEnd ==
-            true;
+            reader.settings.showChapterCommentsAtEnd == true;
         return _GalleryMode(
           key: Key(
             '${reader.mode.key}_${reader.imagesPerPage}_${showComments}_$showCommentsAtEnd',
@@ -145,10 +142,8 @@ class _GalleryModeState extends State<_GalleryMode>
     if (reader.widget.chapters == null) return false;
     var source = ComicSource.find(reader.type.sourceKey);
     if (source?.chapterCommentsLoader == null) return false;
-    return reader.settings.showChapterComments ==
-            true &&
-        reader.settings.showChapterCommentsAtEnd ==
-            true;
+    return reader.settings.showChapterComments == true &&
+        reader.settings.showChapterCommentsAtEnd == true;
   }
 
   int get totalImagePages {
@@ -360,7 +355,8 @@ class _GalleryModeState extends State<_GalleryMode>
         },
         onPageChanged: (i) {
           if (i == 0) {
-            if (reader.isFirstChapterOfGroup || !reader.toPrevChapter(toLastPage: true)) {
+            if (reader.isFirstChapterOfGroup ||
+                !reader.toPrevChapter(toLastPage: true)) {
               controller.jumpToPage(1);
             }
           } else if (i == totalPages + 1) {
@@ -462,12 +458,16 @@ class _GalleryModeState extends State<_GalleryMode>
 
   @override
   Future<void> animateToPage(int page) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      controller.jumpToPage(page);
+      return Future.value();
+    }
     if ((page - controller.page!.round()).abs() > 1) {
       controller.jumpToPage(page > controller.page! ? page - 1 : page + 1);
     }
     return controller.animateToPage(
       page,
-      duration: AppDuration.readerTurn,
+      duration: AppDuration.scaled(AppDuration.readerTurn),
       curve: AppCurves.pageTurn,
     );
   }
@@ -642,6 +642,41 @@ class _ContinuousMode extends StatefulWidget {
 class _ContinuousModeState extends State<_ContinuousMode>
     implements _ImageViewController {
   late _ReaderState reader;
+  double get visibleFraction {
+    final position = itemPositionsListener.itemPositions.value
+        .where((p) => p.index == _indexOfPage(reader.page))
+        .firstOrNull;
+    if (position == null) return 0;
+    final length = position.itemTrailingEdge - position.itemLeadingEdge;
+    return length <= 0
+        ? 0
+        : (-position.itemLeadingEdge / length).clamp(0.0, .9999);
+  }
+
+  late final _savedFraction = RestoredLocation.takeField(context, 'fraction');
+  bool _aligned = false;
+  void _restoreFraction() {
+    if (_aligned || !mounted) return;
+    final fraction = reader._chapterViewGeneration == 0 ? _savedFraction : null;
+    if (fraction is! num || fraction <= 0) {
+      _aligned = true;
+      return;
+    }
+    final index = _indexOfPage(reader.page);
+    final p = itemPositionsListener.itemPositions.value
+        .where((e) => e.index == index)
+        .firstOrNull;
+    if (p == null || p.itemTrailingEdge <= p.itemLeadingEdge) return;
+    _aligned = true;
+    final alignment = -fraction * (p.itemTrailingEdge - p.itemLeadingEdge);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          itemScrollController.isAttached &&
+          index == _indexOfPage(reader.page)) {
+        itemScrollController.jumpTo(index: index, alignment: alignment);
+      }
+    });
+  }
 
   ReaderChain? chain;
   bool _loadingNext = false;
@@ -653,8 +688,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
 
   int get _itemCount => chain?.itemCount ?? reader.maxPage + 1;
 
-  int _indexOfPage(int page) =>
-      chain?.indexOf(reader.chapter, page) ?? page;
+  int _indexOfPage(int page) => chain?.indexOf(reader.chapter, page) ?? page;
 
   int get _groupLastChapter {
     final chapters = reader.widget.chapters;
@@ -690,8 +724,12 @@ class _ContinuousModeState extends State<_ContinuousMode>
     if (chain == null || _loadingNext || _nextError != null) {
       return;
     }
-    final next = chain.nextToLoad(reader.chapter, reader.page,
-        math.max(3, preCacheCount), _groupLastChapter);
+    final next = chain.nextToLoad(
+      reader.chapter,
+      reader.page,
+      math.max(3, preCacheCount),
+      _groupLastChapter,
+    );
     if (next == null) {
       return;
     }
@@ -742,11 +780,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
     final next = reader.chapter + 1;
     if (chain?.chapters.any((c) => c.chapter == next) ?? false) {
       _advanceWhenLoaded = false;
-      itemScrollController.scrollTo(
-        index: chain!.indexOf(next, 1),
-        duration: AppDuration.readerTurn,
-        curve: AppCurves.pageTurn,
-      );
+      _scrollToIndex(chain!.indexOf(next, 1));
     } else {
       _advanceWhenLoaded = true;
       _loadNext();
@@ -754,17 +788,13 @@ class _ContinuousModeState extends State<_ContinuousMode>
   }
 
   bool retreatChapter() {
-    final previous = chain?.chapters.where(
-      (c) => c.chapter == reader.chapter - 1,
-    ).firstOrNull;
+    final previous = chain?.chapters
+        .where((c) => c.chapter == reader.chapter - 1)
+        .firstOrNull;
     if (previous == null) {
       return false;
     }
-    itemScrollController.scrollTo(
-      index: chain!.indexOf(previous.chapter, previous.images.length),
-      duration: AppDuration.readerTurn,
-      curve: AppCurves.pageTurn,
-    );
+    _scrollToIndex(chain!.indexOf(previous.chapter, previous.images.length));
     return true;
   }
 
@@ -778,7 +808,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
     _cachedChainImages.clear();
     _loadingNext = false;
     _nextError = null;
-    _futurePosition = null;
+    _wheel.reset();
     _restoringPosition = true;
     setState(() {
       chain = ReaderChain(ReaderChainChapter(reader.chapter, reader.images!));
@@ -842,15 +872,12 @@ class _ContinuousModeState extends State<_ContinuousMode>
       chain = ReaderChain(ReaderChainChapter(reader.chapter, reader.images!));
     }
     cached = List.filled(reader.maxPage + 2, false);
-    Future.delayed(
-      const Duration(milliseconds: 100),
-      () {
-        if (mounted) {
-          cacheImages(_indexOfPage(reader.page));
-          _loadNext();
-        }
-      },
-    );
+    Future.delayed(const Duration(milliseconds: 100), () {
+      if (mounted) {
+        cacheImages(_indexOfPage(reader.page));
+        _loadNext();
+      }
+    });
     super.initState();
   }
 
@@ -863,17 +890,21 @@ class _ContinuousModeState extends State<_ContinuousMode>
   }
 
   void onPositionChanged() {
+    _restoreFraction();
     if (_restoringPosition) {
       return;
     }
     final chain = this.chain;
     if (chain != null) {
-      final positions = itemPositionsListener.itemPositions.value.where((p) {
-        final item = chain.itemAt(p.index);
-        return p.itemTrailingEdge > 0 && p.itemLeadingEdge < 1 &&
-            item != null && item.page > 0;
-      }).toList()
-        ..sort((a, b) => a.itemLeadingEdge.compareTo(b.itemLeadingEdge));
+      final positions =
+          itemPositionsListener.itemPositions.value.where((p) {
+              final item = chain.itemAt(p.index);
+              return p.itemTrailingEdge > 0 &&
+                  p.itemLeadingEdge < 1 &&
+                  item != null &&
+                  item.page > 0;
+            }).toList()
+            ..sort((a, b) => a.itemLeadingEdge.compareTo(b.itemLeadingEdge));
       if (positions.isEmpty) {
         return;
       }
@@ -888,10 +919,11 @@ class _ContinuousModeState extends State<_ContinuousMode>
       final oldCount = chain.itemCount;
       final removed = chain.trim(reader.chapter);
       if (removed > 0) {
-        _cachedChainImages.removeWhere((address) =>
-            address.$1 < reader.chapter - 1);
+        _cachedChainImages.removeWhere(
+          (address) => address.$1 < reader.chapter - 1,
+        );
         _restoringPosition = true;
-        _futurePosition = null;
+        _wheel.reset();
         setState(() {});
         // Apply the new index before the shortened list paints. The image's
         // fractional leading edge preserves its position on either axis.
@@ -908,8 +940,9 @@ class _ContinuousModeState extends State<_ContinuousMode>
         });
       } else {
         if (oldCount != chain.itemCount) {
-          _cachedChainImages.removeWhere((address) =>
-              address.$1 > reader.chapter + 1);
+          _cachedChainImages.removeWhere(
+            (address) => address.$1 > reader.chapter + 1,
+          );
           setState(() {});
         }
         _loadNext();
@@ -929,41 +962,19 @@ class _ContinuousModeState extends State<_ContinuousMode>
     cacheImages(page);
   }
 
-  double? _futurePosition;
+  final _wheel = AppScrollMotion();
 
   void smoothTo(double offset) {
-    if (HardwareKeyboard.instance.isShiftPressed) {
-      return;
+    if (HardwareKeyboard.instance.isShiftPressed) return;
+    final controller = _scrollController;
+    if (controller != null) {
+      _wheel.wheel(
+        context,
+        controller,
+        offset,
+        speed: context.reader.settings.readerScrollSpeed.toDouble(),
+      );
     }
-    var currentLocation = scrollController.position.pixels;
-    var old = _futurePosition;
-    _futurePosition ??= currentLocation;
-    double k = (_futurePosition! - currentLocation).abs() / 1600 + 1;
-    k *= context.reader.settings.readerScrollSpeed;
-    _futurePosition = _futurePosition! + offset * k;
-    var beforeOffset = (_futurePosition! - currentLocation).abs();
-    _futurePosition = _futurePosition!.clamp(
-      scrollController.position.minScrollExtent,
-      scrollController.position.maxScrollExtent,
-    );
-    var afterOffset = (_futurePosition! - currentLocation).abs();
-    if (_futurePosition == old) return;
-    var target = _futurePosition!;
-    var duration = AppDuration.fast;
-    if (afterOffset < beforeOffset) {
-      duration = duration * (afterOffset / beforeOffset);
-      if (duration < Duration(milliseconds: 10)) {
-        duration = Duration(milliseconds: 10);
-      }
-    }
-    scrollController
-        .animateTo(_futurePosition!, duration: duration, curve: Curves.linear)
-        .then((_) {
-          var current = scrollController.position.pixels;
-          if (current == target && current == _futurePosition) {
-            _futurePosition = null;
-          }
-        });
   }
 
   void onPointerSignal(PointerSignalEvent event) {
@@ -991,8 +1002,12 @@ class _ContinuousModeState extends State<_ContinuousMode>
         final key = item.chapter.images[item.page - 1];
         if (!key.startsWith('file://') &&
             _cachedChainImages.add((item.chapter.chapter, item.page))) {
-          ImageDownloader.loadComicImage(key, reader.type.comicSource?.key,
-              reader.cid, _eidFor(item.chapter.chapter));
+          ImageDownloader.loadComicImage(
+            key,
+            reader.type.comicSource?.key,
+            reader.cid,
+            _eidFor(item.chapter.chapter),
+          );
         }
       }
       return;
@@ -1046,6 +1061,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
         if (_scrollController != null) {
           _scrollController!.removeListener(onScroll);
         }
+        _wheel.reset();
         _scrollController = scrollController;
         _scrollController!.addListener(onScroll);
       },
@@ -1062,21 +1078,28 @@ class _ContinuousModeState extends State<_ContinuousMode>
           : const BouncingScrollPhysics(),
       itemBuilder: (context, index) {
         if (index == 0 || index == _itemCount) {
-          if (index == _itemCount && chain != null &&
+          if (index == _itemCount &&
+              chain != null &&
               (_loadingNext || _nextError != null)) {
             return _buildChapterRow(
               _nextError == null
                   ? const SizedBox(
-                      width: 20, height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      width: 20,
+                      height: 20,
+                      child: AppLoadingIndicator(),
                     )
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(friendlyError(_nextError!).summary,
-                          maxLines: 3, overflow: TextOverflow.ellipsis,
+                        Text(
+                          friendlyError(_nextError!).summary,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
-                          style: ts.s14.copyWith(color: context.colorScheme.onSurfaceVariant)),
+                          style: ts.s14.copyWith(
+                            color: context.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
                         TextButton.icon(
                           onPressed: () {
                             setState(() {
@@ -1096,16 +1119,20 @@ class _ContinuousModeState extends State<_ContinuousMode>
         }
         final item = chain?.itemAt(index);
         if (item != null && item.page == 0) {
-          final title = reader.widget.chapters?.titles.elementAtOrNull(
-            item.chapter.chapter - 1,
-          ) ?? '';
-          return _buildChapterRow(Text(
-            title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleSmall,
-            textAlign: TextAlign.center,
-          ));
+          final title =
+              reader.widget.chapters?.titles.elementAtOrNull(
+                item.chapter.chapter - 1,
+              ) ??
+              '';
+          return _buildChapterRow(
+            Text(
+              title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.titleSmall,
+              textAlign: TextAlign.center,
+            ),
+          );
         }
         double? width, height;
         if (reader.mode == ReaderMode.continuousLeftToRight ||
@@ -1116,12 +1143,13 @@ class _ContinuousModeState extends State<_ContinuousMode>
         }
 
         ImageProvider image = item == null
-            ? _createImageProvider(index, context) : _chainImage(item);
+            ? _createImageProvider(index, context)
+            : _chainImage(item);
 
         return ColoredBox(
-          key: item == null ? null : ValueKey(
-            '${item.chapter.chapter}:${item.page}',
-          ),
+          key: item == null
+              ? null
+              : ValueKey('${item.chapter.chapter}:${item.page}'),
           color: context.colorScheme.surface,
           child: ComicImage(
             filterQuality: FilterQuality.medium,
@@ -1155,7 +1183,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
             disableScroll = true;
           });
         }
-        _futurePosition = null;
+        _wheel.reset();
         if (_isMouseScrolling) {
           setState(() {
             _isMouseScrolling = false;
@@ -1246,7 +1274,8 @@ class _ContinuousModeState extends State<_ContinuousMode>
             }
           } else if (scrollController.position.pixels >=
                   scrollController.position.maxScrollExtent &&
-              !reader.isLastChapterOfGroup && chain == null) {
+              !reader.isLastChapterOfGroup &&
+              chain == null) {
             if (!prepareToNextChapter) {
               jumpToPrevChapter = false;
               jumpToNextChapter = false;
@@ -1325,10 +1354,16 @@ class _ContinuousModeState extends State<_ContinuousMode>
   }
 
   @override
-  Future<void> animateToPage(int page) {
+  Future<void> animateToPage(int page) => _scrollToIndex(_indexOfPage(page));
+
+  Future<void> _scrollToIndex(int index) {
+    if (MediaQuery.disableAnimationsOf(context)) {
+      itemScrollController.jumpTo(index: index);
+      return Future.value();
+    }
     return itemScrollController.scrollTo(
-      index: _indexOfPage(page),
-      duration: AppDuration.readerTurn,
+      index: index,
+      duration: AppDuration.scaled(AppDuration.readerTurn),
       curve: AppCurves.pageTurn,
     );
   }
@@ -1389,7 +1424,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
   @override
   void toPage(int page) {
     itemScrollController.jumpTo(index: _indexOfPage(page));
-    _futurePosition = null;
+    _wheel.reset();
   }
 
   @override
@@ -1428,22 +1463,23 @@ class _ContinuousModeState extends State<_ContinuousMode>
       forward = false;
     }
     if (forward == true) {
-      if (chain != null && reader.page == reader.maxPage &&
+      if (chain != null &&
+          reader.page == reader.maxPage &&
           !reader.isLastChapterOfGroup &&
           scrollController.position.extentAfter < 1) {
         advanceChapter();
         return;
       }
-      scrollController.animateTo(
-        scrollController.offset + context.height * 0.25,
-        duration: AppDuration.readerTurn,
-        curve: AppCurves.pageTurn,
+      AppMotion.scrollTo(
+        context,
+        scrollController,
+        scrollController.offset + context.height * .25,
       );
     } else if (forward == false) {
-      scrollController.animateTo(
-        scrollController.offset - context.height * 0.25,
-        duration: AppDuration.readerTurn,
-        curve: AppCurves.pageTurn,
+      AppMotion.scrollTo(
+        context,
+        scrollController,
+        scrollController.offset - context.height * .25,
       );
     }
   }
@@ -1499,7 +1535,9 @@ ImageProvider _createImageProviderFromKey(
     reader.cid,
     reader.eid,
     reader.page,
-    enableResize: reader.mode.isContinuous, // For continuous mode, we need to resize the image to improve performance
+    enableResize: reader
+        .mode
+        .isContinuous, // For continuous mode, we need to resize the image to improve performance
   );
 }
 
@@ -1616,7 +1654,9 @@ class _SwipeChangeChapterProgressState
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
-            widget.isPrev ? PhosphorIconsRegular.arrowDown : PhosphorIconsRegular.arrowUp,
+            widget.isPrev
+                ? PhosphorIconsRegular.arrowDown
+                : PhosphorIconsRegular.arrowUp,
             color: context.colorScheme.onSurface,
             size: 16,
           ),
@@ -1647,7 +1687,13 @@ class _ProgressPainter extends CustomPainter {
       ..color = backgroundColor
       ..style = PaintingStyle.fill;
     canvas.drawRRect(
-      RRect.fromLTRBR(0, 0, size.width, size.height, Radius.circular(AppRadius.pill)),
+      RRect.fromLTRBR(
+        0,
+        0,
+        size.width,
+        size.height,
+        Radius.circular(AppRadius.pill),
+      ),
       paint,
     );
 

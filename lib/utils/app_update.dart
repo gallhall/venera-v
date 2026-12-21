@@ -262,6 +262,26 @@ class AppUpdate {
     }
   }
 
+  Future<({File file, String digest})?> verifiedCache(
+    List<String> names,
+  ) async {
+    final client = _client();
+    try {
+      final release = await releaseFor(
+        client,
+        CancelToken(),
+        packageNames: names,
+      );
+      final asset = selectAsset(release, names);
+      if (asset == null) return null;
+      final cached = File(p.join(App.cachePath, 'app_updates', asset.name));
+      if (!await cached.exists() || !await asset.matches(cached)) return null;
+      return (file: cached, digest: asset._sha256);
+    } finally {
+      client.close(force: true);
+    }
+  }
+
   Future<File?> download({
     required List<String> packageNames,
     required CancelToken cancelToken,

@@ -94,7 +94,7 @@ class _ImageFavoritesPhotoViewState extends State<ImageFavoritesPhotoView> {
             } else {
               controller.animateToPage(
                 target,
-                duration: AppDuration.photoTurn,
+                duration: AppDuration.scaled(AppDuration.photoTurn),
                 curve: AppCurves.pageTurn,
               );
             }
@@ -131,14 +131,7 @@ class _ImageFavoritesPhotoViewState extends State<ImageFavoritesPhotoView> {
               ),
             ),
             buildPageInfo(),
-            AnimatedPositioned(
-              top: isAppBarShow ? 0 : -(context.padding.top + 52),
-              left: 0,
-              right: 0,
-              duration: AppDuration.motion(context, AppDuration.overlay),
-              curve: AppCurves.panel,
-              child: buildAppBar(),
-            ),
+            AppAnimatedOverlayBar(visible: isAppBarShow, child: buildAppBar()),
           ],
         ),
       ),
@@ -169,8 +162,10 @@ class _ImageFavoritesPhotoViewState extends State<ImageFavoritesPhotoView> {
   Widget buildAppBar() {
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        8 + context.padding.left, context.padding.top,
-        8 + context.padding.right, 0,
+        8 + context.padding.left,
+        context.padding.top,
+        8 + context.padding.right,
+        0,
       ),
       child: Material(
         color: Colors.black.withValues(alpha: 0.6),

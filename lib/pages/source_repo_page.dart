@@ -288,7 +288,7 @@ class _SourceRepoPageState extends State<SourceRepoPage> {
             if (working == entry.key)
               const SizedBox.square(
                 dimension: 20,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: AppLoadingIndicator(),
               )
             else if (status.canInstall || status.canUpdate)
               FilledButton.tonal(

@@ -565,7 +565,7 @@ class _BangumiDownloadPanelState extends State<BangumiDownloadPanel> {
         const SizedBox(height: AppSpacing.sm),
         SizedBox(height: AppSpacing.xs,
           child: ((!online && loadingReleases) || (online && matcher?.allSettled == false))
-            ? const LinearProgressIndicator() : null),
+            ? const AppAnimatedProgress() : null),
         Expanded(child: online ? OnlineDownloadResults(
           candidates: candidates,
           playbackSource: widget.playbackSource,

@@ -1,6 +1,7 @@
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ViewportOffset;
 import 'package:sliver_tools/sliver_tools.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
@@ -72,6 +73,8 @@ class _HomePageState extends State<HomePage> with MainPageScroll<HomePage> {
     LocalManager(),
     LocalFavoritesManager(),
     DownloadQueue(),
+    WatchLater(),
+    SyncController(),
     ComicSourceManager(),
     appdata.settings,
     HistoryManager(),
@@ -131,7 +134,9 @@ class _HomePageState extends State<HomePage> with MainPageScroll<HomePage> {
   }
 
   Widget _section(HomeSection section) => switch (section) {
-    HomeSection.sync => const _SyncCard(),
+    HomeSection.sync => SyncController().enabled
+        ? const SliverToBoxAdapter(child: SyncStatusCard(opensDetails: true))
+        : const HomeBackupCard(),
     HomeSection.resume => _ContinueCard(history.recent),
     HomeSection.shortcuts => _HomeBentoGrid(
       followCount: HomeSection.updates.visible(appdata.settings)
@@ -160,28 +165,53 @@ class _HomePageState extends State<HomePage> with MainPageScroll<HomePage> {
   Widget buildHome(BuildContext context) {
     final sections = HomeSection.ordered(appdata.settings)
         .where((section) => section.visible(appdata.settings))
-        .where((section) => section != HomeSection.calendar || isHomeBangumiCalendarShown);
-    var widget = SmoothCustomScrollView(
-      key: const PageStorageKey('home'),
-      controller: scrollController,
-      slivers: [
-        SliverPadding(padding: EdgeInsets.only(top: context.padding.top)),
-        const HomeSearchBar(),
-        if (sections.isEmpty)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: AppEmptyView(
-              icon: PhosphorIconsRegular.house,
-              text: 'All home sections are hidden'.tl,
-              action: FilledButton.tonal(
-                onPressed: () => showSubPage(context, setHomeLayoutWidget()),
-                child: Text('Home layout'.tl),
+        .where((section) => section != HomeSection.calendar || isHomeBangumiCalendarShown)
+        .where((section) => section != HomeSection.sync ||
+            SyncController().enabled || DataSync().isConfigured)
+        .where((section) => section != HomeSection.later || WatchLater().count > 0)
+        .where((section) => section != HomeSection.resume || history.recent.isNotEmpty)
+        .toList();
+    final widget = AppReorderRegion(
+      cards: true,
+      builder: (drag) => SmoothCustomScrollView(
+        key: const PageStorageKey('home'),
+        controller: scrollController,
+        slivers: [
+          SliverPadding(padding: EdgeInsets.only(top: context.padding.top)),
+          const HomeSearchBar(),
+          const SliverToBoxAdapter(child:UpdateTaskCard()),
+          if (sections.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: AppEmptyView(
+                icon: PhosphorIconsRegular.house,
+                text: 'All home sections are hidden'.tl,
+                action: FilledButton.tonal(
+                  onPressed: () => showSubPage(context, setHomeLayoutWidget()),
+                  child: Text('Home layout'.tl),
+                ),
               ),
             ),
-          ),
-        for (final section in sections)
-          KeyedSubtree(key: ValueKey(section), child: _section(section)),
-      ],
+          if (sections.isNotEmpty)
+            SliverToBoxAdapter(
+              child: AppReorderCards(
+                feedback: drag,
+                onReorder: (from, to) {
+                  HomeSection.reorder(appdata.settings, sections, from, to);
+                  appdata.saveData();
+                },
+                children: [
+                  for (final section in sections)
+                    ShrinkWrappingViewport(
+                      key: ValueKey(section),
+                      offset: ViewportOffset.zero(),
+                      slivers: [_section(section)],
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
     return Center(
       child: ConstrainedBox(
@@ -207,66 +237,42 @@ class HomeSearchBar extends StatelessWidget {
         child: Material(
           color: context.colorScheme.surfaceContainer,
           borderRadius: BorderRadius.circular(AppRadius.lg),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-            onTap: () {
-              context.to(() => const SearchPage());
-            },
-            child: Row(
-              children: [
-                const SizedBox(width: 16),
-                Icon(PhosphorIconsRegular.magnifyingGlass, color: context.colorScheme.onSurfaceVariant),
-                const SizedBox(width: 8),
-                Text(
-                  'Search'.tl,
-                  style: ts.s16.copyWith(
-                    color: context.colorScheme.onSurfaceVariant,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(AppRadius.lg),
+                  onTap: () => context.to(() => const SearchPage()),
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 16),
+                      Icon(PhosphorIconsRegular.magnifyingGlass,
+                          color: context.colorScheme.onSurfaceVariant),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Search'.tl,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: ts.s16.copyWith(color: context.colorScheme.onSurfaceVariant),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const Spacer(),
-              ],
-            ),
+              ),
+              IconButton(
+                tooltip: 'Home layout'.tl,
+                icon: const Icon(PhosphorIconsRegular.slidersHorizontal),
+                onPressed: () => showSubPage(context, setHomeLayoutWidget()),
+              ),
+              const SizedBox(width: AppSpacing.xs),
+            ],
           ),
         ),
       ),
     );
-  }
-}
-
-/// Two-way sync on: 立即同步 (spec §9.2). Otherwise the full backup's
-/// upload and restore, as before.
-class _SyncCard extends StatefulWidget {
-  const _SyncCard();
-
-  @override
-  State<_SyncCard> createState() => _SyncCardState();
-}
-
-class _SyncCardState extends State<_SyncCard> {
-  @override
-  void initState() {
-    super.initState();
-    SyncController().addListener(_update);
-  }
-
-  @override
-  void dispose() {
-    SyncController().removeListener(_update);
-    super.dispose();
-  }
-
-  void _update() {
-    if (mounted) setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (SyncController().enabled) {
-      return const SliverToBoxAdapter(
-        child: SyncStatusCard(opensDetails: true),
-      );
-    }
-    return const HomeBackupCard();
   }
 }
 
@@ -547,7 +553,7 @@ class HomeResumeCard extends StatelessWidget {
                       ),
                       if (progress != null) ...[
                         const SizedBox(height: AppSpacing.sm),
-                        LinearProgressIndicator(
+                        AppAnimatedProgress(
                           value: progress,
                           borderRadius: BorderRadius.circular(AppRadius.track),
                           backgroundColor: colors.surfaceContainerHighest,
@@ -726,8 +732,8 @@ class HomeShortcut extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          count?.toString() ?? '…',
+                        if (count == null) Text('…',style:ts.s20) else AppAnimatedCounter(
+                          count!,
                           style: ts.s20.copyWith(fontWeight: FontWeight.w600),
                         ),
                         if (updates > 0) ...[
@@ -1170,7 +1176,8 @@ class _FavoritesChartState extends State<_FavoritesChart>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
+    _controller.duration = AppDuration.scaled(AppDuration.layout);
+    if (!AppMotion.chart(context)) {
       _controller.value = 1;
     } else if (_controller.isDismissed) {
       _controller.forward();

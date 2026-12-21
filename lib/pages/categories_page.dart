@@ -19,9 +19,11 @@ class CategoriesPage extends StatefulWidget {
 }
 
 class _CategoriesPageState extends State<CategoriesPage>
-    with
-        TickerProviderStateMixin,
-        AutomaticKeepAliveClientMixin<CategoriesPage> {
+    with TickerProviderStateMixin, AutomaticKeepAliveClientMixin<CategoriesPage>
+    implements SessionParticipant {
+  @override
+  SessionMap get updateLocation => {'tab': controller.index};
+
   var categories = <String>[];
 
   late TabController controller;
@@ -57,7 +59,14 @@ class _CategoriesPageState extends State<CategoriesPage>
     categories = configuredCategories();
     ComicSourceManager().addListener(onSourcesChanged);
     appdata.settings.addListener(onSettingsChanged);
-    controller = TabController(length: categories.length, vsync: this);
+    controller = TabController(
+      initialIndex: ((RestoredLocation.of(context)['tab'] as int?) ?? 0).clamp(
+        0,
+        categories.isEmpty ? 0 : categories.length - 1,
+      ),
+      length: categories.length,
+      vsync: this,
+    );
   }
 
   void addPage() {

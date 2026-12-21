@@ -225,7 +225,7 @@ Future<List<FavoriteItem>> updateComicsInfo(String folder) async {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 4),
-                LinearProgressIndicator(
+                AppAnimatedProgress(
                   value: value / comics.length,
                 ),
                 const SizedBox(height: 4),
@@ -304,23 +304,44 @@ Future<void> sortFolders() async {
       return Column(
         children: [
           Expanded(
-            child: ReorderableListView.builder(
-              onReorder: (oldIndex, newIndex) {
-                if (oldIndex < newIndex) {
-                  newIndex--;
-                }
-                setState(() {
-                  var item = folders.removeAt(oldIndex);
-                  folders.insert(newIndex, item);
-                });
-              },
-              itemCount: folders.length,
-              itemBuilder: (context, index) {
-                return ListTile(
-                  key: ValueKey(folders[index]),
-                  title: Text(folders[index]),
-                );
-              },
+            child: AppReorderRegion(
+              builder: (drag) => ReorderableListView.builder(
+                buildDefaultDragHandles: false,
+                onReorderStart: drag.start,
+                onReorderEnd: drag.end,
+                proxyDecorator: drag.proxy,
+                onReorder: (oldIndex, newIndex) {
+                  if (oldIndex < newIndex) {
+                    newIndex--;
+                  }
+                  setState(() {
+                    var item = folders.removeAt(oldIndex);
+                    folders.insert(newIndex, item);
+                  });
+                },
+                itemCount: folders.length,
+                itemBuilder: (context, index) {
+                  return drag.item(
+                    index,
+                    Row(
+                      key: ValueKey(folders[index]),
+                      children: [
+                        Expanded(
+                          child: ReorderableDelayedDragStartListener(
+                            index: index,
+                            child: MouseRegion(
+                              cursor: SystemMouseCursors.grab,
+                              child: ListTile(title: Text(folders[index])),
+                            ),
+                          ),
+                        ),
+                        AppReorderHandle(index: index),
+                        const SizedBox(width: 8),
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ],
@@ -475,7 +496,7 @@ Future<void> importNetworkFolder(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const SizedBox(height: 4),
-                LinearProgressIndicator(
+                AppAnimatedProgress(
                   value: isFinished ? 1 : null,
                 ),
                 const SizedBox(height: 4),

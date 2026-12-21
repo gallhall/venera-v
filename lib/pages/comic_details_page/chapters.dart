@@ -62,28 +62,16 @@ class _NormalComicChaptersState extends State<_NormalComicChapters> {
         selected != null && selected > 0 && selected <= chapters.length
         ? (reverse ? chapters.length - selected : selected - 1)
         : null;
-    return SliverSectionCard(
-      icon: PhosphorIconsRegular.listNumbers,
-      title: state.comicSource.isVideoSource ? "Episodes".tl : "Chapters".tl,
-      collapseKey: 'chapters',
-      leadingActions: [
-        IconButton(
-          tooltip: "Order".tl,
-          iconSize: 20,
-          color: context.colorScheme.onSurfaceVariant,
-          visualDensity: VisualDensity.compact,
-          icon: Transform.flip(flipY: reverse, child: const Icon(PhosphorIconsRegular.sortAscending)),
-          onPressed: () {
-            setState(() {
-              reverse = !reverse;
-            });
-          },
-        ),
-      ],
+    return _chapterSection(
+      context,
+      video: state.comicSource.isVideoSource,
+      reverse: reverse,
+      onReverse: () => setState(() => reverse = !reverse),
       slivers: [
         SliverEpisodeGrid(
           count: chapters.length,
-          allLabelsShort: chapters.length <= 2000 &&
+          allLabelsShort:
+              chapters.length <= 2000 &&
               chapters.titles.every((title) => title.length <= 4),
           selectedIndex: selectedIndex,
           itemBuilder: (index) {
@@ -92,7 +80,9 @@ class _NormalComicChaptersState extends State<_NormalComicChapters> {
             return EpisodeGridItem(
               label: chapters[key]!,
               selected: history?.ep == i + 1,
-              watched: (history?.readEpisode ?? {}).contains((i + 1).toString()),
+              watched: (history?.readEpisode ?? {}).contains(
+                (i + 1).toString(),
+              ),
               onTap: () => state.read(i + 1),
             );
           },
@@ -192,24 +182,11 @@ class _GroupedComicChaptersState extends State<_GroupedComicChapters>
     for (var i = 0; i < index; i++) {
       groupOffset += chapters.getGroupByIndex(i).length;
     }
-    return SliverSectionCard(
-      icon: PhosphorIconsRegular.listNumbers,
-      title: state.comicSource.isVideoSource ? "Episodes".tl : "Chapters".tl,
-      collapseKey: 'chapters',
-      leadingActions: [
-        IconButton(
-          tooltip: "Order".tl,
-          iconSize: 20,
-          color: context.colorScheme.onSurfaceVariant,
-          visualDensity: VisualDensity.compact,
-          icon: Transform.flip(flipY: reverse, child: const Icon(PhosphorIconsRegular.sortAscending)),
-          onPressed: () {
-            setState(() {
-              reverse = !reverse;
-            });
-          },
-        ),
-      ],
+    return _chapterSection(
+      context,
+      video: state.comicSource.isVideoSource,
+      reverse: reverse,
+      onReverse: () => setState(() => reverse = !reverse),
       slivers: [
         SliverToBoxAdapter(
           child: AppTabBar(
@@ -222,7 +199,8 @@ class _GroupedComicChaptersState extends State<_GroupedComicChapters>
         SliverEpisodeGrid(
           key: ValueKey(index),
           count: group.length,
-          allLabelsShort: group.length <= 2000 &&
+          allLabelsShort:
+              group.length <= 2000 &&
               group.values.every((title) => title.length <= 4),
           selectedIndex: selectedIndex,
           itemBuilder: (tileIndex) {
@@ -230,7 +208,8 @@ class _GroupedComicChaptersState extends State<_GroupedComicChapters>
             final chapterIndex = groupOffset + i;
             final rawIndex = (chapterIndex + 1).toString();
             final groupedIndex = "${index + 1}-${i + 1}";
-            final visited = history != null &&
+            final visited =
+                history != null &&
                 (history!.readEpisode.contains(groupedIndex) ||
                     history!.readEpisode.contains(rawIndex));
             return EpisodeGridItem(
@@ -244,4 +223,32 @@ class _GroupedComicChaptersState extends State<_GroupedComicChapters>
       ],
     );
   }
+}
+
+Widget _chapterSection(
+  BuildContext context, {
+  required bool video,
+  required bool reverse,
+  required VoidCallback onReverse,
+  required List<Widget> slivers,
+}) {
+  return SliverSectionCard(
+    icon: PhosphorIconsRegular.listNumbers,
+    title: video ? "Episodes".tl : "Chapters".tl,
+    collapseKey: 'chapters',
+    leadingActions: [
+      IconButton(
+        tooltip: "Order".tl,
+        iconSize: 20,
+        color: context.colorScheme.onSurfaceVariant,
+        visualDensity: VisualDensity.compact,
+        icon: Transform.flip(
+          flipY: reverse,
+          child: const Icon(PhosphorIconsRegular.sortAscending),
+        ),
+        onPressed: onReverse,
+      ),
+    ],
+    slivers: slivers,
+  );
 }

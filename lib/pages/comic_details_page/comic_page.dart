@@ -108,45 +108,16 @@ class _BangumiComicPageState extends State<ComicPage> {
 }
 
 class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
-    with _ComicPageActions {
+    with _ComicPageActions, AppDetailsMotion<ComicPage> {
   @override
   History? history;
 
-  bool showAppbarTitle = false;
-
-  var scrollController = ScrollController();
+  @override
+  final scrollController = ScrollController();
 
   bool isDownloaded = false;
 
-  bool showFAB = false;
-
   String? _failedCover;
-  ColorScheme? _coverTint;
-  (ImageProvider, Brightness)? _tintKey;
-
-  void _updateCoverTint(Brightness brightness) {
-    if (coverUrl.isEmpty) {
-      _tintKey = null;
-      _coverTint = null;
-      return;
-    }
-    final key = (coverImage, brightness);
-    if (_tintKey == key) {
-      return;
-    }
-    _tintKey = key;
-    _coverTint = null;
-    ColorScheme.fromImageProvider(provider: key.$1, brightness: brightness)
-        .then((colors) {
-          if (mounted && _tintKey == key) {
-            setState(() => _coverTint = colors);
-          }
-        })
-        .catchError((Object error) {
-          // An unavailable cover leaves the application palette in place.
-        });
-  }
-
   @override
   void onReadEnd() {
     history ??= HistoryManager().find(
@@ -270,38 +241,16 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
   @override
   ComicDetails get comic => data!;
 
-  void onScroll() {
-    var offset =
-        scrollController.position.pixels -
-        scrollController.position.minScrollExtent;
-    var showFAB = offset > 0;
-    if (showFAB != this.showFAB) {
-      setState(() {
-        this.showFAB = showFAB;
-      });
-    }
-    if (offset > 100) {
-      if (!showAppbarTitle) {
-        setState(() {
-          showAppbarTitle = true;
-        });
-      }
-    } else {
-      if (showAppbarTitle) {
-        setState(() {
-          showAppbarTitle = false;
-        });
-      }
-    }
-  }
-
   var isFirst = true;
 
   @override
   Widget buildContent(BuildContext context, ComicDetails data) {
-    _updateCoverTint(Theme.of(context).brightness);
+    resolveCoverTint(
+      coverUrl.isEmpty ? null : coverImage,
+      Theme.of(context).brightness,
+    );
     return Theme(
-      data: posterTheme(Theme.of(context), _coverTint),
+      data: posterTheme(Theme.of(context), coverTint),
       child: Builder(builder: _buildPage),
     );
   }
@@ -342,10 +291,8 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
             right: 0,
             child: FloatingDetailsAppBar(
               solid: showAppbarTitle,
-              title: AnimatedOpacity(
-                opacity: showAppbarTitle ? 1.0 : 0.0,
-                duration: AppDuration.motion(context, AppDuration.standard),
-                curve: AppCurves.fade,
+              title: AppAnimatedVisibility(
+                visible: showAppbarTitle,
                 child: Text(comic.title),
               ),
               actions: [
@@ -447,11 +394,13 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
   Iterable<Widget> buildTitle(BuildContext context) sync* {
     yield SliverLazyToBoxAdapter(
       child: PosterHeader(
-        topInset: MediaQuery.paddingOf(context).top +
+        topInset:
+            MediaQuery.paddingOf(context).top +
             MediaQuery.textScalerOf(context).scale(56),
         // The cover shown while loading is cached already: no blank backdrop
         // while the source cover loads.
-        backdrop: _loadingCoverTitle.$1 ?? (coverUrl.isEmpty ? null : coverImage),
+        backdrop:
+            _loadingCoverTitle.$1 ?? (coverUrl.isEmpty ? null : coverImage),
         cover: GestureDetector(
           onTap: coverUrl.isEmpty ? null : () => _viewCover(context),
           onLongPress: coverUrl.isEmpty ? null : () => _saveCover(context),
@@ -473,24 +422,24 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
                   ),
                 if (coverUrl.isNotEmpty)
                   FallbackImage(
-                      image:
-                          sourceCoverUrl.isEmpty ||
-                              (_failedCover == sourceCoverUrl &&
-                                  bangumiCoverUrl.isNotEmpty)
-                          ? null
-                          : CachedImageProvider(
-                              sourceCoverUrl,
-                              sourceKey: comic.sourceKey,
-                              cid: comic.id,
-                            ),
-                      fallback: bangumiCoverUrl.isEmpty
-                          ? null
-                          : CachedImageProvider(bangumiCoverUrl),
-                      onFallback: () =>
-                          setState(() => _failedCover = sourceCoverUrl),
-                      width: double.infinity,
-                      height: double.infinity,
-                    ),
+                    image:
+                        sourceCoverUrl.isEmpty ||
+                            (_failedCover == sourceCoverUrl &&
+                                bangumiCoverUrl.isNotEmpty)
+                        ? null
+                        : CachedImageProvider(
+                            sourceCoverUrl,
+                            sourceKey: comic.sourceKey,
+                            cid: comic.id,
+                          ),
+                    fallback: bangumiCoverUrl.isEmpty
+                        ? null
+                        : CachedImageProvider(bangumiCoverUrl),
+                    onFallback: () =>
+                        setState(() => _failedCover = sourceCoverUrl),
+                    width: double.infinity,
+                    height: double.infinity,
+                  ),
               ],
             ),
           ),
@@ -533,85 +482,89 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
     return SliverLazyToBoxAdapter(
       child: Column(
         children: [
-          Builder(builder: (context) {
-            final actions = <Widget>[
-              if (hasHistory && !isMobile)
+          Builder(
+            builder: (context) {
+              final actions = <Widget>[
+                if (hasHistory && !isMobile)
+                  ActionPill(
+                    primary: true,
+                    icon: const Icon(PhosphorIconsRegular.bookOpen),
+                    text: 'Continue'.tl,
+                    onPressed: continueRead,
+                  ),
+                if (!isMobile || hasHistory)
+                  ActionPill(
+                    primary: !hasHistory,
+                    icon: const Icon(PhosphorIconsRegular.playCircle),
+                    text: isVideo ? 'Play'.tl : 'Start'.tl,
+                    onPressed: read,
+                  ),
+                if (!isMobile && !isDownloaded)
+                  ActionPill(
+                    icon: const Icon(PhosphorIconsRegular.downloadSimple),
+                    text: 'Download'.tl,
+                    onPressed: download,
+                  ),
+                if (data!.isLiked != null)
+                  ActionPill(
+                    icon: const Icon(PhosphorIconsRegular.heart),
+                    activeIcon: const Icon(PhosphorIconsFill.heart),
+                    isActive: isLiked,
+                    text:
+                        ((data!.likesCount != null)
+                                ? (data!.likesCount! + (isLiked ? 1 : 0))
+                                : (isLiked ? 'Liked'.tl : 'Like'.tl))
+                            .toString(),
+                    isLoading: isLiking,
+                    onPressed: likeOrUnlike,
+                  ),
                 ActionPill(
-                  primary: true,
-                  icon: const Icon(PhosphorIconsRegular.bookOpen),
-                  text: 'Continue'.tl,
-                  onPressed: continueRead,
+                  icon: const Icon(PhosphorIconsRegular.bookmarkSimple),
+                  activeIcon: const Icon(PhosphorIconsFill.bookmarkSimple),
+                  isActive: isFavorite || isAddToLocalFav,
+                  text: 'Favorite'.tl,
+                  onPressed: openFavPanel,
+                  onLongPressed: quickFavorite,
                 ),
-              if (!isMobile || hasHistory)
                 ActionPill(
-                  primary: !hasHistory,
-                  icon: const Icon(PhosphorIconsRegular.playCircle),
-                  text: isVideo ? 'Play'.tl : 'Start'.tl,
-                  onPressed: read,
+                  icon: const Icon(PhosphorIconsRegular.clock),
+                  activeIcon: const Icon(PhosphorIconsFill.clock),
+                  isActive: isWatchLater,
+                  text: 'Watch Later'.tl,
+                  onPressed: toggleWatchLater,
                 ),
-              if (!isMobile && !isDownloaded)
                 ActionPill(
-                  icon: const Icon(PhosphorIconsRegular.downloadSimple),
-                  text: 'Download'.tl,
-                  onPressed: download,
+                  icon: const Icon(PhosphorIconsRegular.televisionSimple),
+                  activeIcon: const Icon(PhosphorIconsRegular.screencast),
+                  isActive:
+                      BangumiManager().bindingOf(comic.sourceKey, comic.id) !=
+                      null,
+                  text: 'Bangumi',
+                  onPressed: openBangumi,
                 ),
-              if (data!.isLiked != null)
+                if (comicSource.commentsLoader != null)
+                  ActionPill(
+                    icon: const Icon(PhosphorIconsRegular.chatCircleText),
+                    text: (comic.commentCount ?? 'Comments'.tl).toString(),
+                    onPressed: showComments,
+                  ),
                 ActionPill(
-                  icon: const Icon(PhosphorIconsRegular.heart),
-                  activeIcon: const Icon(PhosphorIconsFill.heart),
-                  isActive: isLiked,
-                  text:
-                      ((data!.likesCount != null)
-                              ? (data!.likesCount! + (isLiked ? 1 : 0))
-                              : (isLiked ? 'Liked'.tl : 'Like'.tl))
-                          .toString(),
-                  isLoading: isLiking,
-                  onPressed: likeOrUnlike,
+                  icon: const Icon(PhosphorIconsRegular.shareNetwork),
+                  text: 'Share'.tl,
+                  onPressed: share,
                 ),
-              ActionPill(
-                icon: const Icon(PhosphorIconsRegular.bookmarkSimple),
-                activeIcon: const Icon(PhosphorIconsFill.bookmarkSimple),
-                isActive: isFavorite || isAddToLocalFav,
-                text: 'Favorite'.tl,
-                onPressed: openFavPanel,
-                onLongPressed: quickFavorite,
-              ),
-              ActionPill(
-                icon: const Icon(PhosphorIconsRegular.clock),
-                activeIcon: const Icon(PhosphorIconsFill.clock),
-                isActive: isWatchLater,
-                text: 'Watch Later'.tl,
-                onPressed: toggleWatchLater,
-              ),
-              ActionPill(
-                icon: const Icon(PhosphorIconsRegular.televisionSimple),
-                activeIcon: const Icon(PhosphorIconsRegular.screencast),
-                isActive:
-                    BangumiManager().bindingOf(comic.sourceKey, comic.id) !=
-                    null,
-                text: 'Bangumi',
-                onPressed: openBangumi,
-              ),
-              if (comicSource.commentsLoader != null)
-                ActionPill(
-                  icon: const Icon(PhosphorIconsRegular.chatCircleText),
-                  text: (comic.commentCount ?? 'Comments'.tl).toString(),
-                  onPressed: showComments,
-                ),
-              ActionPill(
-                icon: const Icon(PhosphorIconsRegular.shareNetwork),
-                text: 'Share'.tl,
-                onPressed: share,
-              ),
-            ];
-            return DetailActions(
-              actions: actions,
-              compact: isMobile,
-              onDownload: download,
-              onStart: hasHistory ? continueRead : read,
-              startLabel: hasHistory ? 'Continue'.tl : (isVideo ? 'Play'.tl : 'Read'.tl),
-            );
-          }),
+              ];
+              return DetailActions(
+                actions: actions,
+                compact: isMobile,
+                onDownload: download,
+                onStart: hasHistory ? continueRead : read,
+                startLabel: hasHistory
+                    ? 'Continue'.tl
+                    : (isVideo ? 'Play'.tl : 'Read'.tl),
+              );
+            },
+          ),
           if (history != null)
             DetailProgressCard(
               video: isVideo,
@@ -640,9 +593,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
             math.min(ep - 1, comic.chapters!.length - 1),
           );
         } else {
-          groupName = comic.chapters!.groups.elementAt(
-            group - 1,
-          );
+          groupName = comic.chapters!.groups.elementAt(group - 1);
           epName = comic.chapters!
               .getGroupByIndex(group - 1)
               .values
@@ -651,9 +602,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
       } catch (e) {
         // ignore
       }
-      chapterName = groupName == null
-          ? epName
-          : "$groupName $epName";
+      chapterName = groupName == null ? epName : "$groupName $epName";
     }
     // Video sources store the playback position in
     // seconds instead of a page.
@@ -751,7 +700,11 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
                 null,
                 Row(
                   children: [
-                    StarRating(value: comic.stars!, size: 24, onTap: starRating),
+                    StarRating(
+                      value: comic.stars!,
+                      size: 24,
+                      onTap: starRating,
+                    ),
                     const SizedBox(width: 8),
                     Text(comic.stars!.toStringAsFixed(2)),
                   ],
@@ -879,23 +832,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
 
   void _saveCover(BuildContext context) async {
     try {
-      final imageProvider = coverImage;
-
-      final imageStream = imageProvider.resolve(const ImageConfiguration());
-      final completer = Completer<Uint8List>();
-
-      imageStream.addListener(
-        ImageStreamListener((ImageInfo info, bool _) async {
-          final byteData = await info.image.toByteData(
-            format: ImageByteFormat.png,
-          );
-          if (byteData != null) {
-            completer.complete(byteData.buffer.asUint8List());
-          }
-        }),
-      );
-
-      final data = await completer.future;
+      final data = await _coverPng(coverImage);
       final fileType = detectFileType(data);
       await saveFile(filename: "cover${fileType.ext}", data: data);
     } catch (e) {
@@ -955,11 +892,7 @@ Future<bool> downloadVideoEpisodes(
     List<int>? selected;
     await showSubPage(
       App.rootContext,
-      _SelectDownloadChapter(
-        titles,
-        (v) => selected = v,
-        downloaded,
-      ),
+      _SelectDownloadChapter(titles, (v) => selected = v, downloaded),
     );
     if (selected == null) return false;
     episodes = selected!.map((i) => ids[i]).toList();

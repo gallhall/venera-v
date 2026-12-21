@@ -26,7 +26,16 @@ class AggregatedSearchPage extends StatefulWidget {
   State<AggregatedSearchPage> createState() => _AggregatedSearchPageState();
 }
 
-class _AggregatedSearchPageState extends State<AggregatedSearchPage> {
+class _AggregatedSearchPageState extends State<AggregatedSearchPage>
+    implements SessionParticipant {
+  @override
+  SessionMap get updateLocation => {
+    'kind': 'aggregate',
+    'query': _keyword,
+    'video': widget.videoOnly,
+    'sources': sources.map((s) => s.key).toList(),
+  };
+
   late List<ComicSource> sources;
 
   late final SearchBarController controller;
@@ -36,9 +45,20 @@ class _AggregatedSearchPageState extends State<AggregatedSearchPage> {
   @override
   void initState() {
     findSources();
+    final order = RestoredLocation.of(context)['sources'];
+    if (order is List) {
+      final available = {for (final source in sources) source.key: source};
+      final retained = order
+          .map((id) => available[id])
+          .whereType<ComicSource>()
+          .toList();
+      if (retained.isNotEmpty) sources = retained;
+    }
     appdata.settings.addListener(onSourcesChanged);
     _keyword = widget.keyword;
-    if (_keyword.trim().isNotEmpty) appdata.addSearchHistory(_keyword);
+    if (_keyword.trim().isNotEmpty && RestoredLocation.of(context).isEmpty) {
+      appdata.addSearchHistory(_keyword);
+    }
     controller = SearchBarController(
       currentText: widget.keyword,
       onSearch: (text) {
@@ -133,7 +153,9 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
     with AutomaticKeepAliveClientMixin {
   bool isLoading = true;
 
-  double get _comicHeight => SimpleComicTile.coverHeight + 6 +
+  double get _comicHeight =>
+      SimpleComicTile.coverHeight +
+      6 +
       MediaQuery.textScalerOf(context).scale(24);
 
   static const _kLeftPadding = 16.0;
@@ -265,11 +287,7 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
       onTap: showMore,
       actions: [
         if (isLoading)
-          const SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          )
+          const SizedBox(width: 18, height: 18, child: AppLoadingIndicator())
         else if (comics != null)
           AppBadge(comics!.length.toString()),
         IconButton(

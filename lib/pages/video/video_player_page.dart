@@ -20,7 +20,8 @@ import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/danmaku/bilibili_danmaku_api.dart';
 import 'package:venera/foundation/danmaku/danmaku_match_memory.dart';
-import 'package:venera/foundation/danmaku/danmaku_provider.dart' show BilibiliDanmakuProvider, BilibiliEpisodeLookup;
+import 'package:venera/foundation/danmaku/danmaku_provider.dart'
+    show BilibiliDanmakuProvider, BilibiliEpisodeLookup;
 import 'package:venera/foundation/danmaku/danmaku_session.dart';
 import 'package:venera/foundation/duration_records.dart';
 import 'package:venera/foundation/reading_activity.dart';
@@ -57,7 +58,8 @@ import 'package:venera/pages/video/anime4k_picker.dart';
 import 'package:venera/pages/video/bt_episode_list.dart';
 import 'package:venera/pages/bangumi/bangumi_play.dart';
 import 'package:venera/pages/bangumi/bangumi_panel.dart';
-import 'package:venera/pages/watch_later_page.dart' show showWatchLaterStartedToast;
+import 'package:venera/pages/watch_later_page.dart'
+    show showWatchLaterStartedToast;
 import 'package:venera/pages/bangumi/bangumi_subject_page.dart';
 import 'package:venera/utils/translations.dart';
 import 'package:venera/pages/bangumi/bangumi_sync_message.dart';
@@ -107,7 +109,29 @@ class VideoPlayerPage extends StatefulWidget {
   State<VideoPlayerPage> createState() => _VideoPlayerPageState();
 }
 
-class _VideoPlayerPageState extends State<VideoPlayerPage> {
+class _VideoPlayerPageState extends State<VideoPlayerPage>
+    implements SessionParticipant {
+  @override
+  SessionMap get updateLocation {
+    final ep = episodes.toHistory(current);
+    final position =
+        active?.currentPosition ?? initialPosition ?? Duration.zero;
+    if (active != null) saveHistory(position: position, sync: true);
+    return {
+      'kind': 'video',
+      if (bangumi case final context?) ...{
+        'subject': context.subject.id,
+        'number': context.number,
+      },
+      'source': sourceKey,
+      'id': details.id,
+      'ep': ep.ep,
+      'group': ep.group,
+      'milliseconds': position.inMilliseconds,
+      'stream': playInfo?.sources.elementAtOrNull(sourceIndex)?.name,
+    };
+  }
+
   /// 跨集播放: what is played and every way it changes.
   late final playback = EpisodePlayback(
     sourceKey: widget.sourceKey,
@@ -124,10 +148,12 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       var seconds = appdata.settings['videoAutoSwitchTimeout'];
       return Duration(seconds: seconds is int ? seconds : 20);
     },
-    preferredStream: (sourceKey, videoId) => AnimePlaybackMemory.readStream(
-      appdata.implicitData,
-      LineMemory.key(sourceKey, videoId),
-    ),
+    preferredStream: (sourceKey, videoId) =>
+        _takeRestoredStream(sourceKey, videoId) ??
+        AnimePlaybackMemory.readStream(
+          appdata.implicitData,
+          LineMemory.key(sourceKey, videoId),
+        ),
     onStreamPicked: (sourceKey, videoId, streamName) {
       AnimePlaybackMemory.rememberStream(
         appdata.implicitData,
@@ -138,6 +164,17 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     },
     onEvent: onEpisodeEvent,
   );
+
+  bool _restoredStreamRead = false;
+  String? _takeRestoredStream(String key, String id) {
+    if (_restoredStreamRead ||
+        key != widget.sourceKey ||
+        id != widget.details.id) {
+      return null;
+    }
+    _restoredStreamRead = true;
+    return RestoredLocation.of(context)['stream'] as String?;
+  }
 
   String get _animeMemoryKey {
     final subjectId =
@@ -218,7 +255,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   }
 
   Future<void> updateNowPlayingArtwork(
-    NowPlayingState state, PlayerService p, int token,
+    NowPlayingState state,
+    PlayerService p,
+    int token,
   ) async {
     String? path;
     try {
@@ -232,27 +271,32 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       } else if (cover.isNotEmpty) {
         // Use the same key as ImageDownloader.loadThumbnail; never fetch.
         final key = subject != null
-            ? '$cover@null' : '$cover@$sourceKey@${details.id}';
+            ? '$cover@null'
+            : '$cover@$sourceKey@${details.id}';
         path = (await CacheManager().findCache(key))?.path;
       }
     } catch (e) {
       Log.info('Video', 'Now Playing cover unavailable: $e');
     }
-    if (nowPlayingDisposed || !mounted || token != nowPlayingToken ||
+    if (nowPlayingDisposed ||
+        !mounted ||
+        token != nowPlayingToken ||
         !identical(active, p)) {
       return;
     }
-    await nowPlaying.update(NowPlayingState(
-      title: state.title,
-      artist: state.artist,
-      duration: state.duration,
-      position: state.position,
-      playing: state.playing,
-      speed: state.speed,
-      canPrevious: state.canPrevious,
-      canNext: state.canNext,
-      artworkPath: path,
-    ));
+    await nowPlaying.update(
+      NowPlayingState(
+        title: state.title,
+        artist: state.artist,
+        duration: state.duration,
+        position: state.position,
+        playing: state.playing,
+        speed: state.speed,
+        canPrevious: state.canPrevious,
+        canNext: state.canNext,
+        artworkPath: path,
+      ),
+    );
   }
 
   Future<void> onNowPlayingCommand(String name, double? position) async {
@@ -279,14 +323,17 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       case 'toggle':
         await p.playOrPause();
       case 'seek' || 'forward' || 'backward':
-        final seconds = name == 'seek' ? position
-            : p.currentPosition.inMicroseconds / Duration.microsecondsPerSecond
-                + (name == 'forward' ? 10 : -10);
+        final seconds = name == 'seek'
+            ? position
+            : p.currentPosition.inMicroseconds /
+                      Duration.microsecondsPerSecond +
+                  (name == 'forward' ? 10 : -10);
         if (seconds == null || !seconds.isFinite) {
           return;
         }
-        var target = Duration(microseconds:
-            (seconds * Duration.microsecondsPerSecond).round());
+        var target = Duration(
+          microseconds: (seconds * Duration.microsecondsPerSecond).round(),
+        );
         if (target < Duration.zero) {
           target = Duration.zero;
         }
@@ -317,16 +364,21 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   );
   late final _bilibiliProvider = BilibiliDanmakuProvider(BilibiliDanmakuApi());
   late final _bilibiliEpisodes = BilibiliEpisodeLookup(
-    _bilibiliProvider, _danmakuMemory,
+    _bilibiliProvider,
+    _danmakuMemory,
   );
 
-  late final danmaku = DanmakuSession((message) {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        context.showMessage(message: message);
-      }
-    });
-  }, bilibiliProvider: _bilibiliProvider, memory: _danmakuMemory);
+  late final danmaku = DanmakuSession(
+    (message) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          context.showMessage(message: message);
+        }
+      });
+    },
+    bilibiliProvider: _bilibiliProvider,
+    memory: _danmakuMemory,
+  );
 
   var _danmakuOverlayKey = GlobalKey<VideoDanmakuOverlayState>();
   int _lastDanmakuSeek = -1;
@@ -353,7 +405,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     if (mounted) {
       if (_lastDanmakuSeek != danmaku.seekRevision ||
           _lastDanmakuRevision != danmaku.revision ||
-          !danmaku.enabled || danmaku.loading) {
+          !danmaku.enabled ||
+          danmaku.loading) {
         _clearAirborneNotice();
       }
       _lastDanmakuSeek = danmaku.seekRevision;
@@ -384,27 +437,39 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
 
   bool _startAirborneSeek(Duration target, {bool undo = false}) {
     final p = active;
-    if (p == null || !_canUseAirborne || _airborneSeeking ||
-        target < Duration.zero || target >= p.currentDuration) {
+    if (p == null ||
+        !_canUseAirborne ||
+        _airborneSeeking ||
+        target < Duration.zero ||
+        target >= p.currentDuration) {
       return false;
     }
     final previous = p.currentPosition;
-    if ((target - previous).abs() < const Duration(milliseconds: 500)) return false;
+    if ((target - previous).abs() < const Duration(milliseconds: 500)) {
+      return false;
+    }
     unawaited(_seekAirborne(p, target, previous, undo: undo));
     return true;
   }
 
-  Future<void> _seekAirborne(VideoPlayback p, Duration target, Duration previous,
-      {required bool undo}) async {
+  Future<void> _seekAirborne(
+    VideoPlayback p,
+    Duration target,
+    Duration previous, {
+    required bool undo,
+  }) async {
     _airborneSeeking = true;
     final overlay = _danmakuOverlayKey.currentState;
-    danmaku.seek(target, style: undo
-        ? DanmakuSeekStyle.undoAirborne : DanmakuSeekStyle.airborne);
+    danmaku.seek(
+      target,
+      style: undo ? DanmakuSeekStyle.undoAirborne : DanmakuSeekStyle.airborne,
+    );
     final generation = _airborneGeneration;
     try {
       await p.seek(target);
     } catch (_) {
-      if (mounted && identical(p, active) &&
+      if (mounted &&
+          identical(p, active) &&
           generation == _airborneGeneration) {
         overlay?.cancelAirborneSeek(previous);
         if (_canUseAirborne) {
@@ -415,7 +480,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     } finally {
       _airborneSeeking = false;
     }
-    if (!undo && _canUseAirborne && identical(p, active) &&
+    if (!undo &&
+        _canUseAirborne &&
+        identical(p, active) &&
         generation == _airborneGeneration) {
       _showAirborneUndo(previous);
     } else if (!undo) {
@@ -428,23 +495,31 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     var index = b == null ? current : bangumiIndex;
     var e = index >= 0 ? b?.episodes.elementAtOrNull(index) : null;
     var key = b == null
-        ? jsonEncode([sourceKey, details.id]) : 'bangumi:${b.subject.id}';
-    danmaku.setTarget(DanmakuTarget(
-      key: key,
-      episodeKey: '$key:${b?.number ?? episode.id ?? current}',
-      title: b?.subject.displayName ?? details.title,
-      names: b == null ? [details.title]
-          : [b.subject.displayName, ...b.subject.allNames],
-      airDate: DateTime.tryParse(b?.subject.date ?? ''),
-      episodeCount: b?.episodes.length ?? episodes.length,
-      subjectId: b?.subject.id,
-      ep: e?.ep ?? (b == null
-          ? BangumiEpisodeNumber.of(
-              episode.title, episodes.toHistory(current).ep)
-          : null),
-      sort: e?.sort,
-      index: index,
-    ));
+        ? jsonEncode([sourceKey, details.id])
+        : 'bangumi:${b.subject.id}';
+    danmaku.setTarget(
+      DanmakuTarget(
+        key: key,
+        episodeKey: '$key:${b?.number ?? episode.id ?? current}',
+        title: b?.subject.displayName ?? details.title,
+        names: b == null
+            ? [details.title]
+            : [b.subject.displayName, ...b.subject.allNames],
+        airDate: DateTime.tryParse(b?.subject.date ?? ''),
+        episodeCount: b?.episodes.length ?? episodes.length,
+        subjectId: b?.subject.id,
+        ep:
+            e?.ep ??
+            (b == null
+                ? BangumiEpisodeNumber.of(
+                    episode.title,
+                    episodes.toHistory(current).ep,
+                  )
+                : null),
+        sort: e?.sort,
+        index: index,
+      ),
+    );
   }
 
   VideoEpisode get episode => playback.episode;
@@ -472,15 +547,19 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     linked: () => linkedVideo,
     initialPosition: () => initialPosition,
     onSync: showBangumiSyncResult,
-    sync: ({required sourceKey, required id, required title,
-        required position}) {
-      var b = bangumi;
-      return BangumiManager().onFinished(sourceKey: sourceKey, id: id,
-        title: title, position: position,
-        // A batch title (or an absolute release number) does not identify
-        // the Bangumi episode being watched: the live context does.
-        subjectNumber: b != null && correspondence.isBT ? b.number : null);
-    },
+    sync:
+        ({required sourceKey, required id, required title, required position}) {
+          var b = bangumi;
+          return BangumiManager().onFinished(
+            sourceKey: sourceKey,
+            id: id,
+            title: title,
+            position: position,
+            // A batch title (or an absolute release number) does not identify
+            // the Bangumi episode being watched: the live context does.
+            subjectNumber: b != null && correspondence.isBT ? b.number : null,
+          );
+        },
   );
 
   History get history => watchProgress.history;
@@ -488,8 +567,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   SubjectDownload? get playingDownload => playback.playingDownload;
 
   /// The Bangumi episode playing, while there is a subject.
-  BangumiEpisode? get bangumiEpisode => bangumi?.episodes
-      .where((e) => e.number == bangumi!.number).firstOrNull;
+  BangumiEpisode? get bangumiEpisode =>
+      bangumi?.episodes.where((e) => e.number == bangumi!.number).firstOrNull;
 
   (String, String)? _linkedFor;
   BangumiLinkedVideo? _linkedVideo;
@@ -519,10 +598,16 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       subjectId = binding.subjectId;
     }
     var existing = HistoryManager().find(
-        bangumiHistoryId(subjectId), ComicType.bangumi);
-    var identity = binding == null ? DownloadIdentity.read(localVideo!.baseDir,
-        videoId: localVideo!.id,
-        chapters: localVideo!.chapters?.allChapters ?? const {}) : null;
+      bangumiHistoryId(subjectId),
+      ComicType.bangumi,
+    );
+    var identity = binding == null
+        ? DownloadIdentity.read(
+            localVideo!.baseDir,
+            videoId: localVideo!.id,
+            chapters: localVideo!.chapters?.allChapters ?? const {},
+          )
+        : null;
     return BangumiLinkedVideo(
       subjectId: subjectId,
       title: existing?.title ?? binding?.name ?? details.title,
@@ -539,8 +624,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
           var episode = identity.episodeOf(e.id);
           return episode == null || episode.type != 0 ? null : episode.number;
         }
-        return EpisodeCorrespondence(chapters: episodes,
-            offset: binding!.offsetFor(subjectId!)).numberAt(index);
+        return EpisodeCorrespondence(
+          chapters: episodes,
+          offset: binding!.offsetFor(subjectId!),
+        ).numberAt(index);
       },
     );
   }
@@ -587,11 +674,17 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   /// The work recorded in 时长记录: the one of the history.
   DurationWork get durationWork {
     var h = history;
-    var subjectId = bangumi?.subject.id ??
+    var subjectId =
+        bangumi?.subject.id ??
         linkedVideo?.subjectId ??
         WorkSubject().of(sourceKey, details.id)?.id;
-    return DurationWork(id: h.id, type: h.type, title: h.title,
-        cover: h.cover, subjectId: subjectId);
+    return DurationWork(
+      id: h.id,
+      type: h.type,
+      title: h.title,
+      cover: h.cover,
+      subjectId: subjectId,
+    );
   }
 
   /// The episode recorded in 时长记录, numbered as in the history.
@@ -664,7 +757,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     if (ensureMediaKit() == null) {
       return;
     }
-    playback.loadEpisode(current);
+    // An update snapshot is more precise than the seconds stored in history.
+    playback.loadEpisode(current, position: widget.initialPosition);
   }
 
   /// The media_kit player, created on first use.
@@ -674,6 +768,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     PlayerService p;
     try {
       p = player = VideoPlayerPage.createPlayer();
+      if (RestoredLocation.of(context)["kind"] == "video") {
+        p.pauseNextOpen = true;
+        p.onOpenedPaused = playback.holdStartupWatch;
+      }
     } catch (e, s) {
       Log.error('Video', 'Failed to load the video engine: $e', s);
       engineError = e.toString();
@@ -695,12 +793,15 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       p.anime4kGuardEvents.listen((event) {
         if (mounted && identical(active, p)) {
           context.showMessage(
-            message: (event.preset == Anime4kPreset.off
-                ? (event.thermal ? 'Device is hot; Anime4K temporarily disabled'
-                    : 'Playback stutter; Anime4K temporarily disabled')
-                : (event.thermal ? 'Device is hot; Anime4K temporarily reduced to “@preset”'
-                    : 'Playback stutter; Anime4K temporarily reduced to “@preset”'))
-                .tlParams({'preset': event.preset.label.tl}),
+            message:
+                (event.preset == Anime4kPreset.off
+                        ? (event.thermal
+                              ? 'Device is hot; Anime4K temporarily disabled'
+                              : 'Playback stutter; Anime4K temporarily disabled')
+                        : (event.thermal
+                              ? 'Device is hot; Anime4K temporarily reduced to “@preset”'
+                              : 'Playback stutter; Anime4K temporarily reduced to “@preset”'))
+                    .tlParams({'preset': event.preset.label.tl}),
           );
         }
       }),
@@ -764,9 +865,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     var p = active;
     var elapsed = DateTime.now().difference(event.openTime).inMilliseconds;
     if (p != null) {
-      unawaited(p.describeOutput().then((output) {
-        Log.info('Video', 'Started after $elapsed ms: $output');
-      }));
+      unawaited(
+        p.describeOutput().then((output) {
+          Log.info('Video', 'Started after $elapsed ms: $output');
+        }),
+      );
     }
     // The seek to the start position may not be applied yet.
     saveHistory(position: openedAt);
@@ -837,7 +940,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         break;
       case PlaybackSwitched():
         context.showMessage(
-          message: "Switched to @s".tlParams({'s': event.name}));
+          message: "Switched to @s".tlParams({'s': event.name}),
+        );
       case PlaybackResumed():
         context.showMessage(message: "Playback resumed".tl);
       case PlaybackInterrupted():
@@ -852,7 +956,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
           playback.move(1);
         }
       case PlaybackExhausted():
-        // Followed by 自动换源, not reported.
+      // Followed by 自动换源, not reported.
     }
   }
 
@@ -904,10 +1008,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     );
   }
 
-  LocalComic? get localVideo => LocalManager().find(
-    details.id,
-    ComicType.fromKey(sourceKey),
-  );
+  LocalComic? get localVideo =>
+      LocalManager().find(details.id, ComicType.fromKey(sourceKey));
 
   /// Applies fullscreen to the window or the system UI.
   static Future<void> applyFullscreen(bool value, {Size? videoSize}) async {
@@ -1038,9 +1140,12 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                   return AppCard(
                     child: ListTile(
                       leading: const Icon(PhosphorIconsRegular.info),
-                      title: Text('No Chinese font detected. Chinese text in ASS '
-                          'subtitles may appear as boxes. Install Noto Sans CJK '
-                          '(e.g. fonts-noto-cjk).'.tl),
+                      title: Text(
+                        'No Chinese font detected. Chinese text in ASS '
+                                'subtitles may appear as boxes. Install Noto Sans CJK '
+                                '(e.g. fonts-noto-cjk).'
+                            .tl,
+                      ),
                     ),
                   );
                 },
@@ -1050,12 +1155,25 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   for (final option in [
-                    ('videoSeekSeconds', 'Double-tap and J/L seek step', PlaybackPreferences.seekOptions, PlaybackPreferences.seekSeconds),
-                    ('videoHideSeconds', 'Hide controls after', PlaybackPreferences.hideOptions, PlaybackPreferences.hideSeconds),
+                    (
+                      'videoSeekSeconds',
+                      'Double-tap and J/L seek step',
+                      PlaybackPreferences.seekOptions,
+                      PlaybackPreferences.seekSeconds,
+                    ),
+                    (
+                      'videoHideSeconds',
+                      'Hide controls after',
+                      PlaybackPreferences.hideOptions,
+                      PlaybackPreferences.hideSeconds,
+                    ),
                   ])
                     InlineSelectTile<int>(
                       title: Text(option.$2.tl),
-                      options: {for (final n in option.$3) n: '@n seconds'.tlParams({'n': n})},
+                      options: {
+                        for (final n in option.$3)
+                          n: '@n seconds'.tlParams({'n': n}),
+                      },
                       selected: option.$4,
                       onChanged: (v) {
                         appdata.settings[option.$1] = v;
@@ -1065,7 +1183,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                     ),
                   InlineSelectTile<double>(
                     title: Text('Long press speed'.tl),
-                    options: {for (final speed in PlaybackPreferences.speedOptions) speed: '${speed}x'},
+                    options: {
+                      for (final speed in PlaybackPreferences.speedOptions)
+                        speed: '${speed}x',
+                    },
                     selected: PlaybackPreferences.holdSpeed,
                     onChanged: (v) {
                       appdata.settings['videoHoldSpeed'] = v;
@@ -1073,9 +1194,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                       setDialogState(() {});
                     },
                   ),
-                  Text("Video fit".tl, style: ts.s14)
-                      .paddingHorizontal(16)
-                      .paddingTop(16),
+                  Text(
+                    "Video fit".tl,
+                    style: ts.s14,
+                  ).paddingHorizontal(16).paddingTop(16),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
@@ -1136,7 +1258,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                       child: Anime4kStatusView(player: active!),
                     ),
                     if (App.isAndroid)
-                      SwitchListTile(
+                      AppSwitchTile(
                         title: Text(
                           "Half precision acceleration (faster, almost identical quality)"
                               .tl,
@@ -1166,7 +1288,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             AppCard(
               child: Column(
                 children: [
-                  SwitchListTile(
+                  AppSwitchTile(
                     title: Text("Auto switch source on failure".tl),
                     value: autoSwitch,
                     onChanged: (v) {
@@ -1193,7 +1315,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                       setDialogState(() {});
                     },
                   ),
-                  SwitchListTile(
+                  AppSwitchTile(
                     title: Text("Skip intro and outro automatically".tl),
                     subtitle: Text("Only when the video source marks them".tl),
                     value: appdata.settings['videoAutoSkip'] == true,
@@ -1269,22 +1391,26 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       ? videoResolutionLabel(videoSize?.width, videoSize?.height)
       : null;
 
-  String get playingSource => playingDownload != null
-      ? 'Local cache'.tl : source?.name ?? sourceKey;
+  String get playingSource =>
+      playingDownload != null ? 'Local cache'.tl : source?.name ?? sourceKey;
 
   /// The app bar's title: some sources' details have only an id as title.
   String get pageTitle => bangumi?.subject.displayName ?? details.title;
 
   String get playerTitle => bangumi != null
       ? '${bangumi!.subject.displayName} \u00b7 $bangumiEpisodeTitle'
-          ' \u00b7 $playingSource'
+            ' \u00b7 $playingSource'
       : episode.id == null
       ? details.title
       : '${details.title} · ${episode.title}';
 
   String get bangumiEpisodeTitle {
     var e = bangumiEpisode;
-    var name = e == null ? '' : e.nameCn.isNotEmpty ? e.nameCn : e.name;
+    var name = e == null
+        ? ''
+        : e.nameCn.isNotEmpty
+        ? e.nameCn
+        : e.name;
     var label = 'Episode @n'.tlParams({'n': bangumi!.number});
     return name.isEmpty ? label : '$label · $name';
   }
@@ -1300,13 +1426,16 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   /// page is opened to find them.
   Future<void> pickLinkedSource({bool forComments = false}) async {
     if (forComments && !linkedToBangumi) {
-      await showSubPage(context, BangumiPanel(
-        sourceKey: sourceKey,
-        id: details.id,
-        title: details.title,
-        isVideo: true,
-        history: history,
-      ));
+      await showSubPage(
+        context,
+        BangumiPanel(
+          sourceKey: sourceKey,
+          id: details.id,
+          title: details.title,
+          isVideo: true,
+          history: history,
+        ),
+      );
       if (!mounted || !linkedToBangumi) {
         return;
       }
@@ -1337,8 +1466,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     }
     if (!mounted || playback == null) return;
     if (forComments) {
-      if (sourceKey != linkingSource || details.id != linkingId ||
-          current != linkingEpisode || this.playback.loads != linkingToken) {
+      if (sourceKey != linkingSource ||
+          details.id != linkingId ||
+          current != linkingEpisode ||
+          this.playback.loads != linkingToken) {
         return;
       }
       this.playback.attach(playback);
@@ -1361,10 +1492,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     var b = playback ?? bangumi;
     if (b == null) return;
     var savedPosition =
-        position ??
-        active?.currentPosition ??
-        initialPosition ??
-        Duration.zero;
+        position ?? active?.currentPosition ?? initialPosition ?? Duration.zero;
     Comic? candidate;
     var useDownload = false;
     var download = this.playback.downloadOf(b);
@@ -1373,59 +1501,74 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       App.rootContext,
       SubPage(
         title: 'Switch source'.tl,
-        body: Builder(builder: (sheetContext) => ListView(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          children: [
-            if (download != null)
-              AppCard(
-                highlighted: local,
-                onTap: () {
-                  useDownload = !local;
-                  Navigator.pop(sheetContext);
-                },
-                padding: const EdgeInsets.all(16),
-                child: Row(children: [
-                  const AppIconBox(PhosphorIconsBold.checkCircle, size: 36),
-                  const SizedBox(width: 12),
-                  Expanded(child: Text('Local cache'.tl, style: ts.s14)),
-                  if (local)
-                    Text('Playing'.tl, style: ts.s12.copyWith(
-                        color: sheetContext.colorScheme.primary)),
-                ]),
-              ),
-            for (var unavailable in appSubjectVideoSources().where((s) =>
-                !s.isPlaybackSupported &&
-                !b.candidates.any((c) => c.sourceKey == s.key)))
-              AppCard(
-                margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: ListTile(
-                  enabled: false,
-                  leading: const Icon(PhosphorIconsRegular.televisionSimple),
-                  title: Text(unavailable.name),
-                  subtitle: Text(
-                    'Web page sniffing is not supported on Linux; this source is unavailable'.tl,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+        body: Builder(
+          builder: (sheetContext) => ListView(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            children: [
+              if (download != null)
+                AppCard(
+                  highlighted: local,
+                  onTap: () {
+                    useDownload = !local;
+                    Navigator.pop(sheetContext);
+                  },
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      const AppIconBox(PhosphorIconsBold.checkCircle, size: 36),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text('Local cache'.tl, style: ts.s14)),
+                      if (local)
+                        Text(
+                          'Playing'.tl,
+                          style: ts.s12.copyWith(
+                            color: sheetContext.colorScheme.primary,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-              ),
-            for (var c in b.candidates.where(
-              (c) => ComicSource.find(c.sourceKey)?.isEnabled == true,
-            ))
-              BangumiCandidateCard(
-                candidate: c,
-                playing: !local && c.sourceKey == sourceKey &&
-                    c.id == details.id,
-                onTap: () {
-                  if (local || c.sourceKey != sourceKey ||
-                      c.id != details.id) {
-                    candidate = c;
-                  }
-                  Navigator.pop(sheetContext);
-                },
-              ),
-          ],
-        )),
+              for (var unavailable in appSubjectVideoSources().where(
+                (s) =>
+                    !s.isPlaybackSupported &&
+                    !b.candidates.any((c) => c.sourceKey == s.key),
+              ))
+                AppCard(
+                  margin: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 4,
+                  ),
+                  child: ListTile(
+                    enabled: false,
+                    leading: const Icon(PhosphorIconsRegular.televisionSimple),
+                    title: Text(unavailable.name),
+                    subtitle: Text(
+                      'Web page sniffing is not supported on Linux; this source is unavailable'
+                          .tl,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              for (var c in b.candidates.where(
+                (c) => ComicSource.find(c.sourceKey)?.isEnabled == true,
+              ))
+                BangumiCandidateCard(
+                  candidate: c,
+                  playing:
+                      !local && c.sourceKey == sourceKey && c.id == details.id,
+                  onTap: () {
+                    if (local ||
+                        c.sourceKey != sourceKey ||
+                        c.id != details.id) {
+                      candidate = c;
+                    }
+                    Navigator.pop(sheetContext);
+                  },
+                ),
+            ],
+          ),
+        ),
       ),
     );
     if (!mounted) {
@@ -1438,8 +1581,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     if (candidate == null) {
       return;
     }
-    await this.playback.changeBangumi(b, candidate: candidate,
-        position: savedPosition);
+    await this.playback.changeBangumi(
+      b,
+      candidate: candidate,
+      position: savedPosition,
+    );
   }
 
   PlayerControls buildControls() {
@@ -1506,14 +1652,18 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             }
           }),
         if (info != null && info.sources.length > 1)
-          PlayerControlAction(PhosphorIconsBold.highDefinition, "Source".tl, (context) async {
+          PlayerControlAction(PhosphorIconsBold.highDefinition, "Source".tl, (
+            context,
+          ) async {
             var i = await pick(context, "Source".tl, {
               for (int i = 0; i < info.sources.length; i++)
                 i: info.sources[i].name,
             }, sourceIndex);
             if (i != null) playback.pickStream(i);
           }),
-        PlayerControlAction(PhosphorIconsBold.gauge, "Speed".tl, (context) async {
+        PlayerControlAction(PhosphorIconsBold.gauge, "Speed".tl, (
+          context,
+        ) async {
           var r = await pick(context, "Speed".tl, {
             for (var r in const [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0])
               r: '${r}x',
@@ -1536,14 +1686,16 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             if (id != null) p.selectAudioTrack(id);
           }),
         if (p != null && tracks.subtitle.length > 2)
-          PlayerControlAction(PhosphorIconsBold.closedCaptioning, "Subtitle".tl, (
-            context,
-          ) async {
-            var id = await pick(context, "Subtitle".tl, {
-              for (var t in tracks.subtitle) t.id: t.label,
-            }, p.currentSubtitleTrack);
-            if (id != null) p.selectSubtitleTrack(id);
-          }),
+          PlayerControlAction(
+            PhosphorIconsBold.closedCaptioning,
+            "Subtitle".tl,
+            (context) async {
+              var id = await pick(context, "Subtitle".tl, {
+                for (var t in tracks.subtitle) t.id: t.label,
+              }, p.currentSubtitleTrack);
+              if (id != null) p.selectSubtitleTrack(id);
+            },
+          ),
         PlayerControlAction(
           PhosphorIconsBold.slidersHorizontal,
           "Player Settings".tl,
@@ -1595,10 +1747,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             body: Row(
               children: [
                 Expanded(child: buildPlayer()),
-                SizedBox(
-                  width: 340,
-                  child: buildContentTabs(),
-                ),
+                SizedBox(width: 340, child: buildContentTabs()),
               ],
             ),
           );
@@ -1606,7 +1755,10 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         final typingComment =
             contentTab == 1 && MediaQuery.viewInsetsOf(context).bottom > 0;
         Widget stackedPlayer() {
-          final player = AspectRatio(aspectRatio: 16 / 9, child: buildTopPlayer());
+          final player = AspectRatio(
+            aspectRatio: 16 / 9,
+            child: buildTopPlayer(),
+          );
           final top = isEdgeToEdge
               ? ColoredBox(
                   color: Colors.black,
@@ -1615,6 +1767,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
               : player;
           return typingComment ? Flexible(child: top) : top;
         }
+
         if (!isEdgeToEdge) {
           // The desktop window frame draws its title bar over the page, so
           // keep the app bar instead of a black area up to the top.
@@ -1676,8 +1829,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     final sourceTarget = sourceComments;
     int? episodeId;
     if (b != null) {
-      episodeId = b.episodes
-          .where((e) => e.number == b.number).firstOrNull?.id;
+      episodeId = b.episodes.where((e) => e.number == b.number).firstOrNull?.id;
     }
     return DefaultTabController(
       length: 2,
@@ -1697,71 +1849,82 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             tabs: [
               Tab(text: 'Details'.tl),
               Tab(
-                text: (sourceTarget == null ? 'Episode comments' : 'Comments').tl,
+                text:
+                    (sourceTarget == null ? 'Episode comments' : 'Comments').tl,
               ),
             ],
           ),
-          Expanded(child: IndexedStack(
-            index: contentTab,
-            children: [
-              ListView(
-                padding: EdgeInsets.only(
-                  bottom: context.padding.bottom + 16,
-                  right: context.padding.right,
+          Expanded(
+            child: IndexedStack(
+              index: contentTab,
+              children: [
+                ListView(
+                  padding: EdgeInsets.only(
+                    bottom: context.padding.bottom + 16,
+                    right: context.padding.right,
+                  ),
+                  children: buildInfo(),
                 ),
-                children: buildInfo(),
-              ),
-              if (!_visitedComments)
-                const SizedBox.shrink()
-              else if (sourceTarget case var target?)
-                CommentsView(
-                  key: ValueKey((sourceKey, details.id)),
-                  target: target,
-                )
-              else
-                Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: AppSpacing.sm),
-                      child: SegmentedButton<bool>(
-                        segments: [
-                          const ButtonSegment(value: false, label: Text('Bangumi')),
-                          ButtonSegment(value: true, label: Text('Bilibili'.tl)),
-                        ],
-                        selected: {_showBilibiliComments},
-                        onSelectionChanged: (value) {
-                          FocusManager.instance.primaryFocus?.unfocus();
-                          setState(() {
-                            _showBilibiliComments = value.single;
-                          });
-                        },
+                if (!_visitedComments)
+                  const SizedBox.shrink()
+                else if (sourceTarget case var target?)
+                  CommentsView(
+                    key: ValueKey((sourceKey, details.id)),
+                    target: target,
+                  )
+                else
+                  Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpacing.sm,
+                        ),
+                        child: SegmentedButton<bool>(
+                          segments: [
+                            const ButtonSegment(
+                              value: false,
+                              label: Text('Bangumi'),
+                            ),
+                            ButtonSegment(
+                              value: true,
+                              label: Text('Bilibili'.tl),
+                            ),
+                          ],
+                          selected: {_showBilibiliComments},
+                          onSelectionChanged: (value) {
+                            FocusManager.instance.primaryFocus?.unfocus();
+                            setState(() {
+                              _showBilibiliComments = value.single;
+                            });
+                          },
+                        ),
                       ),
-                    ),
-                    Expanded(
-                      child: IndexedStack(
-                        index: _showBilibiliComments ? 1 : 0,
-                        children: [
-                          EpisodeComments(
-                            episodeId: episodeId,
-                            active: contentTab == 1 && !_showBilibiliComments,
-                            binding: b == null
-                                ? null
-                                : BangumiBinding.fromSubject(b.subject),
-                            onLink: () => pickLinkedSource(forComments: true),
-                          ),
-                          BilibiliEpisodeComments(
-                            lookup: _bilibiliEpisodes,
-                            target: danmaku.target,
-                            active: contentTab == 1 && _showBilibiliComments,
-                            matchedAid: danmaku.episode?.bilibiliAid,
-                          ),
-                        ],
+                      Expanded(
+                        child: IndexedStack(
+                          index: _showBilibiliComments ? 1 : 0,
+                          children: [
+                            EpisodeComments(
+                              episodeId: episodeId,
+                              active: contentTab == 1 && !_showBilibiliComments,
+                              binding: b == null
+                                  ? null
+                                  : BangumiBinding.fromSubject(b.subject),
+                              onLink: () => pickLinkedSource(forComments: true),
+                            ),
+                            BilibiliEpisodeComments(
+                              lookup: _bilibiliEpisodes,
+                              target: danmaku.target,
+                              active: contentTab == 1 && _showBilibiliComments,
+                              matchedAid: danmaku.episode?.bilibiliAid,
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-            ],
-          )),
+                    ],
+                  ),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -1788,17 +1951,19 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     var peerHint = playback.peerHint;
     final airborneUndo = _airborneUndo;
     final airborneGeneration = _airborneGeneration;
-    final airbornePill = currentSkip == null && _canUseAirborne && airborneUndo != null
+    final airbornePill =
+        currentSkip == null && _canUseAirborne && airborneUndo != null
         ? MediaPill(
-          key: ValueKey(airborneUndo),
-          onTap: () {
-            if (airborneGeneration == _airborneGeneration) {
-              _startAirborneSeek(airborneUndo, undo: true);
-            }
-          },
-          icon: PhosphorIconsBold.arrowUUpLeft,
-          label: 'Return to previous position'.tl,
-        ) : null;
+            key: ValueKey(airborneUndo),
+            onTap: () {
+              if (airborneGeneration == _airborneGeneration) {
+                _startAirborneSeek(airborneUndo, undo: true);
+              }
+            },
+            icon: PhosphorIconsBold.arrowUUpLeft,
+            label: 'Return to previous position'.tl,
+          )
+        : null;
     Widget view;
     if (p != null) {
       view = LayoutBuilder(
@@ -1837,7 +2002,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             ? _danmakuOverlayKey.currentState?.airborneTapAt(point)
             : null,
         loadingOverlay: peerHint != PeerHint.none && error == null
-            ? buildPeerHint(peerHint) : null,
+            ? buildPeerHint(peerHint)
+            : null,
         child: view,
       );
     }
@@ -1851,18 +2017,19 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             child: error != null
                 ? null
                 : p == null && peerHint != PeerHint.none
-                    ? buildPeerHint(peerHint)
-                    : peerHint == PeerHint.none && (isLoading || lease?.isOpening == true)
-                        ? const MediaLoadingView()
-                        : null,
+                ? buildPeerHint(peerHint)
+                : peerHint == PeerHint.none &&
+                      (isLoading || lease?.isOpening == true)
+                ? const MediaLoadingView()
+                : null,
           ),
           if (p == null && lease?.isTorrent == true && error == null)
             buildOpeningControls(),
-          if (lease?.status != null && error == null &&
+          if (lease?.status != null &&
+              error == null &&
               peerHint == PeerHint.none)
             buildTorrentStatus(),
-          if (playback.recovering && error == null &&
-              peerHint == PeerHint.none)
+          if (playback.recovering && error == null && peerHint == PeerHint.none)
             buildReconnecting(),
           if (currentSkip != null && !isLocked)
             Positioned(
@@ -1878,17 +2045,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
             Positioned(
               right: 16,
               bottom: 64,
-              child: AnimatedSwitcher(
-                duration: AppDuration.motion(context, AppDuration.overlay),
-                switchInCurve: AppCurves.fade,
-                switchOutCurve: AppCurves.fade,
-                layoutBuilder: (current, previous) => Stack(
-                  alignment: Alignment.bottomRight,
-                  children: [
-                    for (final old in previous) IgnorePointer(child: old),
-                    current ?? const SizedBox.shrink(),
-                  ],
-                ),
+              child: AppAnimatedSwitcher(
+                alignment: Alignment.bottomRight,
                 child: airbornePill,
               ),
             ),
@@ -1919,16 +2077,30 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
         child: Row(
           children: [
             if (c.onBack != null)
-              MediaRoundButton(icon: PhosphorIconsBold.arrowLeft,
-                onPressed: c.onBack, tooltip: 'Back'.tl, size: 40),
-            MediaRoundButton(icon: PhosphorIconsFill.skipBack,
-              onPressed: c.onPrevious, tooltip: 'Previous chapter'.tl, size: 40),
-            MediaRoundButton(icon: PhosphorIconsFill.skipForward,
-              onPressed: c.onNext, tooltip: 'Next chapter'.tl, size: 40),
+              MediaRoundButton(
+                icon: PhosphorIconsBold.arrowLeft,
+                onPressed: c.onBack,
+                tooltip: 'Back'.tl,
+                size: 40,
+              ),
+            MediaRoundButton(
+              icon: PhosphorIconsFill.skipBack,
+              onPressed: c.onPrevious,
+              tooltip: 'Previous chapter'.tl,
+              size: 40,
+            ),
+            MediaRoundButton(
+              icon: PhosphorIconsFill.skipForward,
+              onPressed: c.onNext,
+              tooltip: 'Next chapter'.tl,
+              size: 40,
+            ),
             const Spacer(),
             PopupMenuButton<PlayerControlAction>(
-              icon: const Icon(PhosphorIconsBold.dotsThreeVertical,
-                color: MediaOverlayColors.content),
+              icon: const Icon(
+                PhosphorIconsBold.dotsThreeVertical,
+                color: MediaOverlayColors.content,
+              ),
               itemBuilder: (_) => [
                 for (var action in c.actions)
                   PopupMenuItem(value: action, child: Text(action.label)),
@@ -1948,19 +2120,14 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
       onTap: flashUnlockButton,
       child: Align(
         alignment: Alignment.centerLeft,
-        child: AnimatedOpacity(
-          opacity: showUnlock ? 1 : 0,
-          duration: AppDuration.motion(context, AppDuration.standard),
-          curve: AppCurves.fade,
-          child: IgnorePointer(
-            ignoring: !showUnlock,
-            child: MediaPill(
-              tooltip: 'Unlock'.tl,
-              icon: PhosphorIconsBold.lockOpen,
-              onTap: () => setState(() => isLocked = false),
-              // Clear of a landscape iPhone's Dynamic Island or notch.
-            ).paddingLeft(24 + MediaQuery.paddingOf(context).left),
-          ),
+        child: AppAnimatedVisibility(
+          visible: showUnlock,
+          child: MediaPill(
+            tooltip: 'Unlock'.tl,
+            icon: PhosphorIconsBold.lockOpen,
+            onTap: () => setState(() => isLocked = false),
+            // Clear of a landscape iPhone's Dynamic Island or notch.
+          ).paddingLeft(24 + MediaQuery.paddingOf(context).left),
         ),
       ),
     );
@@ -1982,8 +2149,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
     return ValueListenableBuilder<TorrentStatus>(
       valueListenable: status,
       builder: (context, value, _) {
-        if (!lease!.isOpening && started &&
-            active?.isBuffering != true) {
+        if (!lease!.isOpening && started && active?.isBuffering != true) {
           return const SizedBox.shrink();
         }
         var speed = (value.bytesPerSecond / 1024 / 1024).toStringAsFixed(1);
@@ -2001,8 +2167,12 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
           child: Align(
             alignment: const Alignment(0, 0.65),
             child: MediaPill(
-              child: Text(text, maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: ts.s12.copyWith(color: MediaOverlayColors.content)),
+              child: Text(
+                text,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: ts.s12.copyWith(color: MediaOverlayColors.content),
+              ),
             ),
           ),
         );
@@ -2013,11 +2183,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
   Widget buildError() {
     return MediaErrorView(
       message: error!,
-      title: (playback.exhausted
-          ? 'All sources failed'
-          : playback.hasRecovery
-              ? 'Playback interrupted'
-              : 'Playback failed').tl,
+      title:
+          (playback.exhausted
+                  ? 'All sources failed'
+                  : playback.hasRecovery
+                  ? 'Playback interrupted'
+                  : 'Playback failed')
+              .tl,
       retry: playback.retry,
       secondaryLabel: 'Next source'.tl,
       onSecondary: playback.nextStreamAction,
@@ -2139,14 +2311,17 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
               currentNumber: bangumi!.number,
               playingChapterId: episode.id,
               isDownloaded: (match) => DownloadedPlayInfo.isDownloaded(
-                localVideo, AnimekoSource.playbackChapterId(match)),
+                localVideo,
+                AnimekoSource.playbackChapterId(match),
+              ),
               episodeDownloaded: (e) =>
                   SubjectDownloads.find(bangumi!.subject.id, e.id) != null,
               onPlay: (target, line) => playback.changeBangumi(
                 bangumi!.at(target.number),
                 releaseLine: line,
                 position: target.number == bangumi!.number
-                    ? active?.currentPosition ?? openedAt : null,
+                    ? active?.currentPosition ?? openedAt
+                    : null,
               ),
             ),
           )
@@ -2160,8 +2335,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                     label: '${e.number}',
                     selected: e.number == bangumi!.number,
                     watched: watchProgress.isWatched('${e.number}'),
-                    downloaded: SubjectDownloads.find(
-                        bangumi!.subject.id, e.id) != null,
+                    downloaded:
+                        SubjectDownloads.find(bangumi!.subject.id, e.id) !=
+                        null,
                     onTap: e.number == bangumi!.number
                         ? null
                         : () => playback.changeBangumi(bangumi!.at(e.number)),
@@ -2176,12 +2352,16 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (source?.isPlaybackSupported == false && playingDownload == null)
+              if (source?.isPlaybackSupported == false &&
+                  playingDownload == null)
                 Text(
-                  'Web page sniffing is not supported on Linux; this source is unavailable'.tl,
+                  'Web page sniffing is not supported on Linux; this source is unavailable'
+                      .tl,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: ts.s12.copyWith(color: context.colorScheme.onSurfaceVariant),
+                  style: ts.s12.copyWith(
+                    color: context.colorScheme.onSurfaceVariant,
+                  ),
                 ),
               for (var group in groups) ...[
                 if (group != null)
@@ -2203,10 +2383,15 @@ class _VideoPlayerPageState extends State<VideoPlayerPage> {
                             local,
                             episodes[i].id,
                           ),
-                          onTap: current == i ||
-                              (source?.isPlaybackSupported == false &&
-                                  !DownloadedPlayInfo.isDownloaded(local, episodes[i].id))
-                              ? null : () => playback.loadEpisode(i),
+                          onTap:
+                              current == i ||
+                                  (source?.isPlaybackSupported == false &&
+                                      !DownloadedPlayInfo.isDownloaded(
+                                        local,
+                                        episodes[i].id,
+                                      ))
+                              ? null
+                              : () => playback.loadEpisode(i),
                         ),
                   ],
                 ),
@@ -2242,7 +2427,9 @@ class _PlaybackEngines implements PlaybackEngines {
 
   @override
   Future<VideoPlayback?> pick(
-      VideoPlaySource source, VideoStreamRequest request) async {
+    VideoPlaySource source,
+    VideoStreamRequest request,
+  ) async {
     return page.ensureMediaKit();
   }
 }

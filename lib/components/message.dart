@@ -362,6 +362,33 @@ Future<void> showConfirmDialog({
   );
 }
 
+/// Closing the dialog (including back or barrier) stops consuming progress.
+Future<bool> runProgressTask<T>(
+  BuildContext context,
+  String message,
+  Stream<T> Function(bool Function() cancelled) start,
+  double? Function(T event) progress,
+) async {
+  final dialog = showLoadingDialog(
+    context,
+    withProgress: true,
+    message: message,
+  );
+  bool cancelled() => dialog.closed || !context.mounted;
+  try {
+    await for (final event in start(cancelled)) {
+      if (cancelled()) return false;
+      dialog.setProgress(progress(event));
+    }
+    return !cancelled();
+  } catch (error) {
+    if (!cancelled()) context.showMessage(message: error.toString());
+    return false;
+  } finally {
+    dialog.close();
+  }
+}
+
 class LoadingDialogController {
   double? _progress;
 
@@ -381,7 +408,7 @@ class LoadingDialogController {
     }
     closed = true;
     if (_closeDialog == null) {
-      Future.microtask(_closeDialog!);
+      Future.microtask(() => _closeDialog?.call());
     } else {
       _closeDialog!();
     }
@@ -391,6 +418,7 @@ class LoadingDialogController {
     if (closed) {
       return;
     }
+    _progress = value;
     _serProgress?.call(value);
   }
 
@@ -398,6 +426,7 @@ class LoadingDialogController {
     if (closed) {
       return;
     }
+    _message = message;
     _setMessage?.call(message);
   }
 }
@@ -437,7 +466,7 @@ LoadingDialogController showLoadingDialog(
           return ContentDialog(
             showCloseButton: false,
             title: controller._message ?? 'Loading'.tl,
-            content: LinearProgressIndicator(
+            content: AppAnimatedProgress(
               borderRadius: BorderRadius.circular(AppRadius.track),
               value: controller._progress,
               backgroundColor: context.colorScheme.surfaceContainer,
@@ -476,6 +505,7 @@ class ContentDialog extends StatelessWidget {
     required this.content,
     this.dismissible = true,
     this.showCloseButton = true,
+    this.pinHeader = false,
     this.icon,
     this.destructive = false,
     this.actions = const [],
@@ -489,6 +519,7 @@ class ContentDialog extends StatelessWidget {
 
   final bool dismissible;
   final bool showCloseButton;
+  final bool pinHeader;
   final IconData? icon;
   final bool destructive;
 
@@ -513,72 +544,79 @@ class ContentDialog extends StatelessWidget {
         children: actions,
       ),
     );
+    final fixed = pinHeader && title != null && available >= 160;
+    final header = title == null
+        ? null
+        : Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, showCloseButton ? 12 : 24, 12),
+            child: Row(
+              children: [
+                if (icon != null) ...[
+                  AppIconBox(
+                    icon!,
+                    size: 38,
+                    color: destructive
+                        ? context.colorScheme.errorContainer
+                        : context.colorScheme.secondaryContainer,
+                    iconColor: destructive
+                        ? context.colorScheme.onErrorContainer
+                        : context.colorScheme.onSecondaryContainer,
+                  ),
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Text(
+                    title!,
+                    maxLines: fixed ? 1 : null,
+                    overflow: fixed ? TextOverflow.ellipsis : null,
+                    style: ts.s18.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                if (showCloseButton)
+                  IconButton(
+                    tooltip: 'Close'.tl,
+                    style: IconButton.styleFrom(
+                      foregroundColor: context.colorScheme.onSurfaceVariant,
+                      iconSize: 20,
+                    ),
+                    onPressed: dismissible ? context.pop : null,
+                    icon: const Icon(PhosphorIconsRegular.x),
+                  ),
+              ],
+            ),
+          );
     final scroll = SingleChildScrollView(
       padding: EdgeInsets.only(
-        top: showCloseButton ? 12 : 24,
+        top: fixed
+            ? 0
+            : showCloseButton
+            ? 12
+            : 24,
         bottom: actions.isEmpty ? 20 : 0,
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (title != null)
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                24,
-                0,
-                showCloseButton ? 12 : 24,
-                12,
-              ),
-              child: Row(
-                children: [
-                  if (icon != null) ...[
-                    AppIconBox(
-                      icon!,
-                      size: 38,
-                      color: destructive
-                          ? context.colorScheme.errorContainer
-                          : context.colorScheme.secondaryContainer,
-                      iconColor: destructive
-                          ? context.colorScheme.onErrorContainer
-                          : context.colorScheme.onSecondaryContainer,
-                    ),
-                    const SizedBox(width: 12),
-                  ],
-                  Expanded(
-                    child: Text(
-                      title!,
-                      style: ts.s18.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  if (showCloseButton)
-                    IconButton(
-                      tooltip: 'Close'.tl,
-                      style: IconButton.styleFrom(
-                        foregroundColor: context.colorScheme.onSurfaceVariant,
-                        iconSize: 20,
-                      ),
-                      onPressed: dismissible ? context.pop : null,
-                      icon: const Icon(PhosphorIconsRegular.x),
-                    ),
-                ],
-              ),
-            ),
+          if (!fixed && header != null) header,
           this.content,
           if (!pinActions && actions.isNotEmpty) footer,
         ],
       ),
     );
-    final content = pinActions
+    final content = pinActions || fixed
         ? Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (fixed)
+                Padding(padding: const EdgeInsets.only(top: 12), child: header),
               Flexible(child: scroll),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: available * 0.4),
-                child: SingleChildScrollView(child: footer),
-              ),
+              if (pinActions)
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: available * 0.4),
+                  child: SingleChildScrollView(child: footer),
+                ),
             ],
           )
         : scroll;

@@ -199,7 +199,7 @@ class _DanmakuSheetState extends State<_DanmakuSheet> {
           padding: const EdgeInsets.symmetric(vertical: 16),
           children: [
             AppCard(child: Column(children: [
-              SwitchListTile(
+              AppSwitchTile(
                 title: Text('Danmaku'.tl),
                 value: session.enabled,
                 onChanged: (_) => session.toggle(),
@@ -235,7 +235,7 @@ class _DanmakuSheetState extends State<_DanmakuSheet> {
                 ].join('\n')),
                 trailing: session.loading
                     ? const SizedBox(width: 20, height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2))
+                        child: AppLoadingIndicator())
                     : null,
               ),
               ListTile(
@@ -245,11 +245,11 @@ class _DanmakuSheetState extends State<_DanmakuSheet> {
                 onTap: match,
                 trailing: matching
                     ? const SizedBox(width: 20, height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2))
+                        child: AppLoadingIndicator())
                     : null,
               ),
               if (session.enabled) ...[
-                SwitchListTile(
+                AppSwitchTile(
                   title: Text('Tap airborne danmaku to jump'.tl),
                   value: session.airborneTaps,
                   onChanged: (value) => session.setting('danmakuAirborneTaps', value),
@@ -287,7 +287,7 @@ class _DanmakuSheetState extends State<_DanmakuSheet> {
                 ('danmakuHideTop', 'Hide top danmaku'),
                 ('danmakuHideBottom', 'Hide bottom danmaku'),
               ])
-                SwitchListTile(
+                AppSwitchTile(
                   title: Text(label.tl),
                   value: appdata.settings[key] == true,
                   onChanged: (v) => session.setting(key, v),

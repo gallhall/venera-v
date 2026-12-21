@@ -31,6 +31,24 @@ enum HomeSection {
     return hidden is! List || !hidden.contains(name);
   }
 
+  // Reorder only the displayed slots. Hidden and unavailable sections stay put.
+  static void reorder(
+    Settings settings,
+    List<HomeSection> displayed,
+    int from,
+    int to,
+  ) {
+    if (to > from) to--;
+    if (from == to) return;
+    final moved = List.of(displayed);
+    moved.insert(to, moved.removeAt(from));
+    var index = 0;
+    settings['homeSectionOrder'] = [
+      for (final section in ordered(settings))
+        (displayed.contains(section) ? moved[index++] : section).name,
+    ];
+  }
+
   static void apply(
     Settings settings,
     List<String> order,

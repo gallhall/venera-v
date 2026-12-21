@@ -1,3 +1,4 @@
+import 'package:venera/utils/search_suggestions.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -30,7 +31,16 @@ class SearchPage extends StatefulWidget {
   State<SearchPage> createState() => _SearchPageState();
 }
 
-class _SearchPageState extends State<SearchPage> {
+class _SearchPageState extends State<SearchPage> implements SessionParticipant {
+  @override
+  SessionMap get updateLocation => {
+    'kind': 'search',
+    'query': controller.text,
+    'target': searchTarget,
+    'all': aggregatedSearch,
+    'options': options,
+  };
+
   late final SearchBarController controller;
 
   late List<String> searchSources;
@@ -71,9 +81,7 @@ class _SearchPageState extends State<SearchPage> {
     }
     if (aggregatedSearch) {
       context
-          .to(
-            () => AggregatedSearchPage(keyword: text ?? controller.text)
-          )
+          .to(() => AggregatedSearchPage(keyword: text ?? controller.text))
           .then((_) => update());
     } else {
       context
@@ -82,7 +90,7 @@ class _SearchPageState extends State<SearchPage> {
               text: text ?? controller.text,
               sourceKey: searchTarget,
               options: options,
-            )
+            ),
           )
           .then((_) => update());
     }
@@ -122,10 +130,9 @@ class _SearchPageState extends State<SearchPage> {
 
       for (var comicSource in ComicSource.enabled()) {
         if (comicSource.idMatcher?.hasMatch(text) ?? false) {
-          suggestions.add(Pair(
-            "**${comicSource.key}**",
-            TranslationType.other,
-          ));
+          suggestions.add(
+            Pair("**${comicSource.key}**", TranslationType.other),
+          );
         }
       }
     }
@@ -135,27 +142,12 @@ class _SearchPageState extends State<SearchPage> {
       return;
     }
 
-    bool check(String text, String key, String value) {
-      if (text.removeAllBlank == "") {
-        return false;
-      }
-      if (key.length >= text.length && key.substring(0, text.length) == text ||
-          (key.contains(" ") &&
-              key.split(" ").last.length >= text.length &&
-              key.split(" ").last.substring(0, text.length) == text)) {
-        return true;
-      } else if (value.length >= text.length && value.contains(text)) {
-        return true;
-      }
-      return false;
-    }
-
     void find(Map<String, String> map, TranslationType type) {
       for (var element in map.entries) {
         if (suggestions.length > 100) {
           break;
         }
-        if (check(text, element.key, element.value)) {
+        if (matchesSuggestion(text, element.key, element.value)) {
           suggestions.add(Pair(element.key, type));
         }
       }
@@ -184,7 +176,16 @@ class _SearchPageState extends State<SearchPage> {
         searchSources.contains(defaultSearchTarget)) {
       searchTarget = defaultSearchTarget;
     }
+    final saved = RestoredLocation.of(context);
+    if (saved['kind'] == 'search') {
+      if (searchSources.contains(saved['target'])) {
+        searchTarget = saved['target'];
+      }
+      aggregatedSearch = saved['all'] == true;
+      options = List<String>.from(saved['options'] ?? []);
+    }
     controller = SearchBarController(
+      currentText: saved['query'] ?? '',
       onSearch: search,
     );
     appdata.settings.addListener(updateSearchSourcesIfNeeded);
@@ -202,8 +203,9 @@ class _SearchPageState extends State<SearchPage> {
 
   void findSearchSources() {
     enabledSourceState = ComicSource.enabled().map((e) => e.key).join('\n');
-    searchSources =
-        ComicSource.configuredSearchSources().map((e) => e.key).toList();
+    searchSources = ComicSource.configuredSearchSources()
+        .map((e) => e.key)
+        .toList();
     if (!searchSources.contains(searchTarget)) {
       searchTarget = searchSources.firstOrNull ?? "";
     }
@@ -276,7 +278,10 @@ class _SearchPageState extends State<SearchPage> {
             child: AppEmptyView(
               icon: PhosphorIconsRegular.magnifyingGlassMinus,
               text: msg,
-              action: FilledButton.tonal(onPressed: onTap, child: Text("Manage".tl)),
+              action: FilledButton.tonal(
+                onPressed: onTap,
+                child: Text("Manage".tl),
+              ),
             ),
           ),
         ],
@@ -286,8 +291,7 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    if (searchSources.isEmpty &&
-        appSubjectVideoSources(all: true).isEmpty) {
+    if (searchSources.isEmpty && appSubjectVideoSources(all: true).isEmpty) {
       return buildEmpty();
     }
     return Scaffold(
@@ -344,6 +348,19 @@ class _SearchPageState extends State<SearchPage> {
           duration: AppDuration.motion(context, AppDuration.standard),
           child: buildSearchOptions(),
         );
+      } else if (ComicSource.all().any(
+        (source) => source.supportsGeneralSearch,
+      )) {
+        yield SliverToBoxAdapter(
+          child: AppCard(
+            child: ListTile(
+              title: Text('Search Sources'.tl),
+              leading: const Icon(PhosphorIconsRegular.magnifyingGlassPlus),
+              trailing: const Icon(PhosphorIconsRegular.gearSix),
+              onTap: manageSearchSources,
+            ),
+          ),
+        );
       }
       yield _SearchHistory(search);
     }
@@ -357,16 +374,7 @@ class _SearchPageState extends State<SearchPage> {
         icon: PhosphorIconsRegular.magnifyingGlassPlus,
         title: "Search in".tl,
         actions: [
-          IconButton(
-            tooltip: 'Speed test & sort'.tl,
-            icon: testingSpeed
-                ? const SizedBox.square(
-                    dimension: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(PhosphorIconsRegular.gauge),
-            onPressed: testingSpeed ? null : testSearchSpeed,
-          ),
+          AppSpeedTestButton(busy: testingSpeed, onPressed: testSearchSpeed),
           IconButton(
             tooltip: "Settings".tl,
             icon: const Icon(PhosphorIconsRegular.gearSix),
@@ -376,53 +384,55 @@ class _SearchPageState extends State<SearchPage> {
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Wrap(
+            AppFilterGroup(
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.xs,
-              children: sources
-                  .map(
-                    (e) {
-                      final speed = SourceSpeedRegistry()[e.key];
-                      final suffix = speed == null
-                          ? ''
-                          : speed.ok
-                          ? ' · ${speed.elapsedMs}ms'
-                          : ' · ${'Failed'.tl}';
-                      return AppChoiceChip(
-                        label: '${e.name}$suffix',
-                        selected: searchTarget == e.key || aggregatedSearch,
-                        onSelected: (_) {
-                          if (aggregatedSearch) {
-                            return;
-                          }
-                          setState(() {
-                            searchTarget = e.key;
-                            useDefaultOptions();
-                          });
-                        },
-                      );
-                    },
-                  )
-                  .toList(),
+              children: sources.map((e) {
+                final speed = appdata.settings['showSearchSourceSpeed'] != true
+                    ? null
+                    : SourceSpeedRegistry()[e.key];
+                final suffix = speed == null
+                    ? ''
+                    : ' · ${speed.label(compact: true)}';
+                return AppChoiceChip(
+                  label: '${e.name}$suffix',
+                  selected: searchTarget == e.key || aggregatedSearch,
+                  onSelected: (_) {
+                    if (aggregatedSearch) {
+                      return;
+                    }
+                    setState(() {
+                      searchTarget = e.key;
+                      useDefaultOptions();
+                    });
+                  },
+                );
+              }).toList(),
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              visualDensity: VisualDensity.compact,
+            const SizedBox(height: AppSpacing.sm),
+            AppSwitchTile(
+              compact: true,
               title: Text("Aggregated Search".tl),
               value: aggregatedSearch,
               onChanged: (value) => setState(() => aggregatedSearch = value),
             ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              visualDensity: VisualDensity.compact,
+            AppSwitchTile(
+              compact: true,
               title: Text("Smart sort by speed".tl),
               value: appdata.settings['smartSortSearchSources'] == true,
               onChanged: (value) {
                 setState(() {
                   appdata.settings['smartSortSearchSources'] = value;
                 });
+                appdata.saveData();
+              },
+            ),
+            AppSwitchTile(
+              compact: true,
+              title: Text('Show speed test results'.tl),
+              value: appdata.settings['showSearchSourceSpeed'] == true,
+              onChanged: (value) {
+                appdata.settings['showSearchSourceSpeed'] = value;
                 appdata.saveData();
               },
             ),
@@ -482,51 +492,13 @@ class _SearchPageState extends State<SearchPage> {
   }
 
   Widget buildSuggestions(BuildContext context) {
-    bool check(String text, String key, String value) {
-      if (text.removeAllBlank == "") {
-        return false;
-      }
-      if (key.length >= text.length && key.substring(0, text.length) == text ||
-          (key.contains(" ") &&
-              key.split(" ").last.length >= text.length &&
-              key.split(" ").last.substring(0, text.length) == text)) {
-        return true;
-      } else if (value.length >= text.length && value.contains(text)) {
-        return true;
-      }
-      return false;
-    }
-
     void onSelected(String text, TranslationType? type) {
-      var words = controller.text.split(" ");
-      if (words.length >= 2 &&
-          check(
-            "${words[words.length - 2]} ${words[words.length - 1]}",
-            text,
-            text.translateTagsToCN,
-          )) {
-        controller.text = controller.text.replaceLast(
-          "${words[words.length - 2]} ${words[words.length - 1]}",
-          "",
-        );
-      } else {
-        controller.text = controller.text.replaceLast(
-          words[words.length - 1],
-          "",
-        );
-      }
-      final source = ComicSource.find(searchTarget);
-      String insert;
-      if (source?.onTagSuggestionSelected != null) {
-        insert = source!.onTagSuggestionSelected!(type?.name ?? '', text);
-      } else {
-        var t = text;
-        if (t.contains(' ')) {
-          t = "'$t'";
-        }
-        insert = type != null ? "${type.name}:$t" : t;
-      }
-      controller.text += "$insert ";
+      controller.text = applySuggestion(
+        controller.text,
+        text,
+        type,
+        ComicSource.find(searchTarget),
+      );
       suggestions.clear();
       update();
       focusNode.requestFocus();
@@ -581,9 +553,7 @@ class _SearchPageState extends State<SearchPage> {
       return ListTile(
         title: Text(value.left),
         subtitle: Text(
-          showTranslation
-              ? '${value.right.name}: $subTitle'
-              : value.right.name,
+          showTranslation ? '${value.right.name}: $subTitle' : value.right.name,
           style: TextStyle(color: context.colorScheme.onSurfaceVariant),
         ),
         trailing: IconButton(
@@ -697,7 +667,9 @@ class SearchOptionWidget extends StatelessWidget {
                 selectedColor: colors.primaryContainer,
                 checkmarkColor: colors.onPrimaryContainer,
                 labelStyle: ts.s14.copyWith(
-                  color: checked ? colors.onPrimaryContainer : colors.onSurfaceVariant,
+                  color: checked
+                      ? colors.onPrimaryContainer
+                      : colors.onSurfaceVariant,
                 ),
                 onSelected: (_) {
                   final list = List.of(selected);
@@ -776,7 +748,8 @@ class _SearchHistoryState extends State<_SearchHistory> {
             );
           },
         ),
-        MenuEntry.delete(context,
+        MenuEntry.delete(
+          context,
           onClick: () {
             final keyword = appdata.searchHistory[index];
             final position = index;

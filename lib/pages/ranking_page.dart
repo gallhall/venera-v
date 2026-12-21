@@ -14,7 +14,15 @@ class RankingPage extends StatefulWidget {
   State<RankingPage> createState() => _RankingPageState();
 }
 
-class _RankingPageState extends State<RankingPage> {
+class _RankingPageState extends State<RankingPage>
+    implements SessionParticipant {
+  @override
+  SessionMap get updateLocation => {
+    'kind': 'ranking',
+    'key': widget.categoryKey,
+    'option': optionValue,
+  };
+
   late final CategoryComicsData data;
   late final String sourceKey;
   late final Map<String, String> options;
@@ -36,6 +44,8 @@ class _RankingPageState extends State<RankingPage> {
   @override
   void initState() {
     findData();
+    final saved = RestoredLocation.of(context)["option"];
+    if (options.containsKey(saved)) optionValue = saved;
     super.initState();
   }
 
@@ -44,25 +54,30 @@ class _RankingPageState extends State<RankingPage> {
     var topPadding = context.padding.top + 56;
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: Appbar(
-        title: Text("Ranking".tl),
+      appBar: Appbar(title: Text("Ranking".tl)),
+      body: AppContentWidth(
+        child: ComicList(
+          key: Key(optionValue),
+          errorLeading: SizedBox(height: topPadding),
+          leadingSliver: buildOptions().sliverPadding(
+            EdgeInsets.only(top: topPadding),
+          ),
+          loadPage: data.rankingData!.load == null
+              ? null
+              : (i) => ComicSource.find(sourceKey)?.isEnabled == true
+                    ? data.rankingData!.load!(optionValue, i)
+                    : Future.value(
+                        Res<List<Comic>>.error('Source disabled'.tl),
+                      ),
+          loadNext: data.rankingData!.loadWithNext == null
+              ? null
+              : (i) => ComicSource.find(sourceKey)?.isEnabled == true
+                    ? data.rankingData!.loadWithNext!(optionValue, i)
+                    : Future.value(
+                        Res<List<Comic>>.error('Source disabled'.tl),
+                      ),
+        ),
       ),
-      body: AppContentWidth(child: ComicList(
-        key: Key(optionValue),
-        errorLeading: SizedBox(height: topPadding),
-        leadingSliver:
-            buildOptions().sliverPadding(EdgeInsets.only(top: topPadding)),
-        loadPage: data.rankingData!.load == null
-            ? null
-            : (i) => ComicSource.find(sourceKey)?.isEnabled == true
-                ? data.rankingData!.load!(optionValue, i)
-                : Future.value(Res<List<Comic>>.error('Source disabled'.tl)),
-        loadNext: data.rankingData!.loadWithNext == null
-            ? null
-            : (i) => ComicSource.find(sourceKey)?.isEnabled == true
-                ? data.rankingData!.loadWithNext!(optionValue, i)
-                : Future.value(Res<List<Comic>>.error('Source disabled'.tl)),
-      )),
     );
   }
 

@@ -30,6 +30,82 @@ DurationRecord _r(
 );
 
 void main() {
+  test(
+    'combined totals separate media, count distinct days and sort by metric',
+    () {
+      final work = _work('shared', subject: 17);
+      final data = [
+        _r(DateTime(2026, 11, 17, 18), 12, work: work),
+        _r(DateTime(2026, 11, 16, 18), 22, work: work, finished: 1),
+        _r(
+          DateTime(2026, 11, 17, 19),
+          100,
+          work: work,
+          kind: DurationKind.comic,
+          finished: 4,
+        ),
+        _r(DateTime(2026, 11, 10, 18), 10, work: _work('other')),
+      ];
+      KindStats get(StatsOrder order) => computeStats(
+        data,
+        kind: null,
+        range: StatsRange.month,
+        now: _now,
+        order: order,
+      );
+      final stats = get(StatsOrder.days);
+      expect(
+        (stats.works, stats.days.length, stats.streak, stats.longest),
+        (3, 3, 2, 2),
+      );
+      expect((stats.chapters, stats.finished), (4, 5));
+      expect(stats.readingSeconds, 100);
+    expect(stats.hours[18], 44);
+      expect(stats.weekdays[1], 122);
+      expect(stats.ranking.first.kind, DurationKind.anime);
+      expect(stats.ranking.first.days.length, 2);
+      expect(get(StatsOrder.finished).ranking.first.kind, DurationKind.comic);
+      expect(get(StatsOrder.time).ranking.first.seconds, 100);
+    },
+  );
+
+  test('past periods use exclusive end and include leap day', () {
+    final stats = computeStats(
+      [
+        _r(DateTime(2024, 1, 31), 15),
+        _r(DateTime(2024, 2, 28), 10),
+        _r(DateTime(2024, 2, 29, 23), 20),
+        _r(DateTime(2024, 3), 50),
+      ],
+      kind: null,
+      range: StatsRange.month,
+      anchor: DateTime(2024, 2),
+      now: _now,
+    );
+    expect((stats.seconds, stats.previous, stats.streak), (30, 15, 2));
+    expect(stats.buckets.length, 29);
+    expect(
+      shiftPeriod(StatsRange.week, DateTime(2024, 1), -1),
+      DateTime(2023, 12, 25),
+    );
+  });
+
+  test('current year compares the elapsed part and includes empty months', () {
+    final stats = computeStats(
+      [
+        _r(DateTime(2025, 11, 18, 19), 10),
+        _r(DateTime(2025, 11, 19), 50),
+        _r(DateTime(2026, 11, 1), 30),
+      ],
+      kind: null,
+      range: StatsRange.year,
+      now: _now,
+    );
+    expect((stats.previous, stats.streak, stats.longest), (10, 0, 1));
+    expect(stats.buckets.length, 12);
+    expect(stats.buckets[10].seconds, 30);
+  });
+
   test('range starts: midnight, Monday, the 1st, none', () {
     expect(rangeStart(StatsRange.today, _now), DateTime(2026, 11, 18));
     expect(rangeStart(StatsRange.week, _now), DateTime(2026, 11, 16));

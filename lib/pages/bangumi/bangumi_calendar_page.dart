@@ -28,10 +28,11 @@ class BangumiGridCover extends StatefulWidget {
     super.key,
     required this.subject,
     this.watching = false,
+    this.compact = false,
   });
 
   final BangumiSubject subject;
-  final bool watching;
+  final bool watching, compact;
 
   @override
   State<BangumiGridCover> createState() => _BangumiGridCoverState();
@@ -61,7 +62,9 @@ class _BangumiGridCoverState extends State<BangumiGridCover> {
             child: Hero(
               tag: 'cover$heroID',
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.md),
+                borderRadius: BorderRadius.circular(
+                  widget.compact ? AppRadius.sm : AppRadius.md,
+                ),
                 child: ColoredBox(
                   color: context.colorScheme.surfaceContainerHigh,
                   child: Stack(
@@ -78,9 +81,12 @@ class _BangumiGridCoverState extends State<BangumiGridCover> {
                         Positioned(
                           left: 4,
                           top: 4,
-                          child: AppBadge(
-                            'Currently watching'.tl,
-                            highlighted: true,
+                          child: Tooltip(
+                            message: 'Currently watching'.tl,
+                            child: AppBadge(
+                              'Currently watching'.tl,
+                              highlighted: true,
+                            ),
                           ),
                         ),
                       if (subject.score > 0)
@@ -95,7 +101,7 @@ class _BangumiGridCoverState extends State<BangumiGridCover> {
               ),
             ),
           ),
-          const SizedBox(height: 6),
+          SizedBox(height: widget.compact ? 4 : 6),
           Text(
             keepLastWordTogether(subject.displayName),
             maxLines: 2,
@@ -333,7 +339,10 @@ class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget>
     WidgetsBinding.instance.addObserver(this);
     _checkDay();
     final storage = PageStorage.maybeOf(context);
-    final cachedToday = storage?.readState(context, identifier: _todayStorageKey);
+    final cachedToday = storage?.readState(
+      context,
+      identifier: _todayStorageKey,
+    );
     if (cachedToday is List<BangumiSubject>) {
       today = cachedToday;
       Future.microtask(() {
@@ -403,11 +412,9 @@ class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget>
       var watching = await manager.watching();
       // Not for an account logged out of meanwhile.
       if (mounted && watchingOf == user) {
-        PageStorage.maybeOf(context)?.writeState(
+        PageStorage.maybeOf(
           context,
-          watching,
-          identifier: _watchingStorageKey(user),
-        );
+        )?.writeState(context, watching, identifier: _watchingStorageKey(user));
         setState(() => this.watching = watching);
       }
     } catch (e) {
@@ -419,15 +426,12 @@ class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget>
     if (_loading) return;
     _loading = true;
     try {
-      var calendar =
-          await (widget.loadCalendar ?? BangumiManager().calendar)();
+      var calendar = await (widget.loadCalendar ?? BangumiManager().calendar)();
       var day = calendar[_day.weekday - 1];
       if (mounted) {
-        PageStorage.maybeOf(context)?.writeState(
+        PageStorage.maybeOf(
           context,
-          day,
-          identifier: _todayStorageKey,
-        );
+        )?.writeState(context, day, identifier: _todayStorageKey);
         setState(() => today = day);
         widget.onCountChanged?.call(day.length);
       }
@@ -496,7 +500,8 @@ class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget>
                       for (var subject in _sorted(today, watching))
                         SizedBox(
                           width: 88,
-                          child: _HomeSubjectCover(
+                          child: BangumiGridCover(
+                            compact: true,
                             subject: subject,
                             watching: watching.contains(subject.id),
                           ),
@@ -509,93 +514,6 @@ class _BangumiCalendarWidgetState extends State<BangumiCalendarWidget>
               AppEmptyView.inline('Nothing airing'.tl),
           ],
         ),
-      ),
-    );
-  }
-}
-
-/// Home covers use an ink overlay above the image and theme-based score badges.
-class _HomeSubjectCover extends StatefulWidget {
-  const _HomeSubjectCover({required this.subject, required this.watching});
-
-  final BangumiSubject subject;
-  final bool watching;
-
-  @override
-  State<_HomeSubjectCover> createState() => __HomeSubjectCoverState();
-}
-
-class __HomeSubjectCoverState extends State<_HomeSubjectCover> {
-  final heroID = nextBangumiCoverHeroID();
-  BangumiSubject get subject => widget.subject;
-  bool get watching => widget.watching;
-
-  @override
-  Widget build(BuildContext context) {
-    return CoverButton.captioned(
-      label: subject.displayName,
-      onTap: () => context.to(
-        () => BangumiSubjectPage(
-          subjectId: subject.id,
-          preview: subject,
-          heroID: heroID,
-          initialCover: subject.image,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Hero(
-              tag: 'cover$heroID',
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-                child: ColoredBox(
-                  color: context.colorScheme.surfaceContainerHigh,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (subject.image.isNotEmpty)
-                        AnimatedImage(
-                          image: CachedImageProvider(subject.image),
-                          width: double.infinity,
-                          height: double.infinity,
-                        ),
-                      if (watching)
-                        Positioned(
-                          left: 4,
-                          top: 4,
-                          child: Tooltip(
-                            message: 'Currently watching'.tl,
-                            child: AppBadge(
-                              'Currently watching'.tl,
-                              highlighted: true,
-                            ),
-                          ),
-                        ),
-                      if (subject.score > 0)
-                        Positioned(
-                          right: 4,
-                          bottom: 4,
-                          child: AppBadge(subject.score.toStringAsFixed(1)),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            keepLastWordTogether(subject.displayName),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: ts.s12,
-            strutStyle: _coverTitleStrut,
-          ).fixHeight(
-            MediaQuery.textScalerOf(context).scale(_coverTitleHeight),
-          ),
-        ],
       ),
     );
   }

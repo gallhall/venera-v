@@ -694,7 +694,7 @@ class _BangumiPanelState extends State<BangumiPanel> {
         onTap: isLoading ? null : () => setProgress(local),
       );
     }
-    yield SwitchListTile(
+    yield AppSwitchTile(
       secondary: const Icon(PhosphorIconsRegular.arrowsClockwise),
       title: Text("Sync progress automatically".tl),
       subtitle: Text(

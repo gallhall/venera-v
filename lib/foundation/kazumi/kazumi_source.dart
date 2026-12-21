@@ -320,6 +320,26 @@ abstract final class KazumiSource {
     });
   }
 
+  // WebView2 reports AGE's player frame URL but can miss media requests
+  // inside it. Only open known player frames in a separate webview.
+  static final _ageFrame = RegExp(
+    r'^https://(?:m3u8|yyds)\.wuzhoupai\.com:8443/\?url=[^&#\s]+',
+    caseSensitive: false,
+  );
+
+  static RegExp? playerFramePattern(String key, {required bool windows}) =>
+      windows && key == 'kazumi_AGE' ? _ageFrame : null;
+
+  // AGE plays this looping "video failed to load" clip on broken lines.
+  // Matching only that object keeps genuine short episodes playable.
+  static final _ageErrorClip = RegExp(
+    r'^https?://kjjsaas-sh\.oss-cn-shanghai\.aliyuncs\.com/u/3401405881/'
+    r'20240818-936952-fc31b16575e80a7562cdb1f81a39c6b0\.mp4(?:[?#]|$)',
+  );
+
+  static RegExp? excludedStreamPattern(String key) =>
+      key == 'kazumi_AGE' ? _ageErrorClip : null;
+
   /// Streams of an episode: the episode url itself if it is a stream,
   /// else the stream its page plays.
   static Future<VideoPlayInfo> _loadPlayInfo(
@@ -349,7 +369,9 @@ abstract final class KazumiSource {
     var result = await VideoSniffer.sniff(
       url,
       userAgent: userAgent,
+      exclude: excludedStreamPattern(rule.key),
       embedded: rule.useLegacyParser,
+      nested: playerFramePattern(rule.key, windows: App.isWindows),
     );
     // Linux uses an isolated browser session. Pass its stream cookies and
     // observed referrer to the player, with the rule taking priority.

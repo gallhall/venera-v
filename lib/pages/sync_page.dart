@@ -250,7 +250,7 @@ class _SyncStatusCardState extends State<SyncStatusCard> {
               const SizedBox(
                 width: 18,
                 height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: AppLoadingIndicator(),
               ),
               IconButton(
                 key: const ValueKey('sync-cancel'),
@@ -484,7 +484,7 @@ class _SyncPageState extends State<SyncPage> with _FollowsSync {
           AppCard(
             child: Column(
               children: [
-                SwitchListTile(
+                AppSwitchTile(
                   secondary: const Icon(PhosphorIconsRegular.arrowsClockwise),
                   title: Text('Automatic sync'.tl),
                   subtitle: Text('When you open or return to the app, then every 10 minutes while active.'.tl),
@@ -726,7 +726,7 @@ class _SourceConflictsPageState extends State<_SourceConflictsPage> with _Follow
       title: 'Source conflicts and archive'.tl,
       body: ListView(
         children: [
-          if (c.running) const LinearProgressIndicator(),
+          if (c.running) const AppAnimatedProgress(),
           for (final choice in items)
             ListTile(
               leading: choice.current

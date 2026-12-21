@@ -60,7 +60,7 @@ mixin _AppRouteTransitionMixin<T> on PageRoute<T> {
   Widget buildContent(BuildContext context);
 
   @override
-  Duration get transitionDuration => AppDuration.page;
+  Duration get transitionDuration => AppDuration.scaled(AppDuration.page);
 
   @protected
   bool get usesPredictiveBack => App.isAndroid;

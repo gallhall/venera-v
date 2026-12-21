@@ -1,5 +1,6 @@
 import 'dart:ffi' show DynamicLibrary;
 import 'dart:io';
+import 'dart:ui' show PointerDeviceKind;
 
 import 'helpers/settings_writes.dart';
 
@@ -372,20 +373,22 @@ void main() {
     await tester.ensureVisible(find.text('Corner radius'));
     await tester.tap(find.text('Corner radius'));
     await tester.pumpAndSettle();
+    final corners=find.widgetWithText(InlineSelectTile<String>, 'Corner radius');
     for (final label in ['Sharp', 'Standard', 'Rounded']) {
-      await tester.tap(find.text(label).last);
+      final option=find.descendant(of:corners, matching:find.widgetWithText(TextButton,label));
+      await tester.tap(option);
       await tester.pumpAndSettle();
-      final button = tester.widget<TextButton>(find.widgetWithText(TextButton, label));
+      final button = tester.widget<TextButton>(option);
       expect(button.style!.overlayColor!.resolve({WidgetState.pressed}), Colors.transparent);
       expect(button.style!.splashFactory, NoSplash.splashFactory);
       final track = tester.widgetList<Container>(find.ancestor(
-        of: find.widgetWithText(TextButton, label),
+        of: option,
         matching: find.byType(Container),
       )).firstWhere((widget) => widget.padding == const EdgeInsets.all(4));
       expect((track.decoration! as BoxDecoration).borderRadius,
           BorderRadius.circular(12 * radiusScaleOf(label.toLowerCase())));
       expect(find.descendant(
-        of: find.byType(InlineSelectTile<String>),
+        of: corners,
         matching: find.byType(AnimatedAlign),
       ), findsOneWidget);
     }
@@ -498,7 +501,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('home shortcut never stays ellipsis when updates section is hidden', (tester) async {
+  testWidgets('home counts and touch/mouse reordering respect hidden sections', (tester) async {
     try {
       sqlite3.version;
       DynamicLibrary.open('flutter_qjs_plugin.dll');
@@ -542,6 +545,53 @@ void main() {
     await tester.pump();
     expect(find.text('Follow Updates'), findsOneWidget);
     expect(find.text('…'), findsNothing);
+
+    HomeSection.apply(
+      appdata.settings,
+      ['shortcuts', 'calendar', 'local'],
+      {'shortcuts', 'local'},
+    );
+    await tester.pumpAndSettle();
+    final header = find.descendant(
+      of: find.byKey(const ValueKey(HomeSection.local)),
+      matching: find.text('Local'),
+    );
+    final start = tester.getCenter(header);
+    final target = tester.getTopLeft(find.byKey(const ValueKey(HomeSection.shortcuts)));
+    final drag = await tester.startGesture(start);
+    await tester.pump(const Duration(milliseconds: 600));
+    for (var y = start.dy; y > target.dy + 44; y -= 12) {
+      await drag.moveTo(Offset(start.dx, y));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pumpAndSettle();
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect(HomeSection.ordered(appdata.settings).take(3), [
+      HomeSection.local,
+      HomeSection.calendar,
+      HomeSection.shortcuts,
+    ]);
+    expect(HomeSection.calendar.visible(appdata.settings), isFalse);
+    expect(tester.getCenter(header).dy, lessThan(start.dy));
+
+    final origin = tester.getCenter(header);
+    final mouse = await tester.startGesture(
+      tester.getCenter(header),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    for (var y = origin.dy; y < start.dy; y += 12) {
+      await mouse.moveTo(Offset(start.dx, y));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(HomeSection.ordered(appdata.settings).take(3), [
+      HomeSection.shortcuts,
+      HomeSection.calendar,
+      HomeSection.local,
+    ]);
     await tester.pumpWidget(const SizedBox());
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 20)),

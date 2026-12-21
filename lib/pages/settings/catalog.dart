@@ -112,6 +112,13 @@ enum _Item {
   pureBlackDarkMode(_SettingsCategory.appearance, 'Pure black dark mode'),
   themeColor(_SettingsCategory.appearance, 'Theme Color'),
   fontSizeScale(_SettingsCategory.appearance, 'Font size'),
+  motionMode(_SettingsCategory.appearance, 'Motion mode'),
+  motionSpeed(_SettingsCategory.appearance, 'Motion speed'),
+  pressFeedback(_SettingsCategory.appearance, 'Press feedback'),
+  hoverFeedback(_SettingsCategory.appearance, 'Desktop hover effects'),
+  hapticFeedback(_SettingsCategory.appearance, 'Touch vibrations'),
+  chartMotion(_SettingsCategory.appearance, 'Chart animations'),
+  smoothScrolling(_SettingsCategory.appearance, 'Smooth scrolling'),
   uiCornerRadius(_SettingsCategory.appearance, 'Corner radius'),
   launcherIcon(_SettingsCategory.appearance, 'App icon'),
   proxy(_SettingsCategory.network, 'Proxy'),
@@ -122,6 +129,7 @@ enum _Item {
   openLog(_SettingsCategory.debug, 'Open Log'),
   videoPlayerTest(_SettingsCategory.debug, 'Video Player Test'),
   ignoreCertificateErrors(_SettingsCategory.debug, 'Ignore Certificate Errors'),
+  restoreAfterUpdate(_SettingsCategory.about, 'Restore last page after update'),
   checkForUpdatesOnStartup(
     _SettingsCategory.about,
     'Check for updates on startup',
@@ -134,10 +142,7 @@ enum _Item {
     'Download BT only on Wi-Fi',
   ),
   downloadThreads(_SettingsCategory.downloads, 'Download Threads'),
-  downloadAutoRetry(
-    _SettingsCategory.downloads,
-    'Auto retry failed downloads',
-  ),
+  downloadAutoRetry(_SettingsCategory.downloads, 'Auto retry failed downloads'),
   closingWindowDuringDownloads(
     _SettingsCategory.downloads,
     'Closing window during downloads',

@@ -402,7 +402,7 @@ class _StorageCachePageState extends State<StorageCachePage> {
                       child: SizedBox(
                         width: 18,
                         height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: AppLoadingIndicator(),
                       ),
                     )
                   else

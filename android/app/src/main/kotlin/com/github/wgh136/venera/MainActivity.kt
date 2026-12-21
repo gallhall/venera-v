@@ -135,6 +135,15 @@ open class MainActivity : FlutterFragmentActivity() {
         launcherIcons.register(flutterEngine.dartExecutor.binaryMessenger)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "venera/app_update")
             .setMethodCallHandler { call, result ->
+                if (call.method == "updateProgress") {
+                    try {
+                        UpdateDownloadService.update(applicationContext, call.arguments as? Map<*, *>)
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("UPDATE_NOTIFICATION", e.message, null)
+                    }
+                    return@setMethodCallHandler
+                }
                 if (call.method != "installApk") {
                     result.notImplemented()
                     return@setMethodCallHandler
@@ -346,6 +355,7 @@ open class MainActivity : FlutterFragmentActivity() {
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         super.cleanUpFlutterEngine(flutterEngine)
+        UpdateDownloadService.update(applicationContext, null)
         DownloadService.engineGone(applicationContext)
     }
 

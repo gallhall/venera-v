@@ -52,6 +52,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
   // 进入关键词搜索模式
   bool searchMode = false;
 
+  final _selection=AppSelection<ImageFavorite>();
   bool multiSelectMode = false;
 
   // 多选的时候选中的图片
@@ -183,16 +184,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
   }
 
   void addSelected(ImageFavorite i) {
-    if (selectedImageFavorites[i] == null) {
-      selectedImageFavorites[i] = true;
-    } else {
-      selectedImageFavorites.remove(i);
-    }
-    if (selectedImageFavorites.isEmpty) {
-      multiSelectMode = false;
-    } else {
-      multiSelectMode = true;
-    }
+    multiSelectMode=_selection.toggle(selectedImageFavorites,comics.expand((c)=>c.images).toList(),i);
     update();
   }
 
@@ -393,7 +385,7 @@ class _ImageFavoritesPageState extends State<ImageFavoritesPage> {
             : scrollWidget,
       ),
     );
-    return PopScope(
+    return AppSelectionScope(active:multiSelectMode,selectAll:selectAll,
       canPop: !multiSelectMode && !searchMode,
       onPopInvokedWithResult: (didPop, result) {
         if (multiSelectMode) {

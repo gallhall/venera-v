@@ -48,7 +48,7 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
         _SettingsGroup(
           children: [
             if (comicId != null && sourceKey != null) ...[
-              SwitchListTile(
+              AppSwitchTile(
                 title: Text("Enable comic specific settings".tl),
                 value: isEnabledSpecificSettings,
                 onChanged: (b) {
@@ -72,7 +72,7 @@ class _ReaderSettingsState extends State<ReaderSettingsPage> {
                 ),
             ],
             if (comicId == null) ...[
-              SwitchListTile(
+              AppSwitchTile(
                 key: _Item.enableDeviceSpecificSettings.key,
                 title: Text(_Item.enableDeviceSpecificSettings.label),
                 value: useDeviceSpecificSettings,

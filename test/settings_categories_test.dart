@@ -25,9 +25,11 @@ void main() {
 
   test('fresh installs and restored settings keep the local marker', () {
     final fresh = appdata.toJson()['settings'] as Map<String, dynamic>;
-    final restored = appdata.prepareBackupSettings({
-      'settings': {'startupUpdateCheckMigrated': false},
-    })['settings'] as Map<String, dynamic>;
+    final restored =
+        appdata.prepareBackupSettings({
+              'settings': {'startupUpdateCheckMigrated': false},
+            })['settings']
+            as Map<String, dynamic>;
     for (final settings in [fresh, restored]) {
       final saved = {...settings, 'checkUpdateOnStart': false};
       expect(migrateStartupUpdateCheck(saved), isFalse);
@@ -46,7 +48,16 @@ void main() {
         MaterialApp(home: AboutSettings(key: UniqueKey())),
       );
       await tester.pumpAndSettle();
-      return tester.widget<Switch>(find.byType(Switch)).value;
+      final startup = find.widgetWithText(
+        AppSwitchTile,
+        'Check for updates on startup'.tl,
+      );
+      final restore = find.widgetWithText(
+        AppSwitchTile,
+        'Restore last page after update'.tl,
+      );
+      expect(tester.widget<AppSwitchTile>(restore).value, isTrue);
+      return tester.widget<AppSwitchTile>(startup).value;
     }
 
     expect(await showSwitch(), isTrue);
@@ -74,17 +85,22 @@ void main() {
         MaterialApp(home: SettingsPage(key: ValueKey(mode), initialPage: 2)),
       );
       await tester.pumpAndSettle();
-      final search = tester.widgetList<TextField>(find.byType(TextField))
-          .firstWhere((field) => field.decoration?.hintText == 'Search settings'.tl);
+      final search = tester
+          .widgetList<TextField>(find.byType(TextField))
+          .firstWhere(
+            (field) => field.decoration?.hintText == 'Search settings'.tl,
+          );
       final field = search.decoration!.border! as OutlineInputBorder;
       final row = find.byKey(const ValueKey('Appearance'));
       final group = tester.widget<Card>(
         find.ancestor(of: row, matching: find.byType(Card)).first,
       );
       final shape = group.shape! as RoundedRectangleBorder;
-      final icon = tester.widgetList<Container>(
-        find.descendant(of: row, matching: find.byType(Container)),
-      ).firstWhere((widget) => widget.decoration is BoxDecoration);
+      final icon = tester
+          .widgetList<Container>(
+            find.descendant(of: row, matching: find.byType(Container)),
+          )
+          .firstWhere((widget) => widget.decoration is BoxDecoration);
       final ink = tester.widget<InkWell>(
         find.descendant(of: row, matching: find.byType(InkWell)).first,
       );
@@ -96,7 +112,10 @@ void main() {
         expect((radius as BorderRadius).topLeft.x, closeTo(medium, .001));
       }
       expect(field.borderRadius.topLeft.x, closeTo(large, .001));
-      expect((shape.borderRadius as BorderRadius).topLeft.x, closeTo(large, .001));
+      expect(
+        (shape.borderRadius as BorderRadius).topLeft.x,
+        closeTo(large, .001),
+      );
       expect(tester.takeException(), isNull);
     }
   });

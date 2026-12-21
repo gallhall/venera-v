@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:venera/components/components.dart';
+import 'package:venera/foundation/appdata.dart';
 import 'package:venera/pages/image_favorites_page/image_favorites_page.dart';
 import 'package:venera/pages/reading_stats_page.dart';
 import 'package:venera/utils/translations.dart';
@@ -9,6 +10,11 @@ import 'package:venera/utils/translations.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(AppTranslation.init);
+  setUp(() {
+    final original = appdata.implicitData;
+    appdata.implicitData = {};
+    addTearDown(() => appdata.implicitData = original);
+  });
 
   testWidgets('image selection keeps the page and preview gestures separate', (
     tester,
@@ -64,7 +70,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final chips = find.byType(AppChoiceChip);
-    expect(chips, findsNWidgets(6));
+    expect(chips, findsNWidgets(8));
     await tester.tap(chips.at(1));
     await tester.pumpAndSettle();
     await tester.ensureVisible(chips.last);
@@ -73,5 +79,40 @@ void main() {
     expect(tester.widget<AppChoiceChip>(chips.at(1)).selected, isTrue);
     expect(tester.widget<AppChoiceChip>(chips.last).selected, isTrue);
     expect(tester.widget<AppChoiceChip>(chips.first).selected, isFalse);
+  });
+
+  testWidgets('statistics remember media and period but not a past date', (
+    tester,
+  ) async {
+    Future<void> reopen() async {
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(const MaterialApp(home: ReadingStatsPage()));
+      await tester.pumpAndSettle();
+    }
+
+    final chips = find.byType(AppChoiceChip);
+    bool selected(int index) =>
+        tester.widget<AppChoiceChip>(chips.at(index)).selected;
+    appdata.implicitData = {
+      'readingStatsKind': 'unknown',
+      'readingStatsRange': 99,
+    };
+    await reopen();
+    expect(selected(0) && selected(5), isTrue);
+    await tester.tap(chips.at(2));
+    await tester.pumpAndSettle();
+    await tester.tap(chips.at(4));
+    await reopen();
+    expect(selected(2) && selected(4), isTrue);
+    await tester.tap(chips.first);
+    await tester.pumpAndSettle();
+    await tester.tap(chips.at(3));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Previous period'.tl));
+    await tester.pumpAndSettle();
+    expect(find.text('Today'.tl), findsOneWidget);
+    await reopen();
+    expect(selected(0) && selected(3), isTrue);
+    expect(find.text('Today'.tl), findsNothing);
   });
 }

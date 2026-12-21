@@ -31,44 +31,47 @@ void main(List<String> args) {
   }
   if (runWebViewTitleBarWidget(args)) return;
   overrideIO(() {
-    runZonedGuarded(() async {
-      WidgetsFlutterBinding.ensureInitialized();
-      await init();
-      if (App.isDesktop) {
-        await windowManager.ensureInitialized();
-        await windowManager.setPreventClose(true);
-      }
-      await launcherIcons.initialize();
-      runApp(const MyApp());
-      WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
-        if (Platform.isWindows) confirmPortableStartup();
-        Log.info("Startup", Log.startedMessage);
-      });
-      if (App.isDesktop) {
-        windowManager.waitUntilReadyToShow().then((_) async {
-          await windowManager.setTitleBarStyle(
-            TitleBarStyle.hidden,
-            windowButtonVisibility: App.isMacOS,
-          );
-          if (App.isLinux) {
-            await windowManager.setBackgroundColor(Colors.transparent);
-          }
-          await windowManager.setMinimumSize(const Size(500, 600));
-          var placement = await WindowPlacement.loadFromFile();
-          if (App.isLinux) {
-            await windowManager.show();
-            await placement.applyToWindow();
-          } else {
-            await placement.applyToWindow();
-            await windowManager.show();
-          }
-
-          WindowPlacement.loop();
+    runZonedGuarded(
+      () async {
+        WidgetsFlutterBinding.ensureInitialized();
+        await init();
+        if (App.isDesktop) {
+          await windowManager.ensureInitialized();
+          await windowManager.setPreventClose(true);
+        }
+        await launcherIcons.initialize();
+        runApp(const MyApp());
+        WidgetsBinding.instance.waitUntilFirstFrameRasterized.then((_) {
+          if (Platform.isWindows) confirmPortableStartup();
+          Log.info("Startup", Log.startedMessage);
         });
-      }
-    }, (error, stack) {
-      Log.error("Unhandled Exception", error, stack);
-    });
+        if (App.isDesktop) {
+          windowManager.waitUntilReadyToShow().then((_) async {
+            await windowManager.setTitleBarStyle(
+              TitleBarStyle.hidden,
+              windowButtonVisibility: App.isMacOS,
+            );
+            if (App.isLinux) {
+              await windowManager.setBackgroundColor(Colors.transparent);
+            }
+            await windowManager.setMinimumSize(const Size(500, 600));
+            var placement = await WindowPlacement.loadFromFile();
+            if (App.isLinux) {
+              await windowManager.show();
+              await placement.applyToWindow();
+            } else {
+              await placement.applyToWindow();
+              await windowManager.show();
+            }
+
+            WindowPlacement.loop();
+          });
+        }
+      },
+      (error, stack) {
+        Log.error("Unhandled Exception", error, stack);
+      },
+    );
   });
 }
 
@@ -83,10 +86,13 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   bool _unlocked = false;
 
   void _resumeSync() {
-    if (!mounted || !_unlocked || isAuthPageActive ||
+    if (!mounted ||
+        !_unlocked ||
+        isAuthPageActive ||
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
     }
+    UpdateSession.offerWhenReady();
     DataSync().resume();
     SyncController().setForeground(true);
   }
@@ -94,6 +100,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     SyncController().setForeground(false);
+    UpdateSession.unlocked = null;
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -105,6 +112,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _unlocked = appdata.settings['authorizationRequired'] != true;
     WidgetsBinding.instance.addPostFrameCallback((_) => _resumeSync());
+    UpdateSession.unlocked = () => mounted && _unlocked && !isAuthPageActive;
     checkUpdates();
     super.initState();
   }
@@ -115,7 +123,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
       unawaited(DataSync().flushPending());
     }
     RHttpAdapter.handleAppLifecycleState(state);
@@ -190,7 +199,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         'Microsoft YaHei',
         'PingFang SC',
         'Arial',
-        'sans-serif'
+        'sans-serif',
       ];
     }
     var scheme = SeedColorScheme.fromSeeds(
@@ -200,7 +209,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       brightness: brightness,
       tones: FlexTones.vividBackground(brightness),
     );
-    final pureBlack = brightness == Brightness.dark &&
+    final pureBlack =
+        brightness == Brightness.dark &&
         appdata.settings['pureBlackDarkMode'] == true;
     if (pureBlack) {
       scheme = scheme.copyWith(
@@ -214,7 +224,9 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     }
     final buttonStyle = ButtonStyle(
       shape: WidgetStatePropertyAll(
-        RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
       ),
     );
     final panel = RoundedRectangleBorder(
@@ -222,14 +234,25 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     );
     return ThemeData(
       actionIconTheme: ActionIconThemeData(
-        backButtonIconBuilder: (_) => const Icon(PhosphorIconsRegular.arrowLeft),
+        backButtonIconBuilder: (_) =>
+            const Icon(PhosphorIconsRegular.arrowLeft),
         closeButtonIconBuilder: (_) => const Icon(PhosphorIconsRegular.x),
         drawerButtonIconBuilder: (_) => const Icon(PhosphorIconsRegular.list),
-        endDrawerButtonIconBuilder: (_) => const Icon(PhosphorIconsRegular.list),
+        endDrawerButtonIconBuilder: (_) =>
+            const Icon(PhosphorIconsRegular.list),
       ),
       colorScheme: scheme,
       focusColor: scheme.primary.withValues(alpha: 0.16),
-      hoverColor: scheme.onSurface.withValues(alpha: 0.06),
+      hoverColor: AppMotion.hover
+          ? scheme.primary.withValues(alpha: 0.06)
+          : Colors.transparent,
+      highlightColor: AppMotion.press
+          ? scheme.primary.withValues(alpha: 0.10)
+          : Colors.transparent,
+      splashFactory: AppMotion.press
+          ? InkRipple.splashFactory
+          : NoSplash.splashFactory,
+      listTileTheme: ListTileThemeData(shape: AppListTileShape()),
       filledButtonTheme: FilledButtonThemeData(style: buttonStyle),
       textButtonTheme: TextButtonThemeData(style: buttonStyle),
       outlinedButtonTheme: OutlinedButtonThemeData(style: buttonStyle),
@@ -238,18 +261,25 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
       menuButtonTheme: MenuButtonThemeData(style: buttonStyle),
       tooltipTheme: TooltipThemeData(
         decoration: BoxDecoration(
-          color: (brightness == Brightness.dark ? Colors.white : Colors.grey.shade700)
-              .withValues(alpha: .9),
+          color:
+              (brightness == Brightness.dark
+                      ? Colors.white
+                      : Colors.grey.shade700)
+                  .withValues(alpha: .9),
           borderRadius: BorderRadius.circular(AppRadius.xs),
         ),
       ),
       datePickerTheme: DatePickerThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.xl)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+        ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(shape: panel),
       searchBarTheme: SearchBarThemeData(shape: WidgetStatePropertyAll(panel)),
       chipTheme: ChipThemeData(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
       ),
       cardTheme: CardThemeData(
         elevation: 0,
@@ -300,116 +330,117 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     } else {
       home = const MainPage();
     }
-    return DynamicColorBuilder(builder: (light, dark) {
-      Color? primary, secondary, tertiary;
-      if (appdata.settings['color'] != 'system' ||
-          light == null ||
-          dark == null) {
-        primary = resolveThemeSeed(appdata.settings, light?.primary);
-      } else {
-        primary = light.primary;
-        secondary = light.secondary;
-        tertiary = light.tertiary;
-      }
-      return MaterialApp(
-        title: "venera",
-        home: home,
-        debugShowCheckedModeBanner: false,
-        theme: getTheme(primary, secondary, tertiary, Brightness.light),
-        navigatorKey: App.rootNavigatorKey,
-        darkTheme: getTheme(primary, secondary, tertiary, Brightness.dark),
-        themeMode: switch (appdata.settings['theme_mode']) {
-          'light' => ThemeMode.light,
-          'dark' => ThemeMode.dark,
-          _ => ThemeMode.system
-        },
-        color: Colors.transparent,
-        localizationsDelegates: [
-          GlobalMaterialLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        locale: () {
-          var lang = appdata.settings['language'];
-          if (lang == 'system') {
-            return null;
-          }
-          return switch (lang) {
-            'zh-CN' => const Locale('zh', 'CN'),
-            'zh-TW' => const Locale('zh', 'TW'),
-            'en-US' => const Locale('en'),
-            _ => null
-          };
-        }(),
-        supportedLocales: const [
-          Locale('zh', 'CN'),
-          Locale('zh', 'TW'),
-          Locale('en'),
-        ],
-        builder: (context, widget) {
-          ErrorWidget.builder = (details) {
-            Log.error("Unhandled Exception",
-                "${details.exception}\n${details.stack}");
-            return Material(
-              child: Center(
-                child: Text(details.exception.toString()),
-              ),
-            );
-          };
-          if (widget != null) {
-            /// 如果无法检测到状态栏高度设定指定高度
-            /// https://github.com/flutter/flutter/issues/161086
-            var isPaddingCheckError =
-                MediaQuery.of(context).viewPadding.top <= 0 ||
-                MediaQuery.of(context).viewPadding.top > 200;
-
-            if (isPaddingCheckError && Platform.isAndroid) {
-              widget = MediaQuery(
-                  data: MediaQuery.of(context).copyWith(
-                    viewPadding: const EdgeInsets.only(
-                      top: 15,
-                      bottom: 15,
-                    ),
-                    padding: const EdgeInsets.only(
-                      top: 15,
-                      bottom: 15,
-                    ),
-                  ),
-                  child: widget);
+    return DynamicColorBuilder(
+      builder: (light, dark) {
+        Color? primary, secondary, tertiary;
+        if (appdata.settings['color'] != 'system' ||
+            light == null ||
+            dark == null) {
+          primary = resolveThemeSeed(appdata.settings, light?.primary);
+        } else {
+          primary = light.primary;
+          secondary = light.secondary;
+          tertiary = light.tertiary;
+        }
+        return MaterialApp(
+          title: "venera",
+          home: home,
+          debugShowCheckedModeBanner: false,
+          theme: getTheme(primary, secondary, tertiary, Brightness.light),
+          navigatorKey: App.rootNavigatorKey,
+          navigatorObservers:[UpdateSession.root],
+          darkTheme: getTheme(primary, secondary, tertiary, Brightness.dark),
+          themeMode: switch (appdata.settings['theme_mode']) {
+            'light' => ThemeMode.light,
+            'dark' => ThemeMode.dark,
+            _ => ThemeMode.system,
+          },
+          color: Colors.transparent,
+          localizationsDelegates: [
+            GlobalMaterialLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          locale: () {
+            var lang = appdata.settings['language'];
+            if (lang == 'system') {
+              return null;
             }
-            final fontScale = fontScaleOf(appdata.settings['fontSizeScale']);
-            if (fontScale != 1.0) {
-              final mq = MediaQuery.of(context);
+            return switch (lang) {
+              'zh-CN' => const Locale('zh', 'CN'),
+              'zh-TW' => const Locale('zh', 'TW'),
+              'en-US' => const Locale('en'),
+              _ => null,
+            };
+          }(),
+          supportedLocales: const [
+            Locale('zh', 'CN'),
+            Locale('zh', 'TW'),
+            Locale('en'),
+          ],
+          builder: (context, widget) {
+            ErrorWidget.builder = (details) {
+              Log.error(
+                "Unhandled Exception",
+                "${details.exception}\n${details.stack}",
+              );
+              return Material(
+                child: Center(child: Text(details.exception.toString())),
+              );
+            };
+            if (widget != null) {
+              /// 如果无法检测到状态栏高度设定指定高度
+              /// https://github.com/flutter/flutter/issues/161086
+              var media = MediaQuery.of(context);
+              var isPaddingCheckError =
+                  MediaQuery.of(context).viewPadding.top <= 0 ||
+                  MediaQuery.of(context).viewPadding.top > 200;
+
+              if (isPaddingCheckError && Platform.isAndroid) {
+                media = media.copyWith(
+                  viewPadding: const EdgeInsets.only(top: 15, bottom: 15),
+                  padding: const EdgeInsets.only(top: 15, bottom: 15),
+                );
+              }
+              final fontScale = fontScaleOf(appdata.settings['fontSizeScale']);
+              final system = MediaQuery.disableAnimationsOf(context);
+              widget = OverlayWidget(widget);
+              if (App.isDesktop) {
+                widget = Shortcuts(
+                  shortcuts: {
+                    LogicalKeySet(LogicalKeyboardKey.escape):
+                        VoidCallbackIntent(App.pop),
+                  },
+                  child: MouseBackDetector(
+                    onTapDown: App.pop,
+                    child: WindowFrame(widget),
+                  ),
+                );
+              }
+              // The desktop frame adds a top inset. Keep the base metrics
+              // outside it so page headers retain that inset.
               widget = MediaQuery(
-                data: mq.copyWith(
-                  textScaler: TextScaler.linear(mq.textScaler.scale(1.0) * fontScale),
+                data: media.copyWith(
+                  disableAnimations: AppMotion.reduce(system),
+                  textScaler: fontScale == 1
+                      ? MediaQuery.textScalerOf(context)
+                      : TextScaler.linear(
+                          MediaQuery.textScalerOf(context).scale(1) * fontScale,
+                        ),
                 ),
-                child: widget,
+                child: AppTextScaleClamp(child: widget),
+              );
+              return _SystemUiProvider(
+                Material(
+                  color: App.isLinux ? Colors.transparent : null,
+                  child: widget,
+                ),
               );
             }
-
-            widget = OverlayWidget(widget);
-            if (App.isDesktop) {
-              widget = Shortcuts(
-                shortcuts: {
-                  LogicalKeySet(LogicalKeyboardKey.escape): VoidCallbackIntent(
-                    App.pop,
-                  ),
-                },
-                child: MouseBackDetector(
-                  onTapDown: App.pop,
-                  child: WindowFrame(widget),
-                ),
-              );
-            }
-            return _SystemUiProvider(Material(
-              color: App.isLinux ? Colors.transparent : null,
-              child: AppTextScaleClamp(child: widget),
-            ));
-          }
-          throw ('widget is null');
-        },
-      );
-    });
+            throw ('widget is null');
+          },
+        );
+      },
+    );
   }
 }
 

@@ -52,6 +52,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
 
   bool searchMode = false;
 
+  final _selection = AppSelection<LocalComic>();
   bool multiSelectMode = false;
 
   Map<LocalComic, bool> selectedComics = {};
@@ -104,73 +105,74 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
   }
 
   Widget buildMultiSelectMenu(LocalSelection selection) {
-    return MenuButton(entries: [
-      if (selectedComics.isNotEmpty)
-        MenuEntry(
-          icon: PhosphorIconsRegular.bookmarkSimple,
-          text: "Add to favorites".tl,
-          onClick: () {
-            addFavorite(selectedComics.keys.toList());
-          },
-        ),
-      if (selectedComics.length == 1 && !App.isAndroid && !App.isIOS)
-        MenuEntry(
-          icon: PhosphorIconsRegular.folderOpen,
-          text: "Open Folder".tl,
-          onClick: () {
-            openComicFolder(selectedComics.keys.first);
-          },
-        ),
-      if (selectedComics.length == 1)
-        MenuEntry(
-          icon: PhosphorIconsRegular.bookOpenText,
-          text: "View Detail".tl,
-          onClick: () {
-            context.to(() => ComicPage(
+    return MenuButton(
+      entries: [
+        if (selectedComics.isNotEmpty)
+          MenuEntry(
+            icon: PhosphorIconsRegular.bookmarkSimple,
+            text: "Add to favorites".tl,
+            onClick: () {
+              addFavorite(selectedComics.keys.toList());
+            },
+          ),
+        if (selectedComics.length == 1 && !App.isAndroid && !App.isIOS)
+          MenuEntry(
+            icon: PhosphorIconsRegular.folderOpen,
+            text: "Open Folder".tl,
+            onClick: () {
+              openComicFolder(selectedComics.keys.first);
+            },
+          ),
+        if (selectedComics.length == 1)
+          MenuEntry(
+            icon: PhosphorIconsRegular.bookOpenText,
+            text: "View Detail".tl,
+            onClick: () {
+              context.to(
+                () => ComicPage(
                   id: selectedComics.keys.first.id,
                   sourceKey: selectedComics.keys.first.sourceKey,
-                ));
-          },
+                ),
+              );
+            },
+          ),
+        if (selectedComics.isNotEmpty) ...exportActions(selection),
+        MenuEntry(
+          icon: PhosphorIconsRegular.selectionAll,
+          text: "Select All".tl,
+          onClick: selectAll,
         ),
-      if (selectedComics.isNotEmpty)
-        ...exportActions(selection),
-      MenuEntry(
-        icon: PhosphorIconsRegular.selectionAll,
-        text: "Select All".tl,
-        onClick: selectAll,
-      ),
-      MenuEntry(
-        icon: PhosphorIconsRegular.selectionSlash,
-        text: "Deselect".tl,
-        onClick: deSelect,
-      ),
-      MenuEntry(
-        icon: PhosphorIconsRegular.flipHorizontal,
-        text: "Invert Selection".tl,
-        onClick: invertSelection,
-      ),
-      if (selectedComics.isNotEmpty)
-        MenuEntry.delete(context,
-          requiresConfirmation: true,
-          onClick: () {
-            deleteComics(selectedComics.keys.toList()).then((value) {
-              if (value && mounted) {
-                setState(() {
-                  multiSelectMode = false;
-                  selectedComics.clear();
-                });
-              }
-            });
-          },
+        MenuEntry(
+          icon: PhosphorIconsRegular.selectionSlash,
+          text: "Deselect".tl,
+          onClick: deSelect,
         ),
-    ]);
+        MenuEntry(
+          icon: PhosphorIconsRegular.flipHorizontal,
+          text: "Invert Selection".tl,
+          onClick: invertSelection,
+        ),
+        if (selectedComics.isNotEmpty)
+          MenuEntry.delete(
+            context,
+            requiresConfirmation: true,
+            onClick: () {
+              deleteComics(selectedComics.keys.toList()).then((value) {
+                if (value && mounted) {
+                  setState(() {
+                    multiSelectMode = false;
+                    selectedComics.clear();
+                  });
+                }
+              });
+            },
+          ),
+      ],
+    );
   }
 
-  void selectAll() {
-    setState(() {
-      selectedComics = comics.asMap().map((k, v) => MapEntry(v, true));
-    });
-  }
+  void selectAll() =>
+      setState(() => selectedComics = AppSelection.all<LocalComic>(comics));
 
   void deSelect() {
     setState(() {
@@ -178,14 +180,12 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
     });
   }
 
-  void invertSelection() {
-    setState(() {
-      comics.asMap().forEach((k, v) {
-        selectedComics[v] = !selectedComics.putIfAbsent(v, () => false);
-      });
-      selectedComics.removeWhere((k, v) => !v);
-    });
-  }
+  void invertSelection() => setState(
+    () => selectedComics = AppSelection.inverse<LocalComic>(
+      comics,
+      selectedComics,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -209,7 +209,10 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
       ),
       Tooltip(
         message: "Sort".tl,
-        child: IconButton(icon: const Icon(PhosphorIconsRegular.sortAscending), onPressed: sort),
+        child: IconButton(
+          icon: const Icon(PhosphorIconsRegular.sortAscending),
+          onPressed: sort,
+        ),
       ),
       const LocalImportButton.icon(),
       IconButton(
@@ -220,188 +223,197 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
     ];
 
     var body = Scaffold(
-      body: AppContentWidth(child: SmoothCustomScrollView(
-        slivers: [
-          if (!searchMode)
-            Theme(
-              data: Theme.of(context).copyWith(
-                colorScheme: context.colorScheme.copyWith(
-                  surface: multiSelectMode
-                      ? context.colorScheme.surfaceContainer
-                      : context.colorScheme.surface,
-                ),
-                iconButtonTheme: IconButtonThemeData(
-                  style: IconButton.styleFrom(shape: const StadiumBorder()),
-                ),
-              ),
-              child: SliverAppbar(
-                leading: Tooltip(
-                  message: multiSelectMode ? "Cancel".tl : "Back".tl,
-                  child: IconButton(
-                    onPressed: () {
-                      if (multiSelectMode) {
-                        setState(() {
-                          multiSelectMode = false;
-                          selectedComics.clear();
-                        });
-                      } else {
-                        context.pop();
-                      }
-                    },
-                    icon: multiSelectMode
-                        ? const Icon(PhosphorIconsRegular.x)
-                        : const Icon(PhosphorIconsRegular.arrowLeft),
+      body: AppContentWidth(
+        child: SmoothCustomScrollView(
+          slivers: [
+            if (!searchMode)
+              Theme(
+                data: Theme.of(context).copyWith(
+                  colorScheme: context.colorScheme.copyWith(
+                    surface: multiSelectMode
+                        ? context.colorScheme.surfaceContainer
+                        : context.colorScheme.surface,
+                  ),
+                  iconButtonTheme: IconButtonThemeData(
+                    style: IconButton.styleFrom(shape: const StadiumBorder()),
                   ),
                 ),
-                title: multiSelectMode
-                    ? Text(selection.title)
-                    : Text("Local".tl),
-                actions: multiSelectMode ? selectActions : normalActions,
-              ),
-            )
-          else if (searchMode)
-            Theme(
-              data: Theme.of(context).copyWith(
-                colorScheme: context.colorScheme.copyWith(
-                  surface: multiSelectMode
-                      ? context.colorScheme.surfaceContainer
-                      : context.colorScheme.surface,
-                ),
-                iconButtonTheme: IconButtonThemeData(
-                  style: IconButton.styleFrom(shape: const StadiumBorder()),
-                ),
-              ),
-              child: SliverAppbar(
-                leading: Tooltip(
-                  message: multiSelectMode ? "Cancel".tl : "Cancel".tl,
-                  child: IconButton(
-                    icon: multiSelectMode
-                        ? const Icon(PhosphorIconsRegular.x)
-                        : const Icon(PhosphorIconsRegular.x),
-                    onPressed: () {
-                      if (multiSelectMode) {
-                        setState(() {
-                          multiSelectMode = false;
-                          selectedComics.clear();
-                        });
-                      } else {
-                        setState(() {
-                          searchMode = false;
-                          keyword = "";
-                          update();
-                        });
-                      }
-                    },
-                  ),
-                ),
-                title: multiSelectMode
-                    ? Text(selection.title)
-                    : Align(
-                        alignment: Alignment.centerLeft,
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 1200),
-                          child: TextField(
-                            autofocus: true,
-                            decoration: appSearchDecoration(context, dense: true),
-                            onChanged: (v) {
-                              keyword = v;
-                              update();
-                            },
-                          ),
-                        ),
-                      ),
-                actions: multiSelectMode
-                    ? selectActions
-                    : const [LocalImportButton.icon()],
-              ),
-            ),
-          if (comics.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const AppIconBox(PhosphorIconsRegular.folder, size: 56),
-                      const SizedBox(height: 16),
-                      Text(
-                        "No local comics".tl,
-                        style: ts.s16.copyWith(
-                          color: context.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      const LocalImportButton(),
-                    ],
-                  ),
-                ),
-              ),
-            )
-          else
-            SliverGridComics(
-              comics: comics,
-              selections: selectedComics,
-              onLongPressed: (c, heroID) {
-                setState(() {
-                  multiSelectMode = true;
-                  selectedComics[c as LocalComic] = true;
-                });
-              },
-              onTap: (c, heroID) {
-                if (multiSelectMode) {
-                  setState(() {
-                    if (selectedComics.containsKey(c as LocalComic)) {
-                      selectedComics.remove(c);
-                    } else {
-                      selectedComics[c] = true;
-                    }
-                    if (selectedComics.isEmpty) {
-                      multiSelectMode = false;
-                    }
-                  });
-                } else {
-                  // prevent dirty data
-                  var comic = LocalManager().find(
-                    c.id,
-                    ComicType.fromKey(c.sourceKey),
-                  )!;
-                  comic.read();
-                }
-              },
-              menuBuilder: (c) {
-                return [
-                  if (!App.isAndroid && !App.isIOS)
-                    MenuEntry(
-                      icon: PhosphorIconsRegular.folderOpen,
-                      text: "Open Folder".tl,
-                      onClick: () {
-                        openComicFolder(c as LocalComic);
-                      },
-                    ),
-                  MenuEntry.delete(context,
-                    requiresConfirmation: true,
-                    onClick: () {
-                      deleteComics([c as LocalComic]).then((value) {
-                        if (value && multiSelectMode) {
+                child: SliverAppbar(
+                  leading: Tooltip(
+                    message: multiSelectMode ? "Cancel".tl : "Back".tl,
+                    child: IconButton(
+                      onPressed: () {
+                        if (multiSelectMode) {
                           setState(() {
                             multiSelectMode = false;
                             selectedComics.clear();
                           });
+                        } else {
+                          context.pop();
                         }
-                      });
-                    },
+                      },
+                      icon: multiSelectMode
+                          ? const Icon(PhosphorIconsRegular.x)
+                          : const Icon(PhosphorIconsRegular.arrowLeft),
+                    ),
                   ),
-                  ...exportActions(LocalSelection([c as LocalComic])),
-                ];
-              },
-            ),
-        ],
-      )),
+                  title: multiSelectMode
+                      ? Text(selection.title)
+                      : Text("Local".tl),
+                  actions: multiSelectMode ? selectActions : normalActions,
+                ),
+              )
+            else if (searchMode)
+              Theme(
+                data: Theme.of(context).copyWith(
+                  colorScheme: context.colorScheme.copyWith(
+                    surface: multiSelectMode
+                        ? context.colorScheme.surfaceContainer
+                        : context.colorScheme.surface,
+                  ),
+                  iconButtonTheme: IconButtonThemeData(
+                    style: IconButton.styleFrom(shape: const StadiumBorder()),
+                  ),
+                ),
+                child: SliverAppbar(
+                  leading: Tooltip(
+                    message: multiSelectMode ? "Cancel".tl : "Cancel".tl,
+                    child: IconButton(
+                      icon: multiSelectMode
+                          ? const Icon(PhosphorIconsRegular.x)
+                          : const Icon(PhosphorIconsRegular.x),
+                      onPressed: () {
+                        if (multiSelectMode) {
+                          setState(() {
+                            multiSelectMode = false;
+                            selectedComics.clear();
+                          });
+                        } else {
+                          setState(() {
+                            searchMode = false;
+                            keyword = "";
+                            update();
+                          });
+                        }
+                      },
+                    ),
+                  ),
+                  title: multiSelectMode
+                      ? Text(selection.title)
+                      : Align(
+                          alignment: Alignment.centerLeft,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1200),
+                            child: TextField(
+                              autofocus: true,
+                              decoration: appSearchDecoration(
+                                context,
+                                dense: true,
+                              ),
+                              onChanged: (v) {
+                                keyword = v;
+                                update();
+                              },
+                            ),
+                          ),
+                        ),
+                  actions: multiSelectMode
+                      ? selectActions
+                      : const [LocalImportButton.icon()],
+                ),
+              ),
+            if (comics.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const AppIconBox(PhosphorIconsRegular.folder, size: 56),
+                        const SizedBox(height: 16),
+                        Text(
+                          "No local comics".tl,
+                          style: ts.s16.copyWith(
+                            color: context.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        const LocalImportButton(),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            else
+              SliverGridComics(
+                comics: comics,
+                selections: selectedComics,
+                onLongPressed: (c, heroID) {
+                  setState(() {
+                    multiSelectMode = _selection.toggle(
+                      selectedComics,
+                      comics,
+                      c as LocalComic,
+                      invertRange: multiSelectMode,
+                    );
+                  });
+                },
+                onTap: (c, heroID) {
+                  if (multiSelectMode || AppSelection.modifier) {
+                    setState(() {
+                      multiSelectMode = _selection.toggle(
+                        selectedComics,
+                        comics,
+                        c as LocalComic,
+                      );
+                    });
+                  } else {
+                    // prevent dirty data
+                    var comic = LocalManager().find(
+                      c.id,
+                      ComicType.fromKey(c.sourceKey),
+                    )!;
+                    comic.read();
+                  }
+                },
+                menuBuilder: (c) {
+                  return [
+                    if (!App.isAndroid && !App.isIOS)
+                      MenuEntry(
+                        icon: PhosphorIconsRegular.folderOpen,
+                        text: "Open Folder".tl,
+                        onClick: () {
+                          openComicFolder(c as LocalComic);
+                        },
+                      ),
+                    MenuEntry.delete(
+                      context,
+                      requiresConfirmation: true,
+                      onClick: () {
+                        deleteComics([c as LocalComic]).then((value) {
+                          if (value && multiSelectMode) {
+                            setState(() {
+                              multiSelectMode = false;
+                              selectedComics.clear();
+                            });
+                          }
+                        });
+                      },
+                    ),
+                    ...exportActions(LocalSelection([c as LocalComic])),
+                  ];
+                },
+              ),
+          ],
+        ),
+      ),
     );
 
-    return PopScope(
+    return AppSelectionScope(
+      active: multiSelectMode,
+      selectAll: selectAll,
       canPop: !multiSelectMode && !searchMode,
       onPopInvokedWithResult: (didPop, result) {
         if (didPop) {
@@ -434,62 +446,66 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
       builder: (context) {
         bool removeComicFile = true;
         bool removeFavoriteAndHistory = true;
-        return StatefulBuilder(builder: (context, state) {
-          return ContentDialog(
-            destructive: true,
-            icon: PhosphorIconsRegular.warning,
-            title: "Delete".tl,
-            content: Column(
-              children: [
-                CheckboxListTile(
-                  title: Text("Remove local favorite and history".tl),
-                  value: removeFavoriteAndHistory,
-                  onChanged: (v) {
-                    state(() {
-                      removeFavoriteAndHistory = !removeFavoriteAndHistory;
-                    });
-                  },
-                ),
-                CheckboxListTile(
-                  title: Text("Also remove files on disk".tl),
-                  value: removeComicFile,
-                  onChanged: (v) {
-                    state(() {
-                      removeComicFile = !removeComicFile;
-                    });
-                  },
-                )
-              ],
-            ),
-            actions: [
-              if (partsTitle != null)
-                TextButton(
-                  style: TextButton.styleFrom(foregroundColor: context.colorScheme.error),
-                  child: Text(partsTitle),
+        return StatefulBuilder(
+          builder: (context, state) {
+            return ContentDialog(
+              destructive: true,
+              icon: PhosphorIconsRegular.warning,
+              title: "Delete".tl,
+              content: Column(
+                children: [
+                  CheckboxListTile(
+                    title: Text("Remove local favorite and history".tl),
+                    value: removeFavoriteAndHistory,
+                    onChanged: (v) {
+                      state(() {
+                        removeFavoriteAndHistory = !removeFavoriteAndHistory;
+                      });
+                    },
+                  ),
+                  CheckboxListTile(
+                    title: Text("Also remove files on disk".tl),
+                    value: removeComicFile,
+                    onChanged: (v) {
+                      state(() {
+                        removeComicFile = !removeComicFile;
+                      });
+                    },
+                  ),
+                ],
+              ),
+              actions: [
+                if (partsTitle != null)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      foregroundColor: context.colorScheme.error,
+                    ),
+                    child: Text(partsTitle),
+                    onPressed: () {
+                      context.pop();
+                      showDeleteChaptersPopWindow(this.context, comics.first);
+                    },
+                  ),
+                FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: context.colorScheme.error,
+                    foregroundColor: context.colorScheme.onError,
+                  ),
                   onPressed: () {
                     context.pop();
-                    showDeleteChaptersPopWindow(this.context, comics.first);
+                    LocalManager().batchDeleteComics(
+                      comics,
+                      removeComicFile,
+                      removeFavoriteAndHistory,
+                    );
+                    isDeleted = true;
                   },
+                  child: Text("Delete".tl),
                 ),
-              FilledButton(
-                style: FilledButton.styleFrom(
-                  backgroundColor: context.colorScheme.error,
-                  foregroundColor: context.colorScheme.onError,
-                ),
-                onPressed: () {
-                  context.pop();
-                  LocalManager().batchDeleteComics(
-                    comics,
-                    removeComicFile,
-                    removeFavoriteAndHistory,
-                  );
-                  isDeleted = true;
-                },
-                child: Text("Delete".tl),
-              ),
-            ],
-          );
-        });
+              ],
+            );
+          },
+        );
       },
     );
     return isDeleted;
@@ -533,13 +549,16 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
         onClick: () async {
           exportComics(comics, createEpubWithLocalComic, ".epub");
         },
-      )
+      ),
     ];
   }
 
   /// Export given comics to a file
   void exportComics(
-      List<LocalComic> comics, ExportComicFunc export, String ext) async {
+    List<LocalComic> comics,
+    ExportComicFunc export,
+    String ext,
+  ) async {
     var current = 0;
     var cacheDir = FilePath.join(App.cachePath, 'comics_export');
     var outFile = FilePath.join(App.cachePath, 'comics_export.zip');
@@ -568,8 +587,9 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
         await export(comic, fileName);
         current++;
         if (comics.length > 1) {
-          loadingController
-              .setMessage("${"Exporting".tl} $current/${comics.length}");
+          loadingController.setMessage(
+            "${"Exporting".tl} $current/${comics.length}",
+          );
           loadingController.setProgress(current / comics.length);
         }
         if (canceled) {
@@ -578,10 +598,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
       }
       // For single comic, just save the file
       if (comics.length == 1) {
-        await saveFile(
-          file: File(fileName),
-          filename: File(fileName).name,
-        );
+        await saveFile(file: File(fileName), filename: File(fileName).name);
         Directory(cacheDir).deleteSync(recursive: true);
         loadingController.close();
         return;
@@ -602,17 +619,14 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
     } finally {
       Directory(cacheDir).deleteIgnoreError(recursive: true);
     }
-    await saveFile(
-      file: File(outFile),
-      filename: "comics_export.zip",
-    );
+    await saveFile(file: File(outFile), filename: "comics_export.zip");
     loadingController.close();
     File(outFile).deleteIgnoreError();
   }
 }
 
-typedef ExportComicFunc = Future<File> Function(
-    LocalComic comic, String outFilePath);
+typedef ExportComicFunc =
+    Future<File> Function(LocalComic comic, String outFilePath);
 
 /// Opens the folder containing the comic in the system file explorer
 Future<void> openComicFolder(LocalComic comic) async {
@@ -664,56 +678,68 @@ void showDeleteChaptersPopWindow(BuildContext context, LocalComic comic) {
     context,
     SubPage(
       title: _deletePartsTitle(comic),
-      body: StatefulBuilder(builder: (context, setState) {
-        return Column(
-          children: [
-            Expanded(
-              child: ListView.builder(
-                itemCount: comic.downloadedChapters.length,
-                itemBuilder: (context, index) {
-                  var id = comic.downloadedChapters[index];
-                  final chapter = comic.chapters?[id] ??
-                      (comic.isVideo ? 'Unknown episode' : 'Unknown Chapter').tl;
-                  return CheckboxListTile(
-                    title: Text(chapter),
-                    value: chapters.contains(id),
-                    onChanged: (v) {
-                      setState(() {
-                        if (v == true) {
-                          chapters.add(id);
-                        } else {
-                          chapters.remove(id);
-                        }
-                      });
-                    },
-                  );
-                },
+      body: StatefulBuilder(
+        builder: (context, setState) {
+          return Column(
+            children: [
+              Expanded(
+                child: ListView.builder(
+                  itemCount: comic.downloadedChapters.length,
+                  itemBuilder: (context, index) {
+                    var id = comic.downloadedChapters[index];
+                    final chapter =
+                        comic.chapters?[id] ??
+                        (comic.isVideo ? 'Unknown episode' : 'Unknown Chapter')
+                            .tl;
+                    return CheckboxListTile(
+                      title: Text(chapter),
+                      value: chapters.contains(id),
+                      onChanged: (v) {
+                        setState(() {
+                          if (v == true) {
+                            chapters.add(id);
+                          } else {
+                            chapters.remove(id);
+                          }
+                        });
+                      },
+                    );
+                  },
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: context.colorScheme.error,
-                      foregroundColor: context.colorScheme.onError,
+              Padding(
+                padding: const EdgeInsets.all(8.0),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: context.colorScheme.error,
+                        foregroundColor: context.colorScheme.onError,
+                      ),
+                      onPressed: chapters.isEmpty
+                          ? null
+                          : () {
+                              Future.delayed(
+                                const Duration(milliseconds: 200),
+                                () {
+                                  LocalManager().deleteComicChapters(
+                                    comic,
+                                    chapters,
+                                  );
+                                },
+                              );
+                              App.rootContext.pop();
+                            },
+                      child: Text("Delete".tl),
                     ),
-                    onPressed: chapters.isEmpty ? null : () {
-                      Future.delayed(const Duration(milliseconds: 200), () {
-                        LocalManager().deleteComicChapters(comic, chapters);
-                      });
-                      App.rootContext.pop();
-                    },
-                    child: Text("Delete".tl),
-                  )
-                ],
+                  ],
+                ),
               ),
-            )
-          ],
-        );
-      }),
+            ],
+          );
+        },
+      ),
     ),
   );
 }

@@ -228,17 +228,7 @@ class MediaLoadingTransition extends StatelessWidget {
   final Widget? child;
 
   @override
-  Widget build(BuildContext context) => AnimatedSwitcher(
-    duration: AppDuration.motion(context, AppDuration.overlay),
-    layoutBuilder: (current, previous) => Stack(
-      fit: StackFit.expand,
-      children: [
-        for (final old in previous) IgnorePointer(child: old),
-        if (current != null) current,
-      ],
-    ),
-    child: child,
-  );
+  Widget build(BuildContext context) => AppAnimatedSwitcher(expand:true,child:child);
 }
 
 class MediaLoadingView extends StatelessWidget {

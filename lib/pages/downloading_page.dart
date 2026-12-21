@@ -397,7 +397,7 @@ class _DownloadTaskTileState extends State<_DownloadTaskTile> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 8),
-                LinearProgressIndicator(
+                AppAnimatedProgress(
                   value: task.progress.clamp(0.0, 1.0),
                   minHeight: 6,
                   borderRadius: BorderRadius.circular(AppRadius.track),
