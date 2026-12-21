@@ -7,6 +7,7 @@ import 'package:venera/foundation/torrent/torrent_streamer.dart';
 import 'package:venera/network/download_queue.dart';
 import 'package:venera/utils/data_sync.dart';
 import 'package:venera/utils/io.dart';
+import 'package:venera/utils/update_package_cache.dart';
 
 /// One kind of cache: files the app makes again when they are gone.
 class AppCache {
@@ -151,9 +152,18 @@ class AppCaches {
     clear: _clearTorrents,
   );
 
+  late final packages = UpdatePackageCache(root, App.version);
+  late final updatePackages = AppCache(
+    name: 'Update packages',
+    description: 'Clear separately to remove pending installers. Clearing all caches keeps them.',
+    size: packages.size,
+    clear: () => packages.clear(),
+  );
+
   late final List<AppCache> all = [
     imageCache,
     btPlaybackCache,
+    updatePackages,
     AppCache(
       name: 'Danmaku cache',
       description: 'Danmaku loaded recently',

@@ -232,7 +232,12 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
 
   Future<void> _update() async {
     final file = _file;
-    if (_busy || updateTask.installing || updateTask.running) return;
+    if (_busy ||
+        updateTask._clearingPackages ||
+        updateTask.installing ||
+        updateTask.running) {
+      return;
+    }
     if (file == null) {
       if (Navigator.canPop(context)) {
         Navigator.pop(context);

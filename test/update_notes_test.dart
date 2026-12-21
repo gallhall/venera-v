@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:convert';
 import 'package:venera/foundation/update_session.dart';
 import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/app_caches.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,6 +59,29 @@ void main() {
     final language = appdata.settings['language'];
     addTearDown(() => appdata.settings['language'] = language);
     appdata.settings['language'] = 'en-US';
+  });
+
+  test('manual clearing respects transfers and resets a ready task', () async {
+    final root = await Directory.systemTemp.createTemp('update-task-cache-');
+    addTearDown(() => root.delete(recursive: true));
+    final caches = AppCaches(root: root.path);
+    final task = AppUpdateController();
+    final file = await File('${root.path}/app_updates/venera-v-99.0.0.apk')
+        .create(recursive: true);
+    final release = _Update()..transfer = Completer<File?>();
+    final transfer = task.start(release, ['package']);
+    expect(await task.clearPackages(caches), isFalse);
+    expect(file.existsSync(), isTrue);
+    release.transfer!.complete(file);
+    await transfer;
+    expect(task.ready, isTrue);
+    task.installing = true;
+    expect(await task.clearPackages(caches), isFalse);
+    task.installing = false;
+    expect(await task.clearPackages(caches), isTrue);
+    expect(task.ready, isFalse);
+    expect(file.existsSync(), isFalse);
+    task.dispose();
   });
 
   test(

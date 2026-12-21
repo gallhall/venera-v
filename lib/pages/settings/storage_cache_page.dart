@@ -12,6 +12,7 @@ import 'package:venera/foundation/video_cache.dart';
 import 'package:venera/network/download.dart';
 import 'package:venera/network/download_queue.dart';
 import 'package:venera/pages/downloading_page.dart';
+import 'settings_page.dart' show updateTask;
 import 'package:venera/pages/local_comics_page.dart';
 import 'package:venera/utils/io.dart';
 import 'package:venera/utils/translations.dart';
@@ -115,7 +116,14 @@ class _StorageCachePageState extends State<StorageCachePage> {
     try {
       for (var cache in targets) {
         try {
-          await cache.clear();
+          if (cache == caches.updatePackages && targets.length == 1) {
+            if (!await updateTask.clearPackages(caches)) {
+              if (mounted) context.showMessage(message: 'Update in progress'.tl);
+              return;
+            }
+          } else {
+            await cache.clear();
+          }
         } catch (e) {
           if (mounted) {
             context.showMessage(message: e.toString());

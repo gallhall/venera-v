@@ -10,6 +10,7 @@ import 'package:venera/foundation/log.dart';
 import 'package:venera/network/images.dart';
 import 'package:venera/utils/ugoira.dart';
 import '../history.dart';
+import 'cover_recovery.dart';
 import 'base_image_provider.dart';
 import 'history_image_provider.dart' as image_provider;
 
@@ -24,9 +25,6 @@ class HistoryImageProvider
 
   @override
   bool get validateFirstFrame => true;
-
-  static final _recoveries =
-      <(int, String, String), Future<(String, Uint8List)?>>{};
 
   // A cold start may resolve a whole row of full-resolution covers together.
   // Keep their aspect ratio and original disk bytes, including for offline use.
@@ -64,13 +62,7 @@ class HistoryImageProvider
         rethrow;
       }
       checkStop();
-      final key = (history.type.value, history.id, expired);
-      final result = await _recoveries.putIfAbsent(
-        key,
-        () => _recover(expired).whenComplete(() {
-          _recoveries.remove(key);
-        }),
-      );
+      final result = await _recover(expired);
       checkStop();
       // Propagate the original 410 on failure so the normal retry loop stops.
       if (result == null) rethrow;
@@ -86,21 +78,8 @@ class HistoryImageProvider
     }
   }
 
-  Future<(String, Uint8List)?> _recover(String expired) async {
-    try {
-      final loadInfo = history.type.comicSource?.loadComicInfo;
-      if (loadInfo == null) return null;
-      final details = await loadInfo(history.id);
-      if (details.error) return null;
-      final url = details.data.cover.trim();
-      if (url == expired || !url.contains('/')) return null;
-      final bytes = await downloadCover(url);
-      if (bytes.isNotEmpty) return (url, bytes);
-    } catch (e, s) {
-      Log.error('History cover', e, s);
-    }
-    return null;
-  }
+  Future<(String, Uint8List)?> _recover(String expired) =>
+      CoverRecovery.refresh(history.type, history.id, expired, downloadCover);
 
   @override
   Future<Uint8List> load(chunkEvents, checkStop) async {

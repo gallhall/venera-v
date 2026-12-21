@@ -29,6 +29,7 @@ class _Cover extends StatelessWidget {
         null,
         null,
       ),
+      preferLocal: true,
     );
     final placeholder = ColoredBox(
       color: context.colorScheme.surfaceContainerHighest,

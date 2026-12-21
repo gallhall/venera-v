@@ -143,6 +143,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
           url,
           sourceKey: widget.sourceKey,
           cid: widget.id,
+          recoverCover: true,
         );
       }
     }
@@ -431,6 +432,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
                             sourceCoverUrl,
                             sourceKey: comic.sourceKey,
                             cid: comic.id,
+                            recoverCover: true,
                           ),
                     fallback: bangumiCoverUrl.isEmpty
                         ? null
@@ -815,6 +817,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
   CachedImageProvider get coverImage => CachedImageProvider(
     coverUrl,
     sourceKey: coverUrl == bangumiCoverUrl ? null : comic.sourceKey,
+    recoverCover: true,
     cid: coverUrl == bangumiCoverUrl ? null : comic.id,
   );
 

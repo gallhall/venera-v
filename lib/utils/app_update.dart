@@ -11,6 +11,9 @@ import 'package:yaml/yaml.dart';
 
 import 'io.dart';
 import 'update_download.dart';
+import 'update_package_cache.dart';
+
+export 'update_package_cache.dart' show compareVersion;
 export 'update_download.dart'
     show
         UpdateSource,
@@ -274,7 +277,7 @@ class AppUpdate {
       );
       final asset = selectAsset(release, names);
       if (asset == null) return null;
-      final cached = File(p.join(App.cachePath, 'app_updates', asset.name));
+      final cached = File(p.join(App.cachePath, UpdatePackageCache.folder, asset.name));
       if (!await cached.exists() || !await asset.matches(cached)) return null;
       return (file: cached, digest: asset._sha256);
     } finally {
@@ -301,7 +304,7 @@ class AppUpdate {
       if (asset == null) return null;
       onDigest?.call(asset._sha256);
 
-      final cache = Directory(p.join(App.cachePath, 'app_updates'));
+      final cache = Directory(p.join(App.cachePath, UpdatePackageCache.folder));
       await cache.create(recursive: true);
       final destination = File(p.join(cache.path, asset.name));
       if (await destination.exists() && await asset.matches(destination)) {
@@ -333,36 +336,10 @@ class AppUpdate {
           changed: onSource ?? (_) {},
         );
         if (cancelToken.cancelError case final error?) throw error;
-        final installer = await file.rename(destination.path);
-        await _expirePreviousPackages(cache, installer);
-        return installer;
+        return file.rename(destination.path);
       });
     } finally {
       client.close();
-    }
-  }
-
-  static Future<void> _expirePreviousPackages(
-    Directory cache,
-    File installer,
-  ) async {
-    final cutoff = DateTime.now().subtract(const Duration(days: 1));
-    try {
-      await for (final entry in cache.list(followLinks: false)) {
-        if (entry is File &&
-            entry.path != installer.path &&
-            (await entry.stat()).modified.isBefore(cutoff)) {
-          await entry.deleteIgnoreError();
-        } else if (entry is Directory &&
-            p.basename(entry.path).startsWith('portable-') &&
-            (await entry.stat()).modified.isBefore(cutoff) &&
-            await File(p.join(entry.path, 'portable-update.exe')).exists()) {
-          // The detached helper cannot remove its own executable on Windows.
-          await entry.deleteIgnoreError(recursive: true);
-        }
-      }
-    } on FileSystemException {
-      // A cache cleanup failure does not affect the verified installer.
     }
   }
 }
@@ -381,20 +358,3 @@ class AppUpdateAsset {
 }
 
 const appUpdateChannel = MethodChannel('venera/app_update');
-
-/// return true if version1 > version2
-bool compareVersion(String version1, String version2) {
-  var v1 = version1.split(".");
-  var v2 = version2.split(".");
-  for (var i = 0; i < v1.length || i < v2.length; i++) {
-    var a = i < v1.length ? int.tryParse(v1[i]) ?? 0 : 0;
-    var b = i < v2.length ? int.tryParse(v2[i]) ?? 0 : 0;
-    if (a > b) {
-      return true;
-    }
-    if (a < b) {
-      return false;
-    }
-  }
-  return false;
-}
