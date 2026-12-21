@@ -201,6 +201,12 @@ void main() {
       ),
     ),
   );
+  testWidgets('cards can be removed without starting a drag', (tester) async {
+    await tester.pumpWidget(cards());
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a second touch cannot cancel the moving card', (tester) async {
     await tester.pumpWidget(cards());
     final first = await tester.startGesture(const Offset(42, 225));

@@ -21,7 +21,14 @@ class AppReorderCards extends StatefulWidget {
 class _AppReorderCardsState extends State<AppReorderCards>
     with SingleTickerProviderStateMixin {
   final _keys = <Key, GlobalKey>{};
-  late final _lift = AnimationController(vsync: this);
+  late final AnimationController _lift;
+
+  @override
+  void initState() {
+    super.initState();
+    _lift = AnimationController(vsync: this);
+  }
+
   late List<Rect> _bounds;
   late Offset _pointer;
   late double _anchor;
