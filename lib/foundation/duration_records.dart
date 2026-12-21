@@ -219,6 +219,19 @@ class DurationRecords with ChangeNotifier {
     return computeStats(records, kind: kind, range: range, now: now);
   }
 
+  /// Keep list and calendar queries bounded even for long histories.
+  List<DurationRecord> period(StatsRange range, DateTime anchor) {
+    final db = _db;
+    if (db == null) return const [];
+    final first = rangeStart(range, anchor);
+    if (first == null) return all();
+    return db.select(
+      'select * from duration_records where start >= ? and start < ? order by start',
+      [shiftPeriod(range, first, -1).millisecondsSinceEpoch,
+       shiftPeriod(range, first, 1).millisecondsSinceEpoch],
+    ).map(DurationRecord.fromRow).toList();
+  }
+
   /// Every record, oldest first.
   @visibleForTesting
   List<DurationRecord> all() {

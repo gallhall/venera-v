@@ -64,7 +64,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     final chips = find.byType(AppChoiceChip);
-    expect(chips, findsNWidgets(6));
+    expect(chips, findsNWidgets(8));
     await tester.tap(chips.at(1));
     await tester.pumpAndSettle();
     await tester.ensureVisible(chips.last);
