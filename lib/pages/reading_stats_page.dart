@@ -25,8 +25,16 @@ class ReadingStatsPage extends StatefulWidget {
 }
 
 class _ReadingStatsPageState extends State<ReadingStatsPage> {
-  DurationKind? kind;
-  StatsRange range = StatsRange.month;
+  static const _kindKey = 'readingStatsKind';
+  static const _rangeKey = 'readingStatsRange';
+
+  DurationKind? kind = DurationKind.values
+      .where((value) => value.name == appdata.implicitData[_kindKey])
+      .firstOrNull;
+  StatsRange range = StatsRange.values.firstWhere(
+    (value) => value.name == appdata.implicitData[_rangeKey],
+    orElse: () => StatsRange.month,
+  );
   StatsOrder order = StatsOrder.time;
   DateTime? selected;
   late DateTime now;
@@ -139,6 +147,10 @@ class _ReadingStatsPageState extends State<ReadingStatsPage> {
           selected: checked,
           onSelected: (_) {
             change();
+            // Keep the filters local. A new visit starts at the current date.
+            appdata.implicitData[_kindKey] = kind?.name ?? 'overview';
+            appdata.implicitData[_rangeKey] = range.name;
+            if (App.isInitialized) appdata.writeImplicitData();
             reload();
           },
         );
