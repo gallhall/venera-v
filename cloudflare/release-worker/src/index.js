@@ -3,12 +3,36 @@ const RELEASE_PATH_RE = /^\/releases\/download\/(v\d+\.\d+\.\d+)\/([^/]+)$/;
 const ASSET_NAME_RE = /^[A-Za-z0-9_.+-]+$/;
 const USER_AGENT = 'venera-v-release-mirror';
 
+const SOURCE_HOST = 'sources.ggmorning.top';
+const SOURCE_REPO = 'gallhall/venerav-configs';
+const SOURCE_FILE = /^\/sources\/([0-9a-f]{40})\/([a-zA-Z0-9_-]+\.js|animeko_bt\.json)$/;
+
+function resolveSource(pathname) {
+  if (pathname === '/sources/index.json') {
+    return {
+      url: `https://github.com/${SOURCE_REPO}/releases/download/source-index/index.json`,
+      name: 'index.json',
+      cacheControl: 'no-store',
+    };
+  }
+  const match = SOURCE_FILE.exec(pathname);
+  if (!match) return null;
+  const [, revision, name] = match;
+  return {
+    url: `https://raw.githubusercontent.com/${SOURCE_REPO}/${revision}/${name}`,
+    name,
+    cacheTtl: 31536000,
+    cacheControl: 'public, max-age=31536000, immutable',
+  };
+}
+
 const CONTENT_TYPES = {
   '.apk': 'application/vnd.android.package-archive',
   '.deb': 'application/vnd.debian.binary-package',
   '.dmg': 'application/x-apple-diskimage',
   '.exe': 'application/vnd.microsoft.portable-executable',
   '.ipa': 'application/octet-stream',
+  '.js': 'text/plain; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.zip': 'application/zip',
   '.zst': 'application/zstd',
@@ -83,7 +107,7 @@ function buildResponseHeaders(upstream, target) {
     if (value) headers.set(name, value);
   }
   if (upstream.status === 200 || upstream.status === 206 || upstream.status === 304) {
-    if (target.name.endsWith('.json') || !headers.has('Content-Type')) {
+    if (!target.attachment || !headers.has('Content-Type')) {
       headers.set('Content-Type', contentTypeFor(target.name));
     }
     if (!headers.has('Accept-Ranges')) {
@@ -110,9 +134,10 @@ export default {
     }
 
     const url = new URL(request.url);
-    const target = resolveUpstream(url.pathname);
-    // Keep installer traffic on the custom domain with its zone protections.
-    if (!target || (url.hostname.endsWith('.workers.dev') && target.attachment)) {
+    const dev = url.hostname.endsWith('.workers.dev');
+    const source = url.hostname === SOURCE_HOST || (dev && url.pathname.startsWith('/sources/'));
+    const target = source ? resolveSource(url.pathname) : resolveUpstream(url.pathname);
+    if (!target || (dev && target.attachment)) {
       return new Response('Not Found', { status: 404 });
     }
 
@@ -122,7 +147,7 @@ export default {
       request.headers.has('If-Modified-Since');
 
     // Normalize cache key without query strings so ?random=... cannot bypass cache.
-    const cache = target.attachment && typeof caches !== 'undefined' ? caches.default : null;
+    const cache = target.cacheTtl && typeof caches !== 'undefined' ? caches.default : null;
     const cacheKey = new Request(`${url.origin}${url.pathname}`, {
       method: 'GET',
     });
@@ -138,8 +163,13 @@ export default {
       method: request.method,
       headers: buildUpstreamHeaders(request),
       redirect: 'follow',
-      ...(target.attachment
-        ? { cf: { cacheEverything: true, cacheTtl: target.cacheTtl } }
+      ...(target.cacheTtl
+        ? { cf: {
+            cacheEverything: true,
+            ...(source
+              ? { cacheTtlByStatus: { 200: target.cacheTtl, '400-599': -1 } }
+              : { cacheTtl: target.cacheTtl }),
+          } }
         : { cache: 'no-store' }),
     });
 
