@@ -5,5 +5,6 @@ workers_dev = true
 preview_urls = false
 
 routes = [
+  { pattern = "sources.ggmorning.top", custom_domain = true },
   { pattern = "github.ggmorning.top", custom_domain = true }
 ]

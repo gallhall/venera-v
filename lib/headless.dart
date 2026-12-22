@@ -84,6 +84,7 @@ Future<void> runHeadlessMode(List<String> args) async {
               'errors': 0,
             }
           });
+          final batch = SourceUpdateBatch();
           for (var key in updates.keys) {
             var source = ComicSource.find(key);
             if (source != null) {
@@ -99,7 +100,7 @@ Future<void> runHeadlessMode(List<String> args) async {
                 }
               };
               try {
-                if (await SourceInstallation.update(source)) updated++;
+                if (await batch.update(source)) updated++;
                 cliPrint({
                   'status': 'running',
                   'message': 'Progress',

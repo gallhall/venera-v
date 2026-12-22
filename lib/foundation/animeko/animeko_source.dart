@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:venera/foundation/source_repository.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/bangumi/release_lines.dart';
@@ -193,12 +194,13 @@ abstract final class AnimekoSource {
   static const btSubscriptionUrl = 'https://sub.creamycake.org/v1/bt1.json';
 
   /// More BT/RSS sites, kept with venera-v's own sources.
-  static const extraBtSubscriptionUrl =
-      'https://cdn.jsdelivr.net/gh/gallhall/venerav-configs@main/'
-      'animeko_bt.json';
+  static const extraBtSubscriptionUrl = SourceRepository.btUrl;
 
   static Future<List<AnimekoSourceConfig>> loadSubscription(String url) async {
     Future<List<AnimekoSourceConfig>> load(String url) async {
+      if (SourceRepository.isBt(url)) {
+        return AnimekoSourceConfig.parse(await const SourceRepository().bt(), url);
+      }
       var response = await AppDio().get<String>(
         url,
         options: Options(

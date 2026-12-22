@@ -8,7 +8,14 @@
 - `GET /update.json`：直接读取 GitHub 最新正式版的 `update.json` 附件，跳过 Worker 缓存并返回 `Cache-Control: no-store`
 - 其他路径（包括 `/`）一律返回 `404`（非 `GET`/`HEAD` 返回 `405`），不会跳转网页，也不会变成通用 GitHub 代理。
 
-`workers.dev` 仅提供 `/update.json`，不能下载安装包。自定义域名继续使用站点防护并支持清单和安装包。两个入口共用同一份 Worker 代码。
+`github.ggmorning.top` 继续使用站点防护并支持应用更新清单和安装包。`workers.dev` 支持应用更新清单和以下源仓库路径，不能下载安装包。
+
+## 源仓库
+
+`sources.ggmorning.top` 仅提供以下路径，GitHub 上游固定为 `gallhall/venerav-configs`。
+
+- `/sources/index.json` 读取 `source-index` 预发布附件，不缓存。源仓库工作流在 main 变更和上游同步后生成索引。
+- `/sources/<40 位提交号>/<文件名>.js` 和同目录的 `animeko_bt.json` 按提交号长期缓存。客户端用索引中的 SHA-256 核对脚本。
 
 ## GitHub Actions 变量
 

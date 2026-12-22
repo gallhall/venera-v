@@ -130,3 +130,29 @@ test('does not cache upstream errors and returns 404 for root', async () => {
   const root = await worker.fetch(new Request('https://github.ggmorning.top/'), {}, {});
   assert.equal(root.status, 404);
 });
+
+test('isolates source traffic and only caches commit-pinned files', async () => {
+  const rev = 'a'.repeat(40);
+  const request = (host, path) => worker.fetch(new Request(`https://${host}/${path}`), {}, {});
+  const host = 'sources.ggmorning.top';
+  const hits = [];
+  globalThis.fetch = async (url, options) => {
+    hits.push([url, options]);
+    return new Response('ok');
+  };
+  for (const path of ['sources/main/a.js', 'sources/bad.js', 'sources/' + rev + '/x%2Fy.js',
+                      'update.json', 'releases/download/v3.7.2/file.apk']) {
+    assert.equal((await request(host, path)).status, 404);
+  }
+  assert.equal((await request('github.ggmorning.top', 'sources/index.json')).status, 404);
+  assert.equal(hits.length, 0);
+  const index = await request(host, 'sources/index.json');
+  assert.equal(index.headers.get('Cache-Control'), 'no-store');
+  assert.equal(hits[0][0], 'https://github.com/gallhall/venerav-configs/releases/download/source-index/index.json');
+  assert.equal(hits[0][1].cache, 'no-store');
+  const script = await request('example.workers.dev', `sources/${rev}/a.js`);
+  assert.match(script.headers.get('Cache-Control'), /immutable/);
+  assert.equal(hits[1][0], `https://raw.githubusercontent.com/gallhall/venerav-configs/${rev}/a.js`);
+  assert.equal(hits[1][1].cf.cacheTtlByStatus[200], 31536000);
+  assert.equal((await request(host, `sources/${rev}/animeko_bt.json`)).status, 200);
+});
