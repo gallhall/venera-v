@@ -102,6 +102,7 @@ test('blocks traversal, arbitrary paths, and non-GET methods', async () => {
   };
   for (const url of [
     'https://github.ggmorning.top/releases/download/v3.6.4/..%2Fsecret',
+    'https://mirror.example.workers.dev/releases/download/v3.6.4/file.apk',
     'https://github.ggmorning.top/other/repo/releases/download/v1.0.0/a.apk',
     'https://github.ggmorning.top/releases/download/latest/file.apk',
   ]) {

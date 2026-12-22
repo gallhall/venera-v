@@ -8,6 +8,8 @@
 - `GET /update.json`：直接读取 GitHub 最新正式版的 `update.json` 附件，跳过 Worker 缓存并返回 `Cache-Control: no-store`
 - 其他路径（包括 `/`）一律返回 `404`（非 `GET`/`HEAD` 返回 `405`），不会跳转网页，也不会变成通用 GitHub 代理。
 
+`workers.dev` 仅提供 `/update.json`，不能下载安装包。自定义域名继续使用站点防护并支持清单和安装包。两个入口共用同一份 Worker 代码。
+
 ## GitHub Actions 变量
 
 在仓库 **Settings → Secrets and variables → Actions → Variables** 添加：
@@ -15,8 +17,13 @@
 | 名称 | 值 |
 |---|---|
 | `UPDATE_MIRROR_URL` | `https://github.ggmorning.top` |
+| `UPDATE_METADATA_URL` | Worker 的 HTTPS 地址（不含路径或末尾斜杠），供客户端并行检查和构建机验证，未配置时构建机验证自定义域名 |
 
 > Gitee 镜像只同步纯文本发行说明与 GitHub 仓库下载链接，不再上传安装包。
+
+正式版的 11 个安装包上传完成后，发布任务校验包名、下载地址、大小和 SHA-256，再附加只包含安装包的 `update.json`。同标签重跑时复用相同清单，内容不一致时停止，避免覆盖。仓库根目录的副本继续供旧客户端使用。
+
+可在 GitHub Actions 的 Build ALL 中选择 `verify-updates`。该任务从构建机比对最新正式版 API、清单附件和已配置的镜像，不重新打包、上传或刷新缓存。
 
 ## 部署 / 更新 Worker
 

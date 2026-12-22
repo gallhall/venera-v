@@ -69,6 +69,7 @@ permissions:
 
 env:
   UPDATE_MIRROR_URL: ${{ vars.UPDATE_MIRROR_URL }}
+  UPDATE_METADATA_URL: ${{ vars.UPDATE_METADATA_URL }}
   GITEE_REPO: ${{ vars.GITEE_REPO }}
 
 jobs:
@@ -630,7 +631,7 @@ jobs:
           if not published:
               raise SystemExit("Incomplete release")
           verify_sources(os.environ["GITHUB_REPOSITORY"], tag, published,
-                         os.environ["UPDATE_MIRROR_URL"], legacy=False)
+                         os.environ["UPDATE_METADATA_URL"] or os.environ["UPDATE_MIRROR_URL"], legacy=False)
           PY
 
   Refresh_Update_Metadata:

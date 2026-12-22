@@ -55,6 +55,15 @@ class MetadataVerificationTest(unittest.TestCase):
         self.release["assets"] = self.release["assets"][1:4]
         self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
 
+    def test_rejects_an_unrelated_asset_or_download_origin(self):
+        entry = self.release["assets"][0]
+        url = entry["browser_download_url"]
+        entry["browser_download_url"] = url.replace("github.com", "other.example")
+        self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
+        entry["browser_download_url"] = url
+        entry["name"] = "other.zip"
+        self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
+
     def test_release_attachment_is_not_an_installer(self):
         self.release["assets"].append({"name": "update.json"})
         self.assertEqual(refresh.manifest(json.dumps(self.release), self.tag), self.expected)

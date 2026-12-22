@@ -56,12 +56,14 @@ class MasterUpdate(Enum):
 
 class Budget:
     def __init__(self, seconds=MAX_SECONDS):
+        self.seconds = seconds
         self.deadline = time.monotonic() + seconds
 
     def remaining(self):
         seconds = self.deadline - time.monotonic()
         if seconds <= 0:
-            raise DeadlineExceeded("verification deadline reached")
+            duration = f"{self.seconds // 60}-minute" if self.seconds % 60 == 0 else f"{self.seconds}-second"
+            raise DeadlineExceeded(f"{duration} verification deadline reached")
         return seconds
 
     def sleep(self, seconds):
@@ -342,11 +344,16 @@ def verify_sources(repository, tag, published, mirror, *, legacy=True):
         if not pending:
             break
 
+    if legacy:
+        try:
+            refresh_legacy_manifest(repository, tag, published)
+        except DeadlineExceeded as error:
+            print(f"::warning::Legacy update.json refresh failed: {error}")
     if pending:
         raise RefreshError("Update endpoints not synchronized: " + ", ".join(pending))
-    if not legacy:
-        return
 
+
+def refresh_legacy_manifest(repository, tag, published):
     budget = Budget(seconds=180)
     path = f"/gh/{repository}@master/update.json"
     upstream = f"https://raw.githubusercontent.com/{repository}/master/update.json"
@@ -412,7 +419,7 @@ def main():
             if args.metadata:
                 verify_sources(
                     args.repository, args.tag, published,
-                    os.environ.get("UPDATE_MIRROR_URL", ""),
+                    os.environ.get("UPDATE_METADATA_URL") or os.environ.get("UPDATE_MIRROR_URL", ""),
                 )
     except (RefreshError, ValueError) as error:
         parser.exit(

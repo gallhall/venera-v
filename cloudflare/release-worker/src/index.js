@@ -111,7 +111,8 @@ export default {
 
     const url = new URL(request.url);
     const target = resolveUpstream(url.pathname);
-    if (!target) {
+    // Keep installer traffic on the custom domain with its zone protections.
+    if (!target || (url.hostname.endsWith('.workers.dev') && target.attachment)) {
       return new Response('Not Found', { status: 404 });
     }
 

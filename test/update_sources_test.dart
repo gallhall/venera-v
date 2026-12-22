@@ -117,14 +117,35 @@ void main() {
     },
   );
 
-  test('Release attachment works alone despite an invalid response and an outage', () async {
-    responses = {'mirror.example': '<html>', cdn: release('3.7.0')};
-    expect((await check())?.version, '3.7.0');
-    expect(
-      requests.singleWhere((r) => r.uri.host == cdn).uri.path,
-      '/gallhall/venera-v/releases/latest/download/update.json',
-    );
-  });
+  test(
+    'Release attachment works alone despite an invalid response and an outage',
+    () async {
+      responses = {'mirror.example': '<html>', cdn: release('3.7.0')};
+      expect((await check())?.version, '3.7.0');
+      expect(
+        requests.singleWhere((r) => r.uri.host == cdn).uri.path,
+        '/gallhall/venera-v/releases/latest/download/update.json',
+      );
+    },
+  );
+
+  test(
+    'metadata-only Worker works when the custom domain is challenged',
+    () async {
+      responses = {
+        'mirror.example': '<html>',
+        'app.example.workers.dev': release('3.7.1'),
+      };
+      final result = await AppUpdate.checkSources(
+        client,
+        '3.7.0',
+        mirror: mirror,
+        metadataOrigin: 'https://app.example.workers.dev',
+      );
+      expect(result?.version, '3.7.1');
+      expect(requests, hasLength(4));
+    },
+  );
 
   test('only a complete current version means no update', () async {
     for (final data in [null, '[]', release('3.6.8')]) {
