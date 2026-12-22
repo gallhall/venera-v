@@ -730,7 +730,7 @@ class ComicSourceParser {
           map,
           element["label"],
           element['type'] ?? 'select',
-          element['default'] == null ? null : jsonEncode(element['default']),
+          SearchOptions.encodeDefault(element['default']),
         ),
       );
     }

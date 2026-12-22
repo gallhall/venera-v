@@ -268,9 +268,6 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
 
   @override
   Widget build(BuildContext context) {
-    if (error != null && error!.startsWith("CloudflareException")) {
-      error = "Cloudflare verification required".tl;
-    }
     super.build(context);
     void showMore() {
       context.to(
@@ -308,38 +305,16 @@ class _SliverSearchResultState extends State<_SliverSearchResult>
               ),
             )
           : error != null
-          ? Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  Icon(
-                    PhosphorIconsRegular.warningCircle,
-                    color: context.colorScheme.error,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      error!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: ts.s14.copyWith(
-                        color: context.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: () {
-                      setState(() {
-                        error = null;
-                        isLoading = true;
-                      });
-                      load();
-                    },
-                    child: Text("Retry".tl),
-                  ),
-                ],
-              ),
+          ? AppErrorView.inline(
+              message: error!,
+              retry: () {
+                if (!mounted || isLoading) return;
+                setState(() {
+                  error = null;
+                  isLoading = true;
+                });
+                load();
+              },
             )
           : comics == null || comics!.isEmpty
           ? AppEmptyView.inline("No search results found".tl)
