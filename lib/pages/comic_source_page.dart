@@ -312,22 +312,14 @@ class _BodyState extends State<_Body> {
         await Process.run("code", [source.filePath], runInShell: true);
         await showDialog(
           context: App.rootContext,
-          builder: (context) => ContentDialog(
-            title: "Reload Configs".tl,
-            content: const SizedBox.shrink(),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text("Cancel".tl),
-              ),
-              FilledButton(
-                onPressed: () async {
-                  await ComicSourceManager().reload();
-                  App.forceRebuild();
-                },
-                child: Text("Continue".tl),
-              ),
-            ],
+          barrierDismissible: false,
+          builder: (dialogContext) => _ReloadConfigsDialog(
+            onReload: () async {
+              await ComicSourceManager().reload();
+            },
+            onCompleted: () {
+              if (mounted) App.forceRebuild();
+            },
           ),
         );
         return;
@@ -338,7 +330,7 @@ class _BodyState extends State<_Body> {
     context.to(
       () => _EditFilePage(source.filePath, () async {
         await ComicSourceManager().reload();
-        setState(() {});
+        if (mounted) setState(() {});
       }),
     );
   }
@@ -677,6 +669,76 @@ class _ComicSourceListState extends State<_ComicSourceList> {
           perform: () => install(item, repoUrl),
         );
       }).toList(),
+    );
+  }
+}
+
+class _ReloadConfigsDialog extends StatefulWidget {
+  const _ReloadConfigsDialog({
+    required this.onReload,
+    required this.onCompleted,
+  });
+
+  final Future<void> Function() onReload;
+  final VoidCallback onCompleted;
+
+  @override
+  State<_ReloadConfigsDialog> createState() => _ReloadConfigsDialogState();
+}
+
+class _ReloadConfigsDialogState extends State<_ReloadConfigsDialog> {
+  bool _reloading = false;
+  String? _error;
+
+  Future<void> _submit() async {
+    if (_reloading) return;
+    setState(() {
+      _reloading = true;
+      _error = null;
+    });
+    try {
+      await widget.onReload();
+      if (!mounted) return;
+      Navigator.pop(context);
+      widget.onCompleted();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _reloading = false;
+        _error = friendlyError(error.toString(), cause: error).summary;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ContentDialog(
+      title: "Reload Configs".tl,
+      content: _error == null
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                _error!,
+                style: TextStyle(color: context.colorScheme.error),
+              ),
+            ),
+      actions: [
+        TextButton(
+          onPressed: _reloading ? null : () => Navigator.pop(context),
+          child: Text("Cancel".tl),
+        ),
+        FilledButton(
+          onPressed: _reloading ? null : _submit,
+          child: _reloading
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text("Continue".tl),
+        ),
+      ],
     );
   }
 }
