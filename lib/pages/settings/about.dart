@@ -9,6 +9,26 @@ class AboutSettings extends StatefulWidget {
 
 class _AboutSettingsState extends State<AboutSettings> {
   bool isCheckingUpdate = false;
+  bool _hasUpdateTask = updateTask.update != null;
+
+  @override
+  void initState() {
+    super.initState();
+    updateTask.addListener(_syncTaskVisibility);
+  }
+
+  void _syncTaskVisibility() {
+    final visible = updateTask.update != null;
+    if (_hasUpdateTask != visible) {
+      setState(() => _hasUpdateTask = visible);
+    }
+  }
+
+  @override
+  void dispose() {
+    updateTask.removeListener(_syncTaskVisibility);
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -81,7 +101,7 @@ class _AboutSettingsState extends State<AboutSettings> {
                   ),
                 ).minimumHeight(32),
               ),
-              const UpdateTaskCard(),
+              if (_hasUpdateTask) const UpdateTaskCard(),
               if (validMirror(mirrorBaseUrl))
                 _SelectSetting(
                   item: _Item.updateSource,

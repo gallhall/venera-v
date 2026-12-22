@@ -61,6 +61,38 @@ void main() {
     appdata.settings['language'] = 'en-US';
   });
 
+  testWidgets('About separates only visible update rows', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MaterialApp(home: AboutSettings()));
+    await tester.pumpAndSettle();
+
+    final dividers = find.byType(Divider);
+    void checkSpacing() {
+      final lines = List.generate(
+        dividers.evaluate().length,
+        (i) => tester.getRect(dividers.at(i)),
+      );
+      for (var i = 1; i < lines.length; i++) {
+        expect(lines[i].top, greaterThan(lines[i - 1].bottom));
+      }
+    }
+
+    checkSpacing();
+    final idleCount = dividers.evaluate().length;
+    final release = _Update()..transfer = Completer<File?>();
+    final download = updateTask.start(release, ['package']);
+    await tester.pump();
+    expect(dividers, findsNWidgets(idleCount + 1));
+    checkSpacing();
+    updateTask.clear();
+    release.transfer!.complete(null);
+    await download;
+    await tester.pumpAndSettle();
+    expect(dividers, findsNWidgets(idleCount));
+    checkSpacing();
+  });
+
   test('manual clearing respects transfers and resets a ready task', () async {
     final root = await Directory.systemTemp.createTemp('update-task-cache-');
     addTearDown(() => root.delete(recursive: true));
