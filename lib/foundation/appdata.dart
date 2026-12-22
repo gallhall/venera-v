@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
+import 'package:venera/foundation/source_repository.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/reader_settings.dart';
@@ -498,5 +499,4 @@ async function processImage(image, cid, eid, page, sourceKey) {
 }
 ''';
 
-const defaultSourceListUrl =
-    "https://cdn.jsdelivr.net/gh/gallhall/venerav-configs@main/index.json";
+const defaultSourceListUrl = SourceRepository.indexUrl;

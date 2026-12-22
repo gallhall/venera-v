@@ -1,3 +1,4 @@
+import 'package:venera/foundation/source_repository.dart';
 import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'dart:async';
 import 'dart:io' show Platform;
@@ -136,8 +137,8 @@ void _checkOldConfigs() {
   // Old defaults: venera on git.nyne.dev, then venera on jsdelivr. The list
   // of venera-v has the sources of venera too.
   if (sourceListUrl.contains("git.nyne.dev") ||
-      sourceListUrl ==
-          "https://cdn.jsdelivr.net/gh/venera-app/venera-configs@main/index.json") {
+      (sourceListUrl != defaultSourceListUrl &&
+          SourceRepository.isDefault(sourceListUrl))) {
     appdata.settings['comicSourceListUrl'] = defaultSourceListUrl;
     appdata.saveData(false);
   }

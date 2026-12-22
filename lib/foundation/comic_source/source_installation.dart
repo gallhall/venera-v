@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:venera/foundation/source_repository.dart';
 import 'package:venera/foundation/animeko/animeko_source.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -11,6 +12,15 @@ import 'package:venera/utils/io.dart';
 import 'package:venera/utils/translations.dart';
 
 import 'comic_source.dart';
+
+/// Pin a single index for the lifetime of an Update All operation.
+class SourceUpdateBatch {
+  final String indexUrl = appdata.settings['comicSourceListUrl'] as String;
+  late final entries = SourceInstallation.loadRepoEntries(indexUrl);
+
+  Future<bool> update(ComicSource source) =>
+      SourceInstallation.update(source, batch: this);
+}
 
 /// Prepares source files before publishing them to the installed source list.
 abstract final class SourceInstallation {
@@ -27,6 +37,9 @@ abstract final class SourceInstallation {
   }
 
   static Future<String> download(String url, {CancelToken? cancelToken}) async {
+    if (SourceRepository.isBt(url)) {
+      return const SourceRepository().bt(cancelToken: cancelToken);
+    }
     if (!url.isURL) throw Exception('Invalid url config'.tl);
     final response = await AppDio().get<String>(
       url,
@@ -81,17 +94,27 @@ abstract final class SourceInstallation {
   static Future<bool> update(
     ComicSource source, {
     CancelToken? cancelToken,
+    SourceUpdateBatch? batch,
     String? repositoryUrl,
+    Map<String, dynamic>? repositoryEntry,
   }) async {
     if (!identical(ComicSource.find(source.key), source)) return false;
-    final fromRepository =
-        !source.isSubscriptionSource && source.url.trim().isEmpty;
-    final url = source.isAnimeko
-        ? _subscriptionUrl(source)
-        : fromRepository
-        ? repositoryUrl ?? await _findRepositoryUpdate(source, cancelToken)
-        : source.url;
-    final contents = await download(url, cancelToken: cancelToken);
+    final indexUrl = repositoryUrl ??
+        batch?.indexUrl ??
+        appdata.settings['comicSourceListUrl'] as String;
+    final fromRepository = !source.isSubscriptionSource &&
+        (source.url.trim().isEmpty ||
+            (SourceRepository.isDefault(indexUrl) &&
+                SourceRepository.isLegacyScript(source.url.trim())));
+    final url = source.isAnimeko ? _subscriptionUrl(source) : source.url;
+    final contents = fromRepository
+        ? await downloadEntry(
+            indexUrl,
+            repositoryEntry ??
+                await _findRepositoryUpdate(indexUrl, source, cancelToken, batch),
+            cancelToken: cancelToken,
+          )
+        : await download(url, cancelToken: cancelToken);
     return appdata.withDataWriteLock(() async {
       if (!identical(ComicSource.find(source.key), source) ||
           cancelToken?.isCancelled == true) {
@@ -146,17 +169,30 @@ abstract final class SourceInstallation {
     return Uri.parse(indexUrl).resolve(entry['fileName'] as String).toString();
   }
 
-  static Future<String> _findRepositoryUpdate(
+  static Future<String> downloadEntry(
+    String indexUrl,
+    Map<String, dynamic> entry, {
+    CancelToken? cancelToken,
+  }) {
+    if (SourceRepository.isDefault(indexUrl)) {
+      return const SourceRepository().script(entry, cancelToken: cancelToken);
+    }
+    return download(repositorySourceUrl(indexUrl, entry), cancelToken: cancelToken);
+  }
+
+  static Future<Map<String, dynamic>> _findRepositoryUpdate(
+    String indexUrl,
     ComicSource source,
     CancelToken? cancelToken,
+    SourceUpdateBatch? batch,
   ) async {
-    final indexUrl = appdata.settings['comicSourceListUrl'] as String;
-    final entries = await _loadRepoEntries(indexUrl, cancelToken: cancelToken);
+    final entries = await (batch?.entries ??
+        loadRepoEntries(indexUrl, cancelToken: cancelToken));
     final entry = entries
         .where((item) => item['key'] == source.key)
         .firstOrNull;
     if (entry == null) throw Exception('Invalid url config'.tl);
-    return repositorySourceUrl(indexUrl, entry);
+    return entry;
   }
 
   static String _subscriptionUrl(ComicSource source) {
@@ -285,17 +321,20 @@ abstract final class SourceInstallation {
     return checks.values.nonNulls.length;
   }
 
-  static Future<List<Map<String, dynamic>>> _loadRepoEntries(
+  static Future<List<Map<String, dynamic>>> loadRepoEntries(
     String url, {
     CancelToken? cancelToken,
   }) async {
+    if (SourceRepository.isDefault(url)) {
+      return const SourceRepository().index(cancelToken: cancelToken);
+    }
     final contents = await download(url, cancelToken: cancelToken);
     return (jsonDecode(contents) as List).cast<Map<String, dynamic>>();
   }
 
   static Future<Map<String, String>?> _repoVersions() =>
       _readVersions('Comic sources', () async {
-        final entries = await _loadRepoEntries(
+        final entries = await loadRepoEntries(
           appdata.settings['comicSourceListUrl'],
         );
         return {

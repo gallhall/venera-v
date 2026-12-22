@@ -592,12 +592,7 @@ class _ComicSourceListState extends State<_ComicSourceList> {
       error = null;
     });
     try {
-      var res = await AppDio().get<String>(url);
-      if (res.statusCode != 200) {
-        throw 'HTTP error @status'.tlParams({'status': res.statusCode ?? 0});
-      }
-      var list = (jsonDecode(res.data!) as List)
-          .map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      final list = await SourceInstallation.loadRepoEntries(url);
       if (mounted && current == generation) {
         setState(() {
           loadedUrl = url;
@@ -619,11 +614,15 @@ class _ComicSourceListState extends State<_ComicSourceList> {
     final installed = ComicSource.find(item['key'] as String);
     final url = SourceInstallation.repositorySourceUrl(repoUrl, item);
     if (installed != null) {
-      await SourceInstallation.update(installed, repositoryUrl: url);
+      await SourceInstallation.update(
+        installed,
+        repositoryUrl: repoUrl,
+        repositoryEntry: item,
+      );
       App.forceRebuild();
       return;
     }
-    final contents = await SourceInstallation.download(url);
+    final contents = await SourceInstallation.downloadEntry(repoUrl, item);
     await SourceInstallation.installFile(
       contents,
       Uri.parse(url).pathSegments.last,
@@ -824,9 +823,10 @@ class _CheckUpdatesButtonState extends State<_CheckUpdatesButton> {
       int total = ComicSourceManager().availableUpdates.length;
       try {
         var shouldUpdate = ComicSourceManager().availableUpdates.keys.toList();
+        final batch = SourceUpdateBatch();
         for (var key in shouldUpdate) {
           final source = ComicSource.find(key);
-          if (source != null) await SourceInstallation.update(source);
+          if (source != null) await batch.update(source);
           current++;
           loadingController.setProgress(current / total);
         }
