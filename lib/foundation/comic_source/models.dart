@@ -208,6 +208,14 @@ class ComicDetails with HistoryMixin {
 
   final int? likesCount;
 
+  /// The server count includes the viewer's initial like, if any.
+  int? displayedLikes(bool liked) {
+    final total = likesCount;
+    if (total == null) return null;
+    final count = total + (liked ? 1 : 0) - (isLiked == true ? 1 : 0);
+    return count < 0 ? 0 : count;
+  }
+
   final int? commentCount;
 
   final String? uploader;

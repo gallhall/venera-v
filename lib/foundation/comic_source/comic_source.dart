@@ -663,6 +663,10 @@ class SearchOptions {
 
   const SearchOptions(this.options, this.label, this.type, this.defaultVal);
 
+  // Single choices are already option keys. Multi-select uses a JSON list.
+  static String? encodeDefault(dynamic value) =>
+      value == null || value is String ? value : jsonEncode(value);
+
   String get defaultValue => defaultVal ?? options.keys.firstOrNull ?? "";
 }
 

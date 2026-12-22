@@ -513,9 +513,8 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
                     activeIcon: const Icon(PhosphorIconsFill.heart),
                     isActive: isLiked,
                     text:
-                        ((data!.likesCount != null)
-                                ? (data!.likesCount! + (isLiked ? 1 : 0))
-                                : (isLiked ? 'Liked'.tl : 'Like'.tl))
+                        (data!.displayedLikes(isLiked) ??
+                                (isLiked ? 'Liked'.tl : 'Like'.tl))
                             .toString(),
                     isLoading: isLiking,
                     onPressed: likeOrUnlike,
