@@ -13,7 +13,7 @@ export "widget_utils.dart";
 export "context.dart";
 
 class _App {
-  final version = "3.7.2";
+  final version = "3.7.3";
 
   bool get isAndroid => Platform.isAndroid;
 
