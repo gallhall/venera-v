@@ -76,6 +76,7 @@ class MyLogInterceptor implements Interceptor {
     var headers = response.headers.map.map((key, value) => MapEntry(
         key.toLowerCase(), value.length == 1 ? value.first : value.toString()));
     headers.remove("cookie");
+    headers.remove("x-mk-ctok");
     String content;
     if (response.data is List<int>) {
       try {
