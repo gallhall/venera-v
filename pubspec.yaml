@@ -2,7 +2,7 @@ name: venera
 description: "A comic app."
 publish_to: 'none'
 
-version: 3.7.3+373
+version: 3.7.4+374
 
 environment:
   sdk: '>=3.8.0 <4.0.0'
