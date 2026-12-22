@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:venera/foundation/source_repository.dart';
 import 'package:venera/foundation/animeko/animeko_source.dart';
 import 'package:venera/foundation/app.dart';
@@ -253,7 +254,7 @@ abstract final class SourceInstallation {
       staged.renameSync(file.path);
       activate?.call();
       if (replacing == null) {
-        _includePages(source);
+        includePages(source);
         manager.add(source);
       } else {
         source.data = replacing.data;
@@ -344,6 +345,101 @@ abstract final class SourceInstallation {
         };
       });
 
+  /// Removes deleted sources' pages from active lists and saved layout orders.
+  /// Disabled sources remain installed in [ComicSource.all] and are preserved.
+  static void validatePages() {
+    final sources = ComicSource.all();
+    final catalog = ExploreCatalog(sources);
+    final totalCategories = {
+      for (final source in sources)
+        if (source.categoryData?.key case final key?) key,
+    };
+    final totalFavorites = {
+      for (final source in sources)
+        if (source.favoriteData?.key case final key?) key,
+    };
+    List<String> keep(Object? raw, Set<String> allowed) =>
+        (raw is List ? raw : const [])
+            .whereType<String>()
+            .where(allowed.contains)
+            .toSet()
+            .toList();
+
+    appdata.settings.updateLayout({
+      'explore_pages': catalog.resolve(appdata.settings['explore_pages']),
+      'explorePageOrder': catalog.resolve(appdata.settings['explorePageOrder']),
+      'categories': keep(appdata.settings['categories'], totalCategories),
+      'categoryPageOrder': keep(
+        appdata.settings['categoryPageOrder'],
+        totalCategories,
+      ),
+      'favorites': keep(appdata.settings['favorites'], totalFavorites),
+      'favoritePageOrder': keep(
+        appdata.settings['favoritePageOrder'],
+        totalFavorites,
+      ),
+    });
+    appdata.saveData();
+  }
+
+  /// Appends a newly installed source's pages to active lists and clears any
+  /// stale order entries from a previous installation.
+  @visibleForTesting
+  static void includePages(ComicSource source) {
+    final exploreIds = {
+      for (final page in source.explorePages)
+        ExploreCatalog.id(source.key, page.title),
+    };
+    final catalog = ExploreCatalog([...ComicSource.all(), source]);
+    final explorePages = catalog
+        .resolve(appdata.settings['explore_pages'], keepUnknown: true)
+        .where((id) => !exploreIds.contains(id))
+        .toList()
+      ..addAll(exploreIds);
+    final exploreOrder = catalog
+        .resolve(appdata.settings['explorePageOrder'], keepUnknown: true)
+        .where((id) => !exploreIds.contains(id))
+        .toList();
+
+    final categoryKey = source.categoryData?.key;
+    final categoryPages = (appdata.settings['categories'] as List)
+        .whereType<String>()
+        .where((id) => id != categoryKey)
+        .toList();
+    final categoryOrder = (appdata.settings['categoryPageOrder'] as List)
+        .whereType<String>()
+        .where((id) => id != categoryKey)
+        .toList();
+    if (categoryKey != null) {
+      categoryPages.add(categoryKey);
+    }
+
+    final favoriteKey = source.favoriteData?.key;
+    final networkFavorites = (appdata.settings['favorites'] as List)
+        .whereType<String>()
+        .where((id) => id != favoriteKey)
+        .toList();
+    final favoriteOrder = (appdata.settings['favoritePageOrder'] as List)
+        .whereType<String>()
+        .where((id) => id != favoriteKey)
+        .toList();
+    if (favoriteKey != null) {
+      networkFavorites.add(favoriteKey);
+    }
+
+    appdata.settings.updateLayout({
+      'explore_pages': explorePages.toSet().toList(),
+      'explorePageOrder': exploreOrder.toSet().toList(),
+      'categories': categoryPages.toSet().toList(),
+      'categoryPageOrder': categoryOrder.toSet().toList(),
+      'favorites': networkFavorites.toSet().toList(),
+      'favoritePageOrder': favoriteOrder.toSet().toList(),
+    });
+    if (source.searchPageData != null) {
+      appdata.settings.includeSearchSources([source.key]);
+    }
+  }
+
   static Future<Map<String, String>?> _readVersions(
     String label,
     Future<Map<String, String>> Function() read,
@@ -354,32 +450,5 @@ abstract final class SourceInstallation {
       Log.error(label, error, stack);
       return null;
     }
-  }
-}
-
-void _includePages(ComicSource source) {
-  final explorePages = ExploreCatalog([...ComicSource.all(), source])
-      .resolve(appdata.settings['explore_pages'], keepUnknown: true);
-  var categoryPages = appdata.settings['categories'];
-  var networkFavorites = appdata.settings['favorites'];
-
-  if (source.explorePages.isNotEmpty) {
-    for (var page in source.explorePages) {
-      explorePages.add(ExploreCatalog.id(source.key, page.title));
-    }
-  }
-  if (source.categoryData != null &&
-      !categoryPages.contains(source.categoryData!.key)) {
-    categoryPages.add(source.categoryData!.key);
-  }
-  if (source.favoriteData != null &&
-      !networkFavorites.contains(source.favoriteData!.key)) {
-    networkFavorites.add(source.favoriteData!.key);
-  }
-  appdata.settings['explore_pages'] = explorePages.toSet().toList();
-  appdata.settings['categories'] = categoryPages.toSet().toList();
-  appdata.settings['favorites'] = networkFavorites.toSet().toList();
-  if (source.searchPageData != null) {
-    appdata.settings.includeSearchSources([source.key]);
   }
 }
