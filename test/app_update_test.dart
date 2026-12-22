@@ -155,7 +155,7 @@ void main() {
           InterceptorsWrapper(
             onRequest: (options, handler) {
               sources.add(options.uri.host);
-              final data = options.uri.host == 'cdn.jsdelivr.net'
+              final data = options.uri.host == 'github.com'
                   ? cdn
                   : release([mode == 'both missing' ? other : official]);
               handler.resolve(
@@ -185,13 +185,13 @@ void main() {
           );
         }
         expect(sources, [
-          'cdn.jsdelivr.net',
+          'github.com',
           if (mode != 'valid') 'api.github.com',
         ]);
       });
     }
 
-    test('prefers mirror origin update.json and falls back to jsDelivr', () async {
+    test('prefers mirror origin update.json and falls back to release attachment', () async {
       final target = AppUpdate.fromPubspec(pubspec('3.4.4+344'), '3.4.3')!;
       final names = target.packageNames(Abi.windowsX64);
       final official = asset(names.single);
@@ -229,7 +229,7 @@ void main() {
         mirrorOrigin: 'https://github.ggmorning.top',
       );
       expect(target.selectAsset(data, names)?.name, names.single);
-      expect(hosts, ['github.ggmorning.top', 'cdn.jsdelivr.net']);
+      expect(hosts, ['github.ggmorning.top', 'github.com']);
     });
 
     test('uses the split APK before falling back to the universal APK', () {

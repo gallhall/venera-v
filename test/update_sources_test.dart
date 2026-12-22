@@ -7,7 +7,7 @@ import 'package:venera/utils/app_update.dart';
 
 const mirror = 'https://mirror.example';
 const github = 'api.github.com';
-const cdn = 'cdn.jsdelivr.net';
+const cdn = 'github.com';
 
 Map<String, dynamic> release(String version, [String body = 'notes']) {
   final build = version.replaceAll('.', '');
@@ -117,9 +117,13 @@ void main() {
     },
   );
 
-  test('CDN works alone despite an invalid response and an outage', () async {
+  test('Release attachment works alone despite an invalid response and an outage', () async {
     responses = {'mirror.example': '<html>', cdn: release('3.7.0')};
     expect((await check())?.version, '3.7.0');
+    expect(
+      requests.singleWhere((r) => r.uri.host == cdn).uri.path,
+      '/gallhall/venera-v/releases/latest/download/update.json',
+    );
   });
 
   test('only a complete current version means no update', () async {

@@ -55,13 +55,19 @@ class MetadataVerificationTest(unittest.TestCase):
         self.release["assets"] = self.release["assets"][1:4]
         self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
 
+    def test_release_attachment_is_not_an_installer(self):
+        self.release["assets"].append({"name": "update.json"})
+        self.assertEqual(refresh.manifest(json.dumps(self.release), self.tag), self.expected)
+        self.release["assets"].pop(0)
+        self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
+
     def test_late_mirror_retries_and_stale_legacy_endpoint_warns(self):
         calls = []
         def get(url, budget):
             calls.append(url)
             if "purge.jsdelivr.net" in url:
                 return refresh.Response("HTTP 429")
-            if "gcore." in url or ("mirror.example" in url and calls.count(url) == 1):
+            if "jsdelivr.net" in url or ("mirror.example" in url and calls.count(url) == 1):
                 return refresh.Response("HTTP 200", "{}")
             return refresh.Response("HTTP 200", json.dumps(self.release))
 
@@ -69,8 +75,20 @@ class MetadataVerificationTest(unittest.TestCase):
         with patch.object(refresh, "request", get), patch.object(refresh.Budget, "sleep"), redirect_stdout(output):
             refresh.verify_sources(REPOSITORY, self.tag, self.expected, "https://mirror.example")
         self.assertEqual(calls.count("https://mirror.example/update.json"), 2)
+        self.assertIn(f"https://github.com/{REPOSITORY}/releases/latest/download/update.json", calls)
+        self.assertIn("::warning::Legacy jsDelivr update.json", output.getvalue())
         self.assertIn("::warning::Legacy Gcore pubspec.yaml", output.getvalue())
         self.assertIn("::warning::Legacy Gcore update.json", output.getvalue())
+
+    def test_readonly_check_does_not_purge_or_contact_legacy_sources(self):
+        calls = []
+        def get(url, budget):
+            calls.append(url)
+            return refresh.Response("HTTP 200", json.dumps(self.release))
+        with patch.object(refresh, "request", get), redirect_stdout(StringIO()):
+            refresh.verify_sources(REPOSITORY, self.tag, self.expected, "https://mirror.example", legacy=False)
+        self.assertEqual(len(calls), 3)
+        self.assertFalse(any("jsdelivr" in url or "master" in url for url in calls))
 
     def test_wrong_hash_cannot_pass_on_a_matching_tag(self):
         def get(url, budget):

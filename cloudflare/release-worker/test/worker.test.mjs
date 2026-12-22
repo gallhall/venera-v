@@ -38,9 +38,17 @@ test('proxies Apple installer with encoded plus sign and ignores query strings',
   assert.equal(await res.text(), 'abcdef');
 });
 
-test('proxies update.json with json content type and short cache TTL', async () => {
+test('proxies update.json with json content type and no cache', async (t) => {
   let capturedUrl = null;
-  globalThis.fetch = async (url) => {
+  const previous = globalThis.caches;
+  globalThis.caches = { default: {
+    match: () => assert.fail('stale cache lookup'),
+    put: () => assert.fail('metadata cached'),
+  } };
+  t.after(() => { globalThis.caches = previous; });
+  globalThis.fetch = async (url, init) => {
+    assert.equal(init.cache, 'no-store');
+    assert.equal(init.cf, undefined);
     capturedUrl = url;
     return new Response('{"tag_name":"v3.6.4"}', {
       status: 200,
@@ -55,11 +63,11 @@ test('proxies update.json with json content type and short cache TTL', async () 
   );
   assert.equal(
     capturedUrl,
-    'https://raw.githubusercontent.com/gallhall/venera-v/master/update.json',
+    'https://github.com/gallhall/venera-v/releases/latest/download/update.json',
   );
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('Content-Type'), 'application/json; charset=utf-8');
-  assert.equal(res.headers.get('Cache-Control'), 'public, max-age=60');
+  assert.equal(res.headers.get('Cache-Control'), 'no-store');
 });
 
 test('forwards Range header and preserves 206 partial content', async () => {

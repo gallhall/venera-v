@@ -5,7 +5,7 @@
 ## 提供的路径
 
 - `GET /releases/download/vX.Y.Z/<文件名>`：反代并缓存 GitHub Release 安装包（自动跟随 302、支持 `Range` 断点续传、忽略查询参数防刷缓存、原生保留 `+` 号）
-- `GET /update.json`：反代并缓存 `master/update.json`（缓存 60 秒）
+- `GET /update.json`：直接读取 GitHub 最新正式版的 `update.json` 附件，跳过 Worker 缓存并返回 `Cache-Control: no-store`
 - 其他路径（包括 `/`）一律返回 `404`（非 `GET`/`HEAD` 返回 `405`），不会跳转网页，也不会变成通用 GitHub 代理。
 
 ## GitHub Actions 变量

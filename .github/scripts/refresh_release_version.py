@@ -6,6 +6,7 @@ from enum import Enum, auto
 import json
 import os
 from pathlib import Path
+from urllib.parse import unquote
 import re
 import subprocess
 import time
@@ -60,7 +61,7 @@ class Budget:
     def remaining(self):
         seconds = self.deadline - time.monotonic()
         if seconds <= 0:
-            raise DeadlineExceeded("10-minute verification deadline reached")
+            raise DeadlineExceeded("verification deadline reached")
         return seconds
 
     def sleep(self, seconds):
@@ -156,6 +157,7 @@ def request(url, budget):
     try:
         result = budget.run([
             "curl", "-q", "--silent", "--show-error",
+            "--location", "--proto-redir", "=https",
             "--max-time", str(min(MAX_COMMAND_SECONDS, budget.remaining())),
             "--write-out", "\n%{http_code}\t%header{retry-after}", url,
         ])
@@ -287,36 +289,41 @@ def manifest(body, tag):
         if (data["tag_name"] != tag or data["draft"] is not False
                 or data["prerelease"] is not False):
             return None
+        version = tag.removeprefix("v")
+        build = version.replace(".", "")
+        expected = {
+            f"venera-v-{version}+{build}.dmg",
+            f"venera-v-ios-{version}+{build}.ipa",
+            f"Venera-V-{version}-windows.zip",
+            f"Venera-V-{version}-windows-installer.exe",
+            f"venera-v_{version}_amd64.deb",
+            f"venera-v_{version}_arm64.deb",
+            f"venera-v-{version}-{build}-x86_64.pkg.tar.zst",
+            *(f"venera-v-{version}{suffix}.apk" for suffix in ("", "-arm64-v8a", "-armeabi-v7a", "-x86_64")),
+        }
         assets = {}
         for item in data["assets"]:
-            if (item["state"] != "uploaded" or not isinstance(item["size"], int)
+            if item["name"] == "update.json":
+                continue
+            name = item["name"]
+            if (name not in expected or name in assets
+                    or not isinstance(item["browser_download_url"], str)
+                    or unquote(item["browser_download_url"]) != f"https://github.com/gallhall/venera-v/releases/download/{tag}/{name}"
+                    or item["state"] != "uploaded" or type(item["size"]) is not int
                     or item["size"] <= 0 or not re.fullmatch(r"sha256:[a-fA-F0-9]{64}", item["digest"])):
                 return None
             assets[item["name"]] = (item["size"], item["digest"], item["browser_download_url"])
-        return assets if len(assets) >= 11 else None
+        return assets if assets.keys() == expected else None
     except (ValueError, TypeError, KeyError):
         return None
 
 
-def verify_sources(repository, tag, published, mirror):
+def verify_sources(repository, tag, published, mirror, *, legacy=True):
     """Check the actual client URLs, not a cache-busted variant."""
     budget = Budget(seconds=240)
-    path = f"/gh/{repository}@master/update.json"
-    upstream = f"https://raw.githubusercontent.com/{repository}/master/update.json"
-    for delay in (0, 10, 20, 30):
-        if delay:
-            budget.sleep(delay)
-        result = request(upstream, budget)
-        if result.status == "HTTP 200" and manifest(result.body, tag) == published:
-            break
-    else:
-        raise RefreshError("GitHub master/update.json does not match the published release")
-
-    accepted, _, status = check_purge(request(f"https://purge.jsdelivr.net{path}", budget), path)
-    print(("" if accepted else "::warning::") + f"Metadata purge: {status}", flush=True)
     pending = {
         "GitHub latest": f"https://api.github.com/repos/{repository}/releases/latest",
-        "jsDelivr": f"https://cdn.jsdelivr.net{path}",
+        "Release attachment": f"https://github.com/{repository}/releases/latest/download/update.json",
     }
     if mirror:
         if not re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]+)?", mirror):
@@ -335,17 +342,37 @@ def verify_sources(repository, tag, published, mirror):
         if not pending:
             break
 
+    if pending:
+        raise RefreshError("Update endpoints not synchronized: " + ", ".join(pending))
+    if not legacy:
+        return
+
+    budget = Budget(seconds=180)
+    path = f"/gh/{repository}@master/update.json"
+    upstream = f"https://raw.githubusercontent.com/{repository}/master/update.json"
+    for delay in (0, 10, 20, 30):
+        if delay:
+            budget.sleep(delay)
+        result = request(upstream, budget)
+        if result.status == "HTTP 200" and manifest(result.body, tag) == published:
+            break
+    else:
+        print("::warning::Legacy master/update.json is not synchronized")
+
+    accepted, _, status = check_purge(request(f"https://purge.jsdelivr.net{path}", budget), path)
+    print(("" if accepted else "::warning::") + f"Metadata purge: {status}", flush=True)
     # Older clients retry Gcore on a connection failure. Its separate cache
     # may lag even after the public purge succeeds.
-    legacy_budget = Budget(seconds=45)
+    legacy_budget = Budget(seconds=75)
+    legacy = request(f"https://cdn.jsdelivr.net{path}", legacy_budget)
+    if legacy.status != "HTTP 200" or manifest(legacy.body, tag) != published:
+        print(f"::warning::Legacy jsDelivr update.json has not synchronized to {tag}")
     for filename in ("pubspec.yaml", "update.json"):
         response = request(f"https://gcore.jsdelivr.net/gh/{repository}@master/{filename}", legacy_budget)
         matches = (response.version() == release_version(tag) if filename == "pubspec.yaml"
                    else manifest(response.body, tag) == published)
         if response.status != "HTTP 200" or not matches:
             print(f"::warning::Legacy Gcore {filename} has not synchronized to {tag}")
-    if pending:
-        raise RefreshError("Update endpoints not synchronized: " + ", ".join(pending))
 
 
 def main():
@@ -354,6 +381,7 @@ def main():
     parser.add_argument("repository")
     parser.add_argument("tag")
     parser.add_argument("--metadata", type=Path)
+    parser.add_argument("--validate-only", action="store_true")
     args = parser.parse_args()
     if not re.fullmatch(r"[\w.-]+/[\w.-]+", args.repository, re.ASCII):
         parser.error("Invalid GitHub repository name")
@@ -365,21 +393,27 @@ def main():
             published = manifest(args.metadata.read_text(encoding="utf-8"), args.tag)
             if published is None:
                 raise RefreshError("Invalid or incomplete release metadata")
+        if args.validate_only:
+            if not args.metadata:
+                raise RefreshError("Missing release metadata")
+            return
         update = update_master(args.repo, args.tag, expected, budget, args.metadata)
         if update is not MasterUpdate.SUPERSEDED:
-            # A legacy pubspec cache failure must not prevent the current
-            # clients' manifest purge and verification.
+            # Bound legacy cache refresh separately so it cannot exhaust the verification budget.
             try:
                 refresh_cdn(
-                    args.repository, expected, budget,
+                    args.repository, expected, Budget(seconds=120),
                     master_advanced=update is MasterUpdate.ADVANCED,
                 )
-            finally:
-                if args.metadata:
-                    verify_sources(
-                        args.repository, args.tag, published,
-                        os.environ.get("UPDATE_MIRROR_URL", ""),
-                    )
+            except RefreshError as error:
+                if not args.metadata:
+                    raise
+                print(f"::warning::Legacy pubspec refresh failed: {error}")
+            if args.metadata:
+                verify_sources(
+                    args.repository, args.tag, published,
+                    os.environ.get("UPDATE_MIRROR_URL", ""),
+                )
     except (RefreshError, ValueError) as error:
         parser.exit(
             1, f"::error::Installers were published. Update metadata failed: {error}\n"
