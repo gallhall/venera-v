@@ -647,6 +647,29 @@ const Set<PointerDeviceKind> _kTouchLikeDeviceTypes = <PointerDeviceKind>{
 
 const double _kChangeChapterOffset = 160;
 
+/// Keep the desktop scroll viewport under both margins. Only the slivers
+/// need to be narrow, so the list still handles drags and middle clicks.
+({Size viewport, EdgeInsets? padding}) continuousReaderLayout(
+  Size size, {
+  required bool desktop,
+  required bool limitWidth,
+  required ReaderMode mode,
+}) {
+  final columnWidth = size.height * 0.7;
+  if (!limitWidth ||
+      mode != ReaderMode.continuousTopToBottom ||
+      size.width <= columnWidth) {
+    return (viewport: size, padding: null);
+  }
+  if (!desktop) {
+    return (viewport: Size(columnWidth, size.height), padding: null);
+  }
+  return (
+    viewport: size,
+    padding: EdgeInsets.symmetric(horizontal: (size.width - columnWidth) / 2),
+  );
+}
+
 class _ContinuousMode extends StatefulWidget {
   const _ContinuousMode({super.key});
 
@@ -1068,7 +1091,14 @@ class _ContinuousModeState extends State<_ContinuousMode>
 
   @override
   Widget build(BuildContext context) {
+    final layout = continuousReaderLayout(
+      reader.size,
+      desktop: App.isDesktop,
+      limitWidth: reader.settings.limitImageWidth,
+      mode: reader.mode,
+    );
     Widget widget = ScrollablePositionedList.builder(
+      padding: layout.padding,
       initialScrollIndex: _indexOfPage(reader.page),
       itemScrollController: itemScrollController,
       itemPositionsListener: itemPositionsListener,
@@ -1336,23 +1366,16 @@ class _ContinuousModeState extends State<_ContinuousMode>
       },
       child: widget,
     );
-    var width = reader.size.width;
-    var height = reader.size.height;
-    if (reader.settings.limitImageWidth &&
-        width / height > 0.7 &&
-        reader.mode == ReaderMode.continuousTopToBottom) {
-      width = height * 0.7;
-    }
 
     return PhotoView.customChild(
       backgroundDecoration: BoxDecoration(color: context.colorScheme.surface),
-      childSize: Size(width, height),
+      childSize: layout.viewport,
       minScale: 1.0,
       maxScale: 2.5,
       strictScale: true,
       controller: photoViewController,
       onScaleUpdate: onScaleUpdate,
-      child: SizedBox(width: width, height: height, child: widget),
+      child: SizedBox.fromSize(size: layout.viewport, child: widget),
     );
   }
 

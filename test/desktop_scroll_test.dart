@@ -4,7 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:photo_view/photo_view.dart';
 import 'package:photo_view/photo_view_gallery.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:venera/components/components.dart';
+import 'package:venera/pages/reader/reader.dart';
 
 Widget _app(Widget child) => MaterialApp(
   scrollBehavior: const DesktopScrollBehavior(),
@@ -23,6 +25,126 @@ Future<void> _wheel(WidgetTester tester, Offset delta, int ms) async {
 }
 
 void main() {
+  testWidgets('limited continuous reader accepts mouse input in both margins', (
+    tester,
+  ) async {
+    late ScrollController scroll;
+    final column = GlobalKey();
+    await tester.pumpWidget(
+      _app(
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final layout = continuousReaderLayout(
+              constraints.biggest,
+              desktop: true,
+              limitWidth: true,
+              mode: ReaderMode.continuousTopToBottom,
+            );
+            return PhotoView.customChild(
+              childSize: layout.viewport,
+              minScale: 1.0,
+              maxScale: 2.5,
+              strictScale: true,
+              child: SizedBox.fromSize(
+                size: layout.viewport,
+                child: DesktopWheelListener(
+                  onSignal: (event) {
+                    if (event is PointerScrollEvent) {
+                      GestureBinding.instance.pointerSignalResolver.register(
+                        event,
+                        (_) {
+                          scroll.jumpTo(scroll.offset + event.scrollDelta.dy);
+                        },
+                      );
+                    }
+                  },
+                  child: ScrollablePositionedList.builder(
+                    itemCount: 100,
+                    padding: layout.padding,
+                    scrollControllerCallback: (controller) =>
+                        scroll = controller,
+                    scrollBehavior: const DesktopScrollBehavior().copyWith(
+                      scrollbars: false,
+                    ),
+                    itemBuilder: (_, index) => SizedBox(
+                      key: index == 0 ? column : null,
+                      height: 300,
+                      child: const ColoredBox(color: Colors.blue),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final area = tester.getRect(find.byType(Scaffold));
+    final image = tester.getRect(find.byKey(column));
+    expect(image.width, closeTo(area.height * .7, .01));
+    expect(image.center.dx, closeTo(area.center.dx, .01));
+    for (final x in [area.left + 24, area.right - 24]) {
+      final point = Offset(x, area.center.dy);
+      expect(x < image.left || x > image.right, isTrue);
+      final pointer = TestPointer(42, PointerDeviceKind.mouse);
+      await tester.sendEventToBinding(pointer.hover(point));
+      var start = scroll.offset;
+      await tester.sendEventToBinding(pointer.scroll(const Offset(0, 90)));
+      await tester.pumpAndSettle();
+      expect(scroll.offset, closeTo(start + 90, 1));
+      start = scroll.offset;
+      await tester.dragFrom(
+        point,
+        const Offset(0, -150),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      expect(scroll.offset, greaterThan(start + 60));
+      final middle = await tester.startGesture(
+        point,
+        kind: PointerDeviceKind.mouse,
+        buttons: kMiddleMouseButton,
+      );
+      await tester.pump();
+      expect(find.byIcon(Icons.unfold_more), findsOneWidget);
+      start = scroll.offset;
+      await middle.moveBy(const Offset(0, 90));
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(scroll.offset, greaterThan(start));
+      await middle.up();
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.unfold_more), findsNothing);
+    }
+  });
+
+  test('mobile and horizontal continuous reader keep their viewport', () {
+    const size = Size(1200, 800);
+    final mobile = continuousReaderLayout(
+      size,
+      desktop: false,
+      limitWidth: true,
+      mode: ReaderMode.continuousTopToBottom,
+    );
+    expect(mobile.viewport, const Size(560, 800));
+    expect(mobile.padding, isNull);
+    for (final mode in [
+      ReaderMode.continuousLeftToRight,
+      ReaderMode.continuousRightToLeft,
+    ]) {
+      expect(
+        continuousReaderLayout(
+          size,
+          desktop: true,
+          limitWidth: true,
+          mode: mode,
+        ),
+        (viewport: size, padding: null),
+      );
+    }
+  });
+
   testWidgets('wheel then first mouse drag, touch and middle auto-scroll', (
     tester,
   ) async {
