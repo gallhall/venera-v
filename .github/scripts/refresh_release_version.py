@@ -320,6 +320,20 @@ def manifest(body, tag):
         return None
 
 
+def github_latest(repository, budget):
+    response = request(f"https://api.github.com/repos/{repository}/releases/latest", budget)
+    if response.status not in ("HTTP 403", "HTTP 429") or not os.environ.get("GH_TOKEN"):
+        return response
+    # Hosted runners share egress IPs. Only authenticate to the repository API,
+    # never to a mirror or a release asset redirect.
+    print(f"::warning::Anonymous GitHub latest returned {response.status}. Retrying with gh api")
+    try:
+        result = budget.run(["gh", "api", f"repos/{repository}/releases/latest"])
+    except subprocess.TimeoutExpired:
+        return Response("timeout")
+    return Response("HTTP 200", result.stdout) if result.returncode == 0 else response
+
+
 def verify_sources(repository, tag, published, mirror, *, legacy=True):
     """Check the actual client URLs, not a cache-busted variant."""
     budget = Budget(seconds=240)
@@ -335,7 +349,7 @@ def verify_sources(repository, tag, published, mirror, *, legacy=True):
         if delay:
             budget.sleep(delay)
         for label, url in list(pending.items()):
-            response = request(url, budget)
+            response = github_latest(repository, budget) if label == "GitHub latest" else request(url, budget)
             if response.status == "HTTP 200" and manifest(response.body, tag) == published:
                 print(f"{label} verified {tag}, {len(published)} installers", flush=True)
                 del pending[label]

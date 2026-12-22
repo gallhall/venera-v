@@ -89,6 +89,20 @@ class MetadataVerificationTest(unittest.TestCase):
         self.assertIn("::warning::Legacy Gcore pubspec.yaml", output.getvalue())
         self.assertIn("::warning::Legacy Gcore update.json", output.getvalue())
 
+    def test_only_github_api_can_retry_with_runner_identity(self):
+        data = json.dumps(self.release)
+        def get(url, budget):
+            if "api.github.com" in url or "mirror.example" in url:
+                return refresh.Response("HTTP 403")
+            return refresh.Response("HTTP 200", data)
+
+        with patch.dict(os.environ, GH_TOKEN="fixture"), patch.object(refresh, "request", get), \
+                patch.object(refresh.Budget, "sleep"), redirect_stdout(StringIO()), \
+                patch.object(refresh.Budget, "run", return_value=subprocess.CompletedProcess([], 0, data)) as run:
+            with self.assertRaisesRegex(refresh.RefreshError, "not synchronized: Cloudflare"):
+                refresh.verify_sources(REPOSITORY, self.tag, self.expected, "https://mirror.example", legacy=False)
+        run.assert_called_once_with(["gh", "api", f"repos/{REPOSITORY}/releases/latest"])
+
     def test_readonly_check_does_not_purge_or_contact_legacy_sources(self):
         calls = []
         def get(url, budget):

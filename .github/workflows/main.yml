@@ -667,4 +667,6 @@ jobs:
             gh release upload "$GITHUB_REF_NAME" update.json --repo "$GITHUB_REPOSITORY"
           fi
       - name: Publish and verify the update version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: python3 release/.github/scripts/refresh_release_version.py repo "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" --metadata update.json
