@@ -662,9 +662,15 @@ jobs:
             --jq '{tag_name, draft, prerelease, body, assets: [.assets[] | select(.name != "update.json") | {name, state, size, digest, browser_download_url}]}' > update.json
           python3 release/.github/scripts/refresh_release_version.py --validate-only repo "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" --metadata update.json
           if gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" -p update.json -O existing.json; then
-            python3 -c 'import json, sys; sys.exit(json.load(open("existing.json")) != json.load(open("update.json")))'
+            echo "Checking the existing manifest before reusing it"
           else
             gh release upload "$GITHUB_REF_NAME" update.json --repo "$GITHUB_REPOSITORY"
+            gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" -p update.json -O existing.json
+          fi
+          python3 -c 'import json, sys; sys.exit(json.load(open("existing.json")) != json.load(open("update.json")))'
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [[ "$latest" != "$GITHUB_REF_NAME" && "$(printf '%s\n' "$latest" "$GITHUB_REF_NAME" | sort -V | tail -1)" == "$GITHUB_REF_NAME" ]]; then
+            gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --latest
           fi
       - name: Publish and verify the update version
         env:

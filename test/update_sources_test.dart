@@ -7,7 +7,7 @@ import 'package:venera/utils/app_update.dart';
 
 const mirror = 'https://mirror.example';
 const github = 'api.github.com';
-const cdn = 'github.com';
+const releaseHost = 'github.com';
 
 Map<String, dynamic> release(String version, [String body = 'notes']) {
   final build = version.replaceAll('.', '');
@@ -82,7 +82,7 @@ void main() {
       responses = {
         'mirror.example': release('3.6.9'),
         github: release('3.7.0', 'origin'),
-        cdn: release('3.6.8'),
+        releaseHost: release('3.6.8'),
       };
       final result = (await check(manual: true))!;
       expect(result.version, '3.7.0');
@@ -106,7 +106,7 @@ void main() {
       responses = {
         'mirror.example': release('3.7.0', 'mirror'),
         github: release('3.7.0'),
-        cdn: 'timeout',
+        releaseHost: 'timeout',
       };
       final result = (await check())!;
       expect(
@@ -120,10 +120,10 @@ void main() {
   test(
     'Release attachment works alone despite an invalid response and an outage',
     () async {
-      responses = {'mirror.example': '<html>', cdn: release('3.7.0')};
+      responses = {'mirror.example': '<html>', releaseHost: release('3.7.0')};
       expect((await check())?.version, '3.7.0');
       expect(
-        requests.singleWhere((r) => r.uri.host == cdn).uri.path,
+        requests.singleWhere((r) => r.uri.host == releaseHost).uri.path,
         '/gallhall/venera-v/releases/latest/download/update.json',
       );
     },
@@ -168,7 +168,7 @@ void main() {
           '3.7.1',
         )..['assets'][0]['browser_download_url'] = 'https://other.test/app.apk',
       ]) {
-        responses = {github: data, cdn: release('3.7.0')};
+        responses = {github: data, releaseHost: release('3.7.0')};
         expect((await check())?.version, '3.7.0');
       }
     },

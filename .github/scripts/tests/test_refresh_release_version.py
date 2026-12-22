@@ -311,6 +311,15 @@ class GitTest(unittest.TestCase):
             self.git(root, "clone", "--depth=1", "-c", "core.autocrlf=false",
                      remote.as_uri(), str(checkout))
         self.budget = refresh.Budget()
+        # Simulate the release operator merging the proposed branch in the fixture.
+        def merge_pr(seconds):
+            if seconds != 15:
+                return
+            self.git(self.rival, "fetch", "origin", f"refs/heads/release/metadata-{TAG}")
+            self.git(self.rival, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                     "merge", "--no-edit", "FETCH_HEAD")
+            self.git(self.rival, "push", "origin", "master")
+        self.budget.sleep = merge_pr
         self.enterContext(redirect_stdout(StringIO()))
 
     def git(self, repo, *args):
@@ -347,6 +356,17 @@ class GitTest(unittest.TestCase):
         published = self.git(self.rival, "show", "FETCH_HEAD:update.json")
         self.assertEqual(json.loads(published)["tag_name"], TAG)
 
+    def test_same_version_repairs_stale_manifest_through_pr(self):
+        self.set_version(self.rival, "3.2.0", 320)
+        (self.rival / "update.json").write_text("{}")
+        self.commit(self.rival)
+        self.git(self.rival, "push", "origin", "master")
+        metadata = self.repo.parent / "update.json"
+        metadata.write_text('{"tag_name":"v3.2.0"}', encoding="utf-8")
+        for state in (refresh.MasterUpdate.ADVANCED, refresh.MasterUpdate.UNCHANGED):
+            self.assertIs(refresh.update_master(self.repo, TAG, EXPECTED, self.budget, metadata), state)
+        self.assertEqual(self.git(self.rival, "show", "HEAD:update.json"), metadata.read_text())
+
     def test_pushes_and_verifies_master_then_skips_an_older_rerun(self):
         self.assertIs(self.update(), refresh.MasterUpdate.ADVANCED)
         self.assertEqual(self.version_on_master(), EXPECTED)
@@ -376,9 +396,9 @@ class GitTest(unittest.TestCase):
                     raise subprocess.TimeoutExpired(command, 20)
             return run(command, **kwargs)
 
-        with patch.object(self.budget, "run", timeout_once), patch.object(self.budget, "sleep"):
+        with patch.object(self.budget, "run", timeout_once):
             self.assertIs(self.update(), refresh.MasterUpdate.ADVANCED)
-        self.assertEqual(fetches, 3)
+        self.assertEqual(fetches, 4)
         self.assertEqual(self.version_on_master(), EXPECTED)
 
     def test_legacy_release_cannot_downgrade_its_master_checkout(self):
@@ -427,7 +447,8 @@ class GitTest(unittest.TestCase):
         )
         with interleave:
             self.assertIs(self.update(), refresh.MasterUpdate.ADVANCED)
-        self.assertEqual(len(pushes), 2)
+        self.assertEqual(len(pushes), 1)
+        self.assertEqual(pushes[0][-1], f"HEAD:refs/heads/release/metadata-{TAG}")
         self.assertEqual(self.version_on_master(), EXPECTED)
         self.assertEqual(self.git(self.rival, "show", "FETCH_HEAD:README.md"), "Concurrent edit")
 

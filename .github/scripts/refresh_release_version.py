@@ -77,23 +77,20 @@ class Budget:
 
 
 def update_master(repo, tag, expected, budget, metadata=None):
-    def run(*command, allow_failure=False):
+    def run(*command):
         try:
             result = budget.run(command, cwd=repo)
         except subprocess.TimeoutExpired as error:
-            if allow_failure:
-                print("Git push timed out. Checking master before retrying", flush=True)
-                return
             raise RefreshError(f"{' '.join(command[:2])} timed out") from error
-        if result.returncode and not allow_failure:
-            raise RefreshError(result.stderr.strip() or f"{command[0]} failed")
         if result.returncode:
-            print(f"Git push failed: {result.stderr.strip()}", flush=True)
+            raise RefreshError(result.stderr.strip() or f"{command[0]} failed")
         return result.stdout
 
-    # Each commit uses the newly fetched head as its parent. A regular push
-    # rejects a concurrent head change, and the next fetch rechecks the version.
-    for attempt in range(5):
+    # The release operator merges the version and legacy manifest together.
+    # Never push to master, even when rerunning a partially completed release.
+    branch = f"release/metadata-{tag}"
+    proposed = False
+    while True:
         for delay in (2, 4, None):
             try:
                 run("git", "fetch", "--no-tags", "--depth=1", "origin", BRANCH_REF)
@@ -109,18 +106,21 @@ def update_master(repo, tag, expected, budget, metadata=None):
         if current[:3] > expected[:3]:
             print(f"Master has newer version {version_text(current)}. Skipping {tag}")
             return MasterUpdate.SUPERSEDED
-        if current == expected:
+        if current == expected and (not metadata or (
+            run("git", "ls-tree", "--name-only", "FETCH_HEAD", "update.json").strip()
+            and run("git", "show", "FETCH_HEAD:update.json").strip()
+            == metadata.read_text(encoding="utf-8").strip()
+        )):
             print(f"Confirmed master has {version_text(current)}")
-            return MasterUpdate.ADVANCED if attempt else MasterUpdate.UNCHANGED
+            return MasterUpdate.ADVANCED if proposed else MasterUpdate.UNCHANGED
         if current > expected:
             raise RefreshError(
                 f"Master has {version_text(current)} for {tag}. "
                 f"Expected {version_text(expected)}. Refusing to lower the build number"
             )
-        if attempt == 4:
-            raise RefreshError(
-                f"Could not advance master after four pushes. Master has {version_text(current)}"
-            )
+        if proposed:
+            budget.sleep(15)
+            continue
 
         run("git", "checkout", "--detach", "--force", "FETCH_HEAD")
         run("bash", ".github/scripts/set_version.sh", tag)
@@ -134,10 +134,16 @@ def update_master(repo, tag, expected, budget, metadata=None):
             "-c", "user.email=41898282+github-actions[bot]@users.noreply.github.com",
             "commit", "-am", f"chore: version {tag[1:]}",
         )
-        run("git", "push", "origin", f"HEAD:{BRANCH_REF}", allow_failure=True)
-        # A push timeout may have happened after GitHub received the commit.
-        # Always verify the actual remote head before any CDN request.
-    raise AssertionError("Unreachable")
+        ref = f"refs/heads/{branch}"
+        if run("git", "ls-remote", "origin", ref).strip():
+            run("git", "fetch", "--no-tags", "origin", ref)
+            if run("git", "diff", "--name-only", "HEAD", "FETCH_HEAD", "--",
+                   "pubspec.yaml", "lib/foundation/app.dart", "update.json").strip():
+                raise RefreshError(f"Existing {branch} differs from expected release files")
+        else:
+            run("git", "push", "origin", f"HEAD:{ref}")
+        print(f"Waiting for PR from {branch} to master", flush=True)
+        proposed = True
 
 
 @dataclass(frozen=True)
