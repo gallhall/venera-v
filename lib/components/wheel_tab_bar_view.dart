@@ -104,7 +104,6 @@ class _WheelTabBarViewState extends State<WheelTabBarView> {
 
 /// Converts horizontal wheel / trackpad scroll deltas into single-step tab
 /// switches while suppressing inertia tails and accidental double-switches.
-@visibleForTesting
 class HorizontalWheelTabSwitcher {
   HorizontalWheelTabSwitcher({Duration Function()? clock})
     : _clock = clock ?? _monotonicNow;

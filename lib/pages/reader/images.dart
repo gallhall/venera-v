@@ -252,7 +252,7 @@ class _GalleryModeState extends State<_GalleryMode>
 
   @override
   Widget build(BuildContext context) {
-    return Listener(
+    final gallery = Listener(
       onPointerDown: (event) {
         fingers++;
       },
@@ -380,6 +380,21 @@ class _GalleryModeState extends State<_GalleryMode>
           }
         },
       ),
+    );
+    if (!App.isDesktop) return gallery;
+    return DesktopGalleryInput(
+      controller: controller,
+      canDrag: () {
+        if (isLongPressing || isChapterCommentsPage(reader.page)) return false;
+        final photo = photoViewControllers[reader.page];
+        final initial = photo?.getInitialScale?.call();
+        return initial == null || (photo?.scale ?? initial) <= initial + 0.001;
+      },
+      reverse: reader.mode == ReaderMode.galleryRightToLeft,
+      onTurn: (forward) => context.readerScaffold._gestureDetectorState
+          ?.onMouseWheel(forward),
+      allowVerticalScroll: () => isChapterCommentsPage(reader.page),
+      child: gallery,
     );
   }
 
@@ -631,6 +646,29 @@ const Set<PointerDeviceKind> _kTouchLikeDeviceTypes = <PointerDeviceKind>{
 };
 
 const double _kChangeChapterOffset = 160;
+
+/// Keep the desktop scroll viewport under both margins. Only the slivers
+/// need to be narrow, so the list still handles drags and middle clicks.
+({Size viewport, EdgeInsets? padding}) continuousReaderLayout(
+  Size size, {
+  required bool desktop,
+  required bool limitWidth,
+  required ReaderMode mode,
+}) {
+  final columnWidth = size.height * 0.7;
+  if (!limitWidth ||
+      mode != ReaderMode.continuousTopToBottom ||
+      size.width <= columnWidth) {
+    return (viewport: size, padding: null);
+  }
+  if (!desktop) {
+    return (viewport: Size(columnWidth, size.height), padding: null);
+  }
+  return (
+    viewport: size,
+    padding: EdgeInsets.symmetric(horizontal: (size.width - columnWidth) / 2),
+  );
+}
 
 class _ContinuousMode extends StatefulWidget {
   const _ContinuousMode({super.key});
@@ -965,7 +1003,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
   final _wheel = AppScrollMotion();
 
   void smoothTo(double offset) {
-    if (HardwareKeyboard.instance.isShiftPressed) return;
+    if (!App.isDesktop && HardwareKeyboard.instance.isShiftPressed) return;
     final controller = _scrollController;
     if (controller != null) {
       _wheel.wheel(
@@ -1053,7 +1091,14 @@ class _ContinuousModeState extends State<_ContinuousMode>
 
   @override
   Widget build(BuildContext context) {
+    final layout = continuousReaderLayout(
+      reader.size,
+      desktop: App.isDesktop,
+      limitWidth: reader.settings.limitImageWidth,
+      mode: reader.mode,
+    );
     Widget widget = ScrollablePositionedList.builder(
+      padding: layout.padding,
       initialScrollIndex: _indexOfPage(reader.page),
       itemScrollController: itemScrollController,
       itemPositionsListener: itemPositionsListener,
@@ -1071,7 +1116,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
           ? Axis.vertical
           : Axis.horizontal,
       reverse: reader.mode == ReaderMode.continuousRightToLeft,
-      physics: isCTRLPressed || _isMouseScrolling || disableScroll
+      physics: isCTRLPressed || (!App.isDesktop && _isMouseScrolling) || disableScroll
           ? const NeverScrollableScrollPhysics()
           : isZoomedIn
           ? const ClampingScrollPhysics()
@@ -1162,9 +1207,11 @@ class _ContinuousModeState extends State<_ContinuousMode>
           ),
         );
       },
-      scrollBehavior: const MaterialScrollBehavior().copyWith(
+      scrollBehavior: (App.isDesktop
+          ? const DesktopScrollBehavior()
+          : const MaterialScrollBehavior()).copyWith(
         scrollbars: false,
-        dragDevices: _kTouchLikeDeviceTypes,
+        dragDevices: App.isDesktop ? null : _kTouchLikeDeviceTypes,
       ),
     );
 
@@ -1215,7 +1262,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
           });
         }
       },
-      onPointerPanZoomUpdate: (event) {
+      onPointerPanZoomUpdate: App.isDesktop ? null : (event) {
         if (event.scale == 1.0) {
           smoothTo(0 - event.panDelta.dy);
         }
@@ -1244,9 +1291,27 @@ class _ContinuousModeState extends State<_ContinuousMode>
           position: photoViewController.position + offset,
         );
       },
-      onPointerSignal: onPointerSignal,
+      onPointerSignal: App.isDesktop ? null : onPointerSignal,
       child: widget,
     );
+
+    if (App.isDesktop) {
+      widget = DesktopWheelListener(
+        onSignal: (event) {
+          if (event is! PointerScrollEvent) return;
+          final delta = event.scrollDelta;
+          final horizontal = reader.mode != ReaderMode.continuousTopToBottom;
+          final dx = HorizontalWheelTabSwitcher.isHorizontalScroll(delta);
+          final useX = horizontal && (dx || HardwareKeyboard.instance.isShiftPressed);
+          final reverse = useX && reader.mode == ReaderMode.continuousRightToLeft;
+          GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+            if (!mounted || isCTRLPressed || HardwareKeyboard.instance.isControlPressed) return;
+            smoothTo((useX && dx ? delta.dx : delta.dy) * (reverse ? -1 : 1));
+          });
+        },
+        child: widget,
+      );
+    }
 
     widget = NotificationListener<ScrollNotification>(
       onNotification: (notification) {
@@ -1301,23 +1366,16 @@ class _ContinuousModeState extends State<_ContinuousMode>
       },
       child: widget,
     );
-    var width = reader.size.width;
-    var height = reader.size.height;
-    if (reader.settings.limitImageWidth &&
-        width / height > 0.7 &&
-        reader.mode == ReaderMode.continuousTopToBottom) {
-      width = height * 0.7;
-    }
 
     return PhotoView.customChild(
       backgroundDecoration: BoxDecoration(color: context.colorScheme.surface),
-      childSize: Size(width, height),
+      childSize: layout.viewport,
       minScale: 1.0,
       maxScale: 2.5,
       strictScale: true,
       controller: photoViewController,
       onScaleUpdate: onScaleUpdate,
-      child: SizedBox(width: width, height: height, child: widget),
+      child: SizedBox.fromSize(size: layout.viewport, child: widget),
     );
   }
 
