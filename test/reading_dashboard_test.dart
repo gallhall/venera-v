@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 import 'package:sqlite3/sqlite3.dart';
+import 'package:venera/components/components.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/duration_records.dart';
 import 'package:venera/foundation/reading_stats.dart';
@@ -79,12 +81,29 @@ void main() {
       await tap(find.byTooltip('Close'.tl));
       await tap(find.text('Title 0'));
       expect(find.text('Work statistics'.tl), findsOneWidget);
+      final summary = find.ancestor(
+        of: find.text('Open'.tl),
+        matching: find.byType(AppCard),
+      );
+      expect(
+        find.descendant(
+          of: summary,
+          matching: find.byIcon(PhosphorIconsRegular.bookOpen),
+        ),
+        findsOneWidget,
+      );
       await tap(find.byTooltip('Close'.tl));
       await tap(find.text('Chapters / episodes'.tl));
       expect(find.text('Title 11'), findsOneWidget);
       await tap(find.text('Full ranking (@n)'.tlParams({'n': 12})));
       expect(find.text('Work ranking'.tl), findsNWidgets(2));
-      await tap(find.byTooltip('Close'.tl));
+      await tap(find.text('Title 11').last);
+      await tap(find.byTooltip('Close'.tl).last);
+      expect(ranking, findsNWidgets(2));
+      await tap(find.text('Title 11').last);
+      await tap(width == 390 ? find.byType(ListTile).last : find.text('Open'.tl));
+      expect(find.text('Work statistics'.tl), findsNothing);
+      expect(ranking, findsOneWidget);
       await tester.dragFrom(Offset(width / 2, 100), const Offset(0, 5000));
       await tester.pumpAndSettle();
       for (final label in ['Year', 'All Time', 'Day', 'Week', 'Month']) {
