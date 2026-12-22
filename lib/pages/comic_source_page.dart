@@ -300,7 +300,7 @@ class _BodyState extends State<_Body> {
         AppVaultLocal.markSourceRemoved(source.key);
         file.deleteSync();
         ComicSourceManager().remove(source.key);
-        _validatePages();
+        SourceInstallation.validatePages();
         App.forceRebuild();
       },
     );
@@ -679,41 +679,6 @@ class _ComicSourceListState extends State<_ComicSourceList> {
       }).toList(),
     );
   }
-}
-
-void _validatePages() {
-  List explorePages = appdata.settings['explore_pages'];
-  List categoryPages = appdata.settings['categories'];
-  List networkFavorites = appdata.settings['favorites'];
-
-  explorePages = ExploreCatalog(ComicSource.all()).resolve(explorePages);
-  var totalCategoryPages = ComicSource.all()
-      .map((e) => e.categoryData?.key)
-      .where((element) => element != null)
-      .map((e) => e!)
-      .toList();
-  var totalNetworkFavorites = ComicSource.all()
-      .map((e) => e.favoriteData?.key)
-      .where((element) => element != null)
-      .map((e) => e!)
-      .toList();
-
-  for (var page in List.from(categoryPages)) {
-    if (!totalCategoryPages.contains(page)) {
-      categoryPages.remove(page);
-    }
-  }
-  for (var page in List.from(networkFavorites)) {
-    if (!totalNetworkFavorites.contains(page)) {
-      networkFavorites.remove(page);
-    }
-  }
-
-  appdata.settings['explore_pages'] = explorePages.toSet().toList();
-  appdata.settings['categories'] = categoryPages.toSet().toList();
-  appdata.settings['favorites'] = networkFavorites.toSet().toList();
-
-  appdata.saveData();
 }
 
 class _EditFilePage extends StatefulWidget {

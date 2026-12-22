@@ -9,12 +9,66 @@ import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
+import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'package:venera/foundation/home_layout.dart';
 import 'package:venera/foundation/res.dart';
 import 'package:venera/pages/explore_page.dart';
 import 'package:venera/pages/home_page.dart';
 import 'package:venera/pages/settings/settings_page.dart';
 import 'package:venera/utils/translations.dart';
+
+class _NamedSource implements ComicSource {
+  _NamedSource(
+    this.key, {
+    required this.name,
+    required this.exploreTitle,
+    this.isEnabled = true,
+  });
+
+  @override
+  final String key;
+  @override
+  final String name;
+  final String exploreTitle;
+  @override
+  final bool isEnabled;
+  @override
+  bool get isVideoSource => false;
+  @override
+  Map<String, Map<String, String>>? get translations => null;
+  @override
+  SearchPageData? get searchPageData => null;
+  @override
+  CategoryData get categoryData => CategoryData(
+    title: name,
+    key: 'cat_$key',
+    categories: const [],
+    enableRankingPage: false,
+  );
+  @override
+  FavoriteData get favoriteData => FavoriteData(
+    key: 'fav_$key',
+    title: name,
+    multiFolder: false,
+    loadComic: null,
+    loadNext: null,
+    loadFolders: null,
+    addOrDelFavorite: null,
+  );
+  @override
+  late final explorePages = [
+    ExplorePageData(
+      exploreTitle,
+      ExplorePageType.multiPageComicList,
+      null,
+      null,
+      null,
+      null,
+    ),
+  ];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _Source implements ComicSource {
   @override
@@ -501,4 +555,75 @@ void main() {
     expect((await show(['c', 'a', 'b'])).index, 2);
     expect((await show(['a', 'c'])).index, 0);
   });
+
+  testWidgets(
+    'deleting and reinstalling a source moves its pages to the end in editors',
+    (tester) async {
+      final alpha = _NamedSource('alpha', name: 'Alpha', exploreTitle: 'A');
+      final beta = _NamedSource(
+        'beta',
+        name: 'Beta',
+        exploreTitle: 'B',
+        isEnabled: false,
+      );
+      final alphaExplore = ExploreCatalog.id(alpha.key, alpha.exploreTitle);
+      final betaExplore = ExploreCatalog.id(beta.key, beta.exploreTitle);
+      final manager = ComicSourceManager()
+        ..add(alpha)
+        ..add(beta);
+      addTearDown(() {
+        manager.remove(alpha.key);
+        manager.remove(beta.key);
+      });
+
+      final settings = appdata.settings;
+      settings.updateLayout({
+        'explore_pages': [ExploreCatalog.trending, alphaExplore, betaExplore],
+        'explorePageOrder': [ExploreCatalog.trending, alphaExplore, betaExplore],
+        'categories': ['cat_alpha', 'cat_beta'],
+        'categoryPageOrder': ['cat_alpha', 'cat_beta'],
+        'favorites': ['fav_alpha', 'fav_beta'],
+        'favoritePageOrder': ['fav_alpha', 'fav_beta'],
+      });
+
+      manager.remove(alpha.key);
+      await tester.runAsync(() async {
+        SourceInstallation.validatePages();
+        await appdata.withDataWriteLock(() async {});
+      });
+
+      expect(settings['explore_pages'], [ExploreCatalog.trending, betaExplore]);
+      expect(settings['explorePageOrder'], [ExploreCatalog.trending, betaExplore]);
+      expect(settings['categories'], ['cat_beta']);
+      expect(settings['categoryPageOrder'], ['cat_beta']);
+      expect(settings['favorites'], ['fav_beta']);
+      expect(settings['favoritePageOrder'], ['fav_beta']);
+
+      // Simulate a stale saved order left over from an older version before reinstalling.
+      settings.updateLayout({
+        'explorePageOrder': [ExploreCatalog.trending, alphaExplore, betaExplore],
+        'categoryPageOrder': ['cat_alpha', 'cat_beta'],
+        'favoritePageOrder': ['fav_alpha', 'fav_beta'],
+      });
+
+      SourceInstallation.includePages(alpha);
+      manager.add(alpha);
+
+      expect(settings['explore_pages'], [ExploreCatalog.trending, betaExplore, alphaExplore]);
+      expect(settings['explorePageOrder'], [ExploreCatalog.trending, betaExplore]);
+      expect(settings['categories'], ['cat_beta', 'cat_alpha']);
+      expect(settings['categoryPageOrder'], ['cat_beta']);
+      expect(settings['favorites'], ['fav_beta', 'fav_alpha']);
+      expect(settings['favoritePageOrder'], ['fav_beta']);
+
+      await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: setExplorePagesWidget())),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<AppLayoutEditor>(find.byType(AppLayoutEditor)).order,
+        [ExploreCatalog.trending, betaExplore, alphaExplore],
+      );
+    },
+  );
 }
