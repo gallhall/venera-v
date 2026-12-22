@@ -85,6 +85,7 @@ Future<void> _showRecords(
   String title,
   List<DurationRecord> records, {
   WorkTotal? work,
+  ValueChanged<DurationRecord> onChosen = _openRecord,
 }) async {
   final multiDay = dayOf(records.first.start) != dayOf(records.last.start);
   final seconds = records.fold(0, (s, r) => s + r.seconds);
@@ -104,9 +105,17 @@ Future<void> _showRecords(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (work != null)
-                  Text(
-                    work.work.title,
-                    style: ts.s16.copyWith(fontWeight: FontWeight.w600),
+                  Row(
+                    children: [
+                      _Cover(work.records.last),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          work.work.title,
+                          style: ts.s16.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
                   ),
                 Text(
                   formatStatsDuration(seconds),
@@ -153,7 +162,7 @@ Future<void> _showRecords(
       },
     ),
   );
-  if (chosen != null && context.mounted) _openRecord(chosen);
+  if (chosen != null && context.mounted) onChosen(chosen);
 }
 
 class _Ranking extends StatelessWidget {
@@ -173,7 +182,11 @@ class _Ranking extends StatelessWidget {
     final list = stats.ranking;
     final colors = context.colorScheme;
     final max = order.value(list.first);
-    Widget tile(BuildContext context, int index) {
+    Widget tile(
+      BuildContext context,
+      int index, {
+      ValueChanged<DurationRecord> onChosen = _openRecord,
+    }) {
       final item = list[index];
       final value = order.value(item);
       return AppListTile(
@@ -182,6 +195,7 @@ class _Ranking extends StatelessWidget {
           'Work statistics'.tl,
           item.records,
           work: item,
+          onChosen: onChosen,
         ),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -269,14 +283,23 @@ class _Ranking extends StatelessWidget {
           for (var i = 0; i < list.length && i < 10; i++) tile(context, i),
           if (list.length > 10)
             TextButton(
-              onPressed: () => showSidePanel<void>(
-                context,
-                title: 'Work ranking'.tl,
-                showCloseButton: true,
-                heightFactor: 0.85,
-                builder: (context) =>
-                    ListView.builder(itemCount: list.length, itemBuilder: tile),
-              ),
+              onPressed: () async {
+                final chosen = await showSidePanel<DurationRecord>(
+                  context,
+                  title: 'Work ranking'.tl,
+                  showCloseButton: true,
+                  heightFactor: 0.85,
+                  builder: (panel) => ListView.builder(
+                    itemCount: list.length,
+                    itemBuilder: (_, i) => tile(
+                      panel,
+                      i,
+                      onChosen: (record) => Navigator.pop(panel, record),
+                    ),
+                  ),
+                );
+                if (chosen != null && context.mounted) _openRecord(chosen);
+              },
               child: Text('Full ranking (@n)'.tlParams({'n': list.length})),
             ),
         ],
