@@ -222,10 +222,12 @@ class CommentScrollArea extends StatelessWidget {
     super.key,
     required this.controller,
     required this.child,
+    this.reverse = false,
   });
 
   final ScrollController controller;
   final Widget child;
+  final bool reverse;
 
   @override
   Widget build(BuildContext context) {
@@ -233,6 +235,7 @@ class CommentScrollArea extends StatelessWidget {
     return AppScrollBar(
       controller: controller,
       persistent: true,
+      reverse: reverse,
       child: ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
         child: child,
@@ -248,6 +251,7 @@ class AppScrollBar extends StatefulWidget {
     required this.child,
     this.topPadding = 0,
     this.persistent = false,
+    this.reverse = false,
   });
 
   final ScrollController controller;
@@ -256,6 +260,7 @@ class AppScrollBar extends StatefulWidget {
 
   final double topPadding;
   final bool persistent;
+  final bool reverse;
 
   @override
   State<AppScrollBar> createState() => _AppScrollBarState();
@@ -352,8 +357,8 @@ class _AppScrollBarState extends State<AppScrollBar> {
       _jumpToThumb(top, travel);
       return;
     }
-    final positionOffset =
-        details.primaryDelta! / travel * (maxExtent - minExtent);
+    final delta = widget.reverse ? -details.primaryDelta! : details.primaryDelta!;
+    final positionOffset = delta / travel * (maxExtent - minExtent);
     _scrollController.jumpTo(
       (position + positionOffset).clamp(minExtent, maxExtent),
     );
@@ -363,7 +368,9 @@ class _AppScrollBarState extends State<AppScrollBar> {
     final scroll = _scrollController.position;
     final min = scroll.minScrollExtent;
     final max = scroll.maxScrollExtent;
-    final target = min + (top / travel).clamp(0.0, 1.0) * (max - min);
+    final raw = (top / travel).clamp(0.0, 1.0);
+    final fraction = widget.reverse ? 1.0 - raw : raw;
+    final target = min + fraction * (max - min);
     if (scroll.pixels != target) scroll.jumpTo(target);
   }
 
@@ -419,8 +426,10 @@ class _AppScrollBarState extends State<AppScrollBar> {
           viewHeight = height;
           final travel = math.max(0.0, height - _scrollIndicatorSize);
           var top = scrollHeight == 0
-              ? 0.0
-              : ((position - minExtent) / scrollHeight).clamp(0.0, 1.0) *
+              ? (widget.reverse ? travel : 0.0)
+              : (widget.reverse
+                        ? 1.0 - ((position - minExtent) / scrollHeight).clamp(0.0, 1.0)
+                        : ((position - minExtent) / scrollHeight).clamp(0.0, 1.0)) *
                     travel;
           return Stack(
             key: widget.persistent ? _trackKey : null,

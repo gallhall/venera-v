@@ -514,6 +514,13 @@ class LogsPage extends StatefulWidget {
 
 class _LogsPageState extends State<LogsPage> {
   String logLevelToShow = "all";
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -526,40 +533,60 @@ class _LogsPageState extends State<LogsPage> {
         actions: [
           IconButton(
             tooltip: 'Filter'.tl,
-              onPressed: () => setState(() {
-                    showMenuX(context,
-                      Offset(context.width, context.padding.top + kToolbarHeight), [
-                        for (final level in ['all', 'info', 'warning', 'error'])
-                          MenuEntry(text: level.tl,
-                            onClick: () => setState(() => logLevelToShow = level)),
-                      ]);
-              }),
-              icon: const Icon(PhosphorIconsRegular.funnelSimple)
+            onPressed: () {
+              showMenuX(
+                context,
+                Offset(context.width, context.padding.top + kToolbarHeight),
+                [
+                  for (final level in ['all', 'info', 'warning', 'error'])
+                    MenuEntry(
+                      text: level.tl,
+                      onClick: () => setState(() => logLevelToShow = level),
+                    ),
+                ],
+              );
+            },
+            icon: const Icon(PhosphorIconsRegular.funnelSimple),
           ),
           IconButton(
             tooltip: 'More'.tl,
-              onPressed: () => setState(() {
-                    showMenuX(context,
-                      Offset(context.width, context.padding.top + kToolbarHeight), [
-                        MenuEntry(text: "Clear".tl,
-                          onClick: () => setState(() => Log.clear())),
-                        MenuEntry(text: "Disable Length Limitation".tl,
-                          onClick: () {
-                            Log.ignoreLimitation = true;
-                            context.showMessage(message: "Only valid for this run".tl);
-                          }),
-                        MenuEntry(text: "Export".tl,
-                          onClick: () => saveLog(Log().toString())),
-                        MenuEntry(text: "Previous Run".tl,
-                          onClick: () => context.to(() => const _PreviousRunLogPage())),
-                      ]);
-                  }),
-              icon: const Icon(PhosphorIconsRegular.dotsThree))
+            onPressed: () {
+              showMenuX(
+                context,
+                Offset(context.width, context.padding.top + kToolbarHeight),
+                [
+                  MenuEntry(
+                    text: "Clear".tl,
+                    onClick: () => setState(() => Log.clear()),
+                  ),
+                  MenuEntry(
+                    text: "Disable Length Limitation".tl,
+                    onClick: () {
+                      Log.ignoreLimitation = true;
+                      context.showMessage(message: "Only valid for this run".tl);
+                    },
+                  ),
+                  MenuEntry(
+                    text: "Export".tl,
+                    onClick: () => saveLog(Log().toString()),
+                  ),
+                  MenuEntry(
+                    text: "Previous Run".tl,
+                    onClick: () => context.to(() => const _PreviousRunLogPage()),
+                  ),
+                ],
+              );
+            },
+            icon: const Icon(PhosphorIconsRegular.dotsThree),
+          ),
         ],
       ),
-      body: ListView.builder(
+      body: CommentScrollArea(
+        controller: _scrollController,
         reverse: true,
-        controller: ScrollController(),
+        child: ListView.builder(
+          reverse: true,
+          controller: _scrollController,
         itemCount: logToShow.length,
         itemBuilder: (context, index) {
           index = logToShow.length - index - 1;
@@ -627,6 +654,7 @@ class _LogsPageState extends State<LogsPage> {
             ),
           );
         },
+        ),
       ),
     );
   }
@@ -638,10 +666,23 @@ class _LogsPageState extends State<LogsPage> {
 
 /// The log of the previous run, e.g. of one that died while starting: its
 /// end, the whole of it once exported.
-class _PreviousRunLogPage extends StatelessWidget {
+class _PreviousRunLogPage extends StatefulWidget {
   const _PreviousRunLogPage();
 
   static const _shownBytes = 256 * 1024;
+
+  @override
+  State<_PreviousRunLogPage> createState() => _PreviousRunLogPageState();
+}
+
+class _PreviousRunLogPageState extends State<_PreviousRunLogPage> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -651,8 +692,15 @@ class _PreviousRunLogPage extends StatelessWidget {
     if (length > 0) {
       var raf = file.openSync();
       try {
-        raf.setPositionSync(length > _shownBytes ? length - _shownBytes : 0);
-        text = utf8.decode(raf.readSync(_shownBytes), allowMalformed: true);
+        raf.setPositionSync(
+          length > _PreviousRunLogPage._shownBytes
+              ? length - _PreviousRunLogPage._shownBytes
+              : 0,
+        );
+        text = utf8.decode(
+          raf.readSync(_PreviousRunLogPage._shownBytes),
+          allowMalformed: true,
+        );
       } finally {
         raf.closeSync();
       }
@@ -674,19 +722,23 @@ class _PreviousRunLogPage extends StatelessWidget {
       ),
       body: text == null
           ? Center(child: Text("No log of a previous run".tl))
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (length > _shownBytes)
-                    Text(
-                      "Only the end of the log is shown, export it for all of it"
-                          .tl,
-                      style: ts.s12,
-                    ).paddingBottom(8),
-                  SelectableText(text),
-                ],
+          : CommentScrollArea(
+              controller: _scrollController,
+              child: SingleChildScrollView(
+                controller: _scrollController,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (length > _PreviousRunLogPage._shownBytes)
+                      Text(
+                        "Only the end of the log is shown, export it for all of it"
+                            .tl,
+                        style: ts.s12,
+                      ).paddingBottom(8),
+                    SelectableText(text),
+                  ],
+                ),
               ),
             ),
     );

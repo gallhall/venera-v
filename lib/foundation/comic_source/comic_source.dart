@@ -102,13 +102,30 @@ class ComicSourceManager with ChangeNotifier, Init {
     }
   }
 
-  Future reload({bool notify = true}) async {
-    _sources.clear();
-    JsEngine().runCode("ComicSource.sources = {};");
-    await doInit();
-    if (notify) {
-      notifyListeners();
-      _backupRevision.value++;
+  Future<void>? _reloading;
+  bool _pendingReloadNotify = false;
+
+  Future reload({bool notify = true}) {
+    if (notify) _pendingReloadNotify = true;
+    return _reloading ??= _drainReload();
+  }
+
+  Future<void> _drainReload() async {
+    try {
+      while (true) {
+        final notify = _pendingReloadNotify;
+        _pendingReloadNotify = false;
+        _sources.clear();
+        JsEngine().runCode("ComicSource.sources = {};");
+        await doInit();
+        if (notify) {
+          notifyListeners();
+          _backupRevision.value++;
+        }
+        if (!_pendingReloadNotify) break;
+      }
+    } finally {
+      _reloading = null;
     }
   }
 
@@ -412,11 +429,11 @@ class ComicSource {
       if (value is Map) {
         var newMap = <String, Map<String, dynamic>>{};
         for (var e in value.entries) {
-          if (e.key is! String) {
+          if (e.key is! String || e.value is! Map) {
             continue;
           }
           var v = <String, dynamic>{};
-          for (var e2 in e.value.entries) {
+          for (var e2 in (e.value as Map).entries) {
             if (e2.key is! String) {
               continue;
             }

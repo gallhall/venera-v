@@ -203,7 +203,7 @@ class JsEngine with _JSEngineApi, JsUiApi, Init {
             String settingKey = message["setting_key"];
             var source = ComicSource.find(key)!;
             return source.data["settings"]?[settingKey] ??
-                source.settings?[settingKey]!['default'] ??
+                source.settings?[settingKey]?['default'] ??
                 (throw "Setting not found: $settingKey");
           case "isLogged":
             return ComicSource.find(message["key"])!.isLogged;
