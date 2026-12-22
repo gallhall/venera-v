@@ -252,7 +252,7 @@ class _GalleryModeState extends State<_GalleryMode>
 
   @override
   Widget build(BuildContext context) {
-    return Listener(
+    final gallery = Listener(
       onPointerDown: (event) {
         fingers++;
       },
@@ -380,6 +380,21 @@ class _GalleryModeState extends State<_GalleryMode>
           }
         },
       ),
+    );
+    if (!App.isDesktop) return gallery;
+    return DesktopGalleryInput(
+      controller: controller,
+      canDrag: () {
+        if (isLongPressing || isChapterCommentsPage(reader.page)) return false;
+        final photo = photoViewControllers[reader.page];
+        final initial = photo?.getInitialScale?.call();
+        return initial == null || (photo?.scale ?? initial) <= initial + 0.001;
+      },
+      reverse: reader.mode == ReaderMode.galleryRightToLeft,
+      onTurn: (forward) => context.readerScaffold._gestureDetectorState
+          ?.onMouseWheel(forward),
+      allowVerticalScroll: () => isChapterCommentsPage(reader.page),
+      child: gallery,
     );
   }
 
@@ -965,7 +980,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
   final _wheel = AppScrollMotion();
 
   void smoothTo(double offset) {
-    if (HardwareKeyboard.instance.isShiftPressed) return;
+    if (!App.isDesktop && HardwareKeyboard.instance.isShiftPressed) return;
     final controller = _scrollController;
     if (controller != null) {
       _wheel.wheel(
@@ -1071,7 +1086,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
           ? Axis.vertical
           : Axis.horizontal,
       reverse: reader.mode == ReaderMode.continuousRightToLeft,
-      physics: isCTRLPressed || _isMouseScrolling || disableScroll
+      physics: isCTRLPressed || (!App.isDesktop && _isMouseScrolling) || disableScroll
           ? const NeverScrollableScrollPhysics()
           : isZoomedIn
           ? const ClampingScrollPhysics()
@@ -1162,9 +1177,11 @@ class _ContinuousModeState extends State<_ContinuousMode>
           ),
         );
       },
-      scrollBehavior: const MaterialScrollBehavior().copyWith(
+      scrollBehavior: (App.isDesktop
+          ? const DesktopScrollBehavior()
+          : const MaterialScrollBehavior()).copyWith(
         scrollbars: false,
-        dragDevices: _kTouchLikeDeviceTypes,
+        dragDevices: App.isDesktop ? null : _kTouchLikeDeviceTypes,
       ),
     );
 
@@ -1215,7 +1232,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
           });
         }
       },
-      onPointerPanZoomUpdate: (event) {
+      onPointerPanZoomUpdate: App.isDesktop ? null : (event) {
         if (event.scale == 1.0) {
           smoothTo(0 - event.panDelta.dy);
         }
@@ -1244,9 +1261,27 @@ class _ContinuousModeState extends State<_ContinuousMode>
           position: photoViewController.position + offset,
         );
       },
-      onPointerSignal: onPointerSignal,
+      onPointerSignal: App.isDesktop ? null : onPointerSignal,
       child: widget,
     );
+
+    if (App.isDesktop) {
+      widget = DesktopWheelListener(
+        onSignal: (event) {
+          if (event is! PointerScrollEvent) return;
+          final delta = event.scrollDelta;
+          final horizontal = reader.mode != ReaderMode.continuousTopToBottom;
+          final dx = HorizontalWheelTabSwitcher.isHorizontalScroll(delta);
+          final useX = horizontal && (dx || HardwareKeyboard.instance.isShiftPressed);
+          final reverse = useX && reader.mode == ReaderMode.continuousRightToLeft;
+          GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+            if (!mounted || isCTRLPressed || HardwareKeyboard.instance.isControlPressed) return;
+            smoothTo((useX && dx ? delta.dx : delta.dy) * (reverse ? -1 : 1));
+          });
+        },
+        child: widget,
+      );
+    }
 
     widget = NotificationListener<ScrollNotification>(
       onNotification: (notification) {

@@ -101,16 +101,16 @@ class _SmoothScrollProviderState extends State<SmoothScrollProvider> {
         const BouncingScrollPhysics(),
       );
     }
-    var child = Listener(
+    Widget child = Listener(
       onPointerDown: (event) {
         _wheel.reset();
-        if (_isMouseScroll) {
+        if (!App.isDesktop && _isMouseScroll) {
           setState(() {
             _isMouseScroll = false;
           });
         }
       },
-      onPointerSignal: (pointerSignal) {
+      onPointerSignal: App.isDesktop ? null : (pointerSignal) {
         if (activeChildren.isNotEmpty) {
           return;
         }
@@ -147,13 +147,30 @@ class _SmoothScrollProviderState extends State<SmoothScrollProvider> {
         child: widget.builder(
           context,
           _controller,
-          _isMouseScroll
+          !App.isDesktop && _isMouseScroll
               ? const NeverScrollableScrollPhysics()
               : const BouncingScrollPhysics(),
         ),
       ),
     );
 
+    if (App.isDesktop) {
+      child = DesktopWheelListener(
+        onSignal: (event) {
+          if (event is! PointerScrollEvent ||
+              event.kind != PointerDeviceKind.mouse ||
+              activeChildren.isNotEmpty ||
+              HardwareKeyboard.instance.isShiftPressed ||
+              HorizontalWheelTabSwitcher.isHorizontalScroll(event.scrollDelta)) {
+            return;
+          }
+          GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+            if (mounted) _wheel.wheel(context, _controller, event.scrollDelta.dy);
+          });
+        },
+        child: child,
+      );
+    }
     if (parent != null) {
       return MouseRegion(
         onEnter: (_) {

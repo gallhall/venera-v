@@ -23,6 +23,7 @@ class _ReaderGestureDetectorState extends AutomaticGlobalState<_ReaderGestureDet
   final _dragListeners = <_DragListener>[];
 
   int fingers = 0;
+  int? _nonPrimaryMouse;
 
   late _ReaderState reader;
 
@@ -53,6 +54,12 @@ class _ReaderGestureDetectorState extends AutomaticGlobalState<_ReaderGestureDet
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: (event) {
+        if (App.isDesktop && event.kind == PointerDeviceKind.mouse &&
+            event.buttons != kPrimaryMouseButton) {
+          _nonPrimaryMouse = event.pointer;
+          _tapGestureRecognizer.addPointer(event);
+          return;
+        }
         if (event.position == Offset.zero) {
           _previousEvent = null;
           return;
@@ -97,6 +104,10 @@ class _ReaderGestureDetectorState extends AutomaticGlobalState<_ReaderGestureDet
         }
       },
       onPointerUp: (event) {
+        if (event.pointer == _nonPrimaryMouse) {
+          _nonPrimaryMouse = null;
+          return;
+        }
         fingers--;
         if (_longPressInProgress) {
           onLongPressedUp(event.position);
@@ -111,6 +122,10 @@ class _ReaderGestureDetectorState extends AutomaticGlobalState<_ReaderGestureDet
         _lastTapMoveDistance = null;
       },
       onPointerCancel: (event) {
+        if (event.pointer == _nonPrimaryMouse) {
+          _nonPrimaryMouse = null;
+          return;
+        }
         fingers--;
         if (_longPressInProgress) {
           onLongPressedUp(event.position);
@@ -124,7 +139,7 @@ class _ReaderGestureDetectorState extends AutomaticGlobalState<_ReaderGestureDet
         _lastTapPointer = null;
         _lastTapMoveDistance = null;
       },
-      onPointerSignal: (event) {
+      onPointerSignal: App.isDesktop ? null : (event) {
         if (event is PointerScrollEvent) {
           onMouseWheel(event.scrollDelta.dy > 0);
         }

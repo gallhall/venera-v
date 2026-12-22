@@ -351,6 +351,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         }
         return MaterialApp(
           title: "venera",
+          scrollBehavior: App.isDesktop ? const DesktopScrollBehavior() : null,
           home: home,
           debugShowCheckedModeBanner: false,
           theme: getTheme(primary, secondary, tertiary, Brightness.light),
@@ -419,7 +420,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   },
                   child: MouseBackDetector(
                     onTapDown: App.pop,
-                    child: WindowFrame(widget),
+                    child: DesktopAutoScroll(child: WindowFrame(widget)),
                   ),
                 );
               }
