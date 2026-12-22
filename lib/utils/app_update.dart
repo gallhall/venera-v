@@ -26,10 +26,11 @@ export 'update_download.dart'
 
 const _repository = 'gallhall/venera-v';
 
+const _metadataOrigin = String.fromEnvironment('UPDATE_METADATA_URL');
 const _githubLatest =
     'https://api.github.com/repos/$_repository/releases/latest';
-const _cdnMetadata =
-    'https://cdn.jsdelivr.net/gh/$_repository@master/update.json';
+const _releaseManifest =
+    'https://github.com/$_repository/releases/latest/download/update.json';
 
 class AppUpdate {
   AppUpdate._(this.version, this.buildNumber);
@@ -92,6 +93,7 @@ class AppUpdate {
     String current, {
     bool manual = false,
     String mirror = mirrorBaseUrl,
+    String metadataOrigin = _metadataOrigin,
     Duration timeout = const Duration(seconds: 6),
   }) async {
     Future<AppUpdate?> probe(String url) async {
@@ -135,8 +137,10 @@ class AppUpdate {
 
     final results = await Future.wait([
       if (validMirror(mirror)) probe('$mirror/update.json'),
+      if (validMirror(metadataOrigin) && metadataOrigin != mirror)
+        probe('$metadataOrigin/update.json'),
       probe(_githubLatest),
-      probe(_cdnMetadata),
+      probe(_releaseManifest),
     ]);
     AppUpdate? best;
     for (final candidate in results.whereType<AppUpdate>()) {
@@ -292,17 +296,20 @@ class AppUpdate {
       if (_cdnRelease == null) {
         final metadataUrls = [
           if (validMirror(origin)) '$origin/update.json',
-          _cdnMetadata,
+          if (validMirror(_metadataOrigin) && _metadataOrigin != origin)
+            '$_metadataOrigin/update.json',
+          _releaseManifest,
         ];
         for (final metadataUrl in metadataUrls) {
           try {
-            final cached = await client.get<Map<String, dynamic>>(
+            final cached = await client.get<dynamic>(
               metadataUrl,
               options: Options(receiveTimeout: const Duration(seconds: 4)),
               cancelToken: cancelToken,
             );
-            final data = cached.data;
-            if (data != null &&
+            final raw = cached.data;
+            final data = raw is String ? jsonDecode(raw) : raw;
+            if (data is Map<String, dynamic> &&
                 _matchesRelease(data) &&
                 data['assets'] is List &&
                 (data['assets'] as List).isNotEmpty) {

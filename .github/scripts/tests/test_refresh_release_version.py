@@ -55,13 +55,28 @@ class MetadataVerificationTest(unittest.TestCase):
         self.release["assets"] = self.release["assets"][1:4]
         self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
 
+    def test_rejects_an_unrelated_asset_or_download_origin(self):
+        entry = self.release["assets"][0]
+        url = entry["browser_download_url"]
+        entry["browser_download_url"] = url.replace("github.com", "other.example")
+        self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
+        entry["browser_download_url"] = url
+        entry["name"] = "other.zip"
+        self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
+
+    def test_release_attachment_is_not_an_installer(self):
+        self.release["assets"].append({"name": "update.json"})
+        self.assertEqual(refresh.manifest(json.dumps(self.release), self.tag), self.expected)
+        self.release["assets"].pop(0)
+        self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
+
     def test_late_mirror_retries_and_stale_legacy_endpoint_warns(self):
         calls = []
         def get(url, budget):
             calls.append(url)
             if "purge.jsdelivr.net" in url:
                 return refresh.Response("HTTP 429")
-            if "gcore." in url or ("mirror.example" in url and calls.count(url) == 1):
+            if "jsdelivr.net" in url or ("mirror.example" in url and calls.count(url) == 1):
                 return refresh.Response("HTTP 200", "{}")
             return refresh.Response("HTTP 200", json.dumps(self.release))
 
@@ -69,8 +84,34 @@ class MetadataVerificationTest(unittest.TestCase):
         with patch.object(refresh, "request", get), patch.object(refresh.Budget, "sleep"), redirect_stdout(output):
             refresh.verify_sources(REPOSITORY, self.tag, self.expected, "https://mirror.example")
         self.assertEqual(calls.count("https://mirror.example/update.json"), 2)
+        self.assertIn(f"https://github.com/{REPOSITORY}/releases/latest/download/update.json", calls)
+        self.assertIn("::warning::Legacy jsDelivr update.json", output.getvalue())
         self.assertIn("::warning::Legacy Gcore pubspec.yaml", output.getvalue())
         self.assertIn("::warning::Legacy Gcore update.json", output.getvalue())
+
+    def test_only_github_api_can_retry_with_runner_identity(self):
+        data = json.dumps(self.release)
+        def get(url, budget):
+            if "api.github.com" in url or "mirror.example" in url:
+                return refresh.Response("HTTP 403")
+            return refresh.Response("HTTP 200", data)
+
+        with patch.dict(os.environ, GH_TOKEN="fixture"), patch.object(refresh, "request", get), \
+                patch.object(refresh.Budget, "sleep"), redirect_stdout(StringIO()), \
+                patch.object(refresh.Budget, "run", return_value=subprocess.CompletedProcess([], 0, data)) as run:
+            with self.assertRaisesRegex(refresh.RefreshError, "not synchronized: Cloudflare"):
+                refresh.verify_sources(REPOSITORY, self.tag, self.expected, "https://mirror.example", legacy=False)
+        run.assert_called_once_with(["gh", "api", f"repos/{REPOSITORY}/releases/latest"])
+
+    def test_readonly_check_does_not_purge_or_contact_legacy_sources(self):
+        calls = []
+        def get(url, budget):
+            calls.append(url)
+            return refresh.Response("HTTP 200", json.dumps(self.release))
+        with patch.object(refresh, "request", get), redirect_stdout(StringIO()):
+            refresh.verify_sources(REPOSITORY, self.tag, self.expected, "https://mirror.example", legacy=False)
+        self.assertEqual(len(calls), 3)
+        self.assertFalse(any("jsdelivr" in url or "master" in url for url in calls))
 
     def test_wrong_hash_cannot_pass_on_a_matching_tag(self):
         def get(url, budget):
@@ -270,6 +311,15 @@ class GitTest(unittest.TestCase):
             self.git(root, "clone", "--depth=1", "-c", "core.autocrlf=false",
                      remote.as_uri(), str(checkout))
         self.budget = refresh.Budget()
+        # Simulate the release operator merging the proposed branch in the fixture.
+        def merge_pr(seconds):
+            if seconds != 15:
+                return
+            self.git(self.rival, "fetch", "origin", f"refs/heads/release/metadata-{TAG}")
+            self.git(self.rival, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                     "merge", "--no-edit", "FETCH_HEAD")
+            self.git(self.rival, "push", "origin", "master")
+        self.budget.sleep = merge_pr
         self.enterContext(redirect_stdout(StringIO()))
 
     def git(self, repo, *args):
@@ -306,6 +356,17 @@ class GitTest(unittest.TestCase):
         published = self.git(self.rival, "show", "FETCH_HEAD:update.json")
         self.assertEqual(json.loads(published)["tag_name"], TAG)
 
+    def test_same_version_repairs_stale_manifest_through_pr(self):
+        self.set_version(self.rival, "3.2.0", 320)
+        (self.rival / "update.json").write_text("{}")
+        self.commit(self.rival)
+        self.git(self.rival, "push", "origin", "master")
+        metadata = self.repo.parent / "update.json"
+        metadata.write_text('{"tag_name":"v3.2.0"}', encoding="utf-8")
+        for state in (refresh.MasterUpdate.ADVANCED, refresh.MasterUpdate.UNCHANGED):
+            self.assertIs(refresh.update_master(self.repo, TAG, EXPECTED, self.budget, metadata), state)
+        self.assertEqual(self.git(self.rival, "show", "HEAD:update.json"), metadata.read_text())
+
     def test_pushes_and_verifies_master_then_skips_an_older_rerun(self):
         self.assertIs(self.update(), refresh.MasterUpdate.ADVANCED)
         self.assertEqual(self.version_on_master(), EXPECTED)
@@ -335,9 +396,9 @@ class GitTest(unittest.TestCase):
                     raise subprocess.TimeoutExpired(command, 20)
             return run(command, **kwargs)
 
-        with patch.object(self.budget, "run", timeout_once), patch.object(self.budget, "sleep"):
+        with patch.object(self.budget, "run", timeout_once):
             self.assertIs(self.update(), refresh.MasterUpdate.ADVANCED)
-        self.assertEqual(fetches, 3)
+        self.assertEqual(fetches, 4)
         self.assertEqual(self.version_on_master(), EXPECTED)
 
     def test_legacy_release_cannot_downgrade_its_master_checkout(self):
@@ -386,7 +447,8 @@ class GitTest(unittest.TestCase):
         )
         with interleave:
             self.assertIs(self.update(), refresh.MasterUpdate.ADVANCED)
-        self.assertEqual(len(pushes), 2)
+        self.assertEqual(len(pushes), 1)
+        self.assertEqual(pushes[0][-1], f"HEAD:refs/heads/release/metadata-{TAG}")
         self.assertEqual(self.version_on_master(), EXPECTED)
         self.assertEqual(self.git(self.rival, "show", "FETCH_HEAD:README.md"), "Concurrent edit")
 

@@ -40,10 +40,9 @@ function contentTypeFor(name) {
 function resolveUpstream(pathname) {
   if (pathname === '/update.json') {
     return {
-      url: `https://raw.githubusercontent.com/${REPOSITORY}/master/update.json`,
+      url: `https://github.com/${REPOSITORY}/releases/latest/download/update.json`,
       name: 'update.json',
-      cacheTtl: 60,
-      cacheControl: 'public, max-age=60',
+      cacheControl: 'no-store',
       attachment: false,
     };
   }
@@ -112,7 +111,8 @@ export default {
 
     const url = new URL(request.url);
     const target = resolveUpstream(url.pathname);
-    if (!target) {
+    // Keep installer traffic on the custom domain with its zone protections.
+    if (!target || (url.hostname.endsWith('.workers.dev') && target.attachment)) {
       return new Response('Not Found', { status: 404 });
     }
 
@@ -122,7 +122,7 @@ export default {
       request.headers.has('If-Modified-Since');
 
     // Normalize cache key without query strings so ?random=... cannot bypass cache.
-    const cache = typeof caches !== 'undefined' ? caches.default : null;
+    const cache = target.attachment && typeof caches !== 'undefined' ? caches.default : null;
     const cacheKey = new Request(`${url.origin}${url.pathname}`, {
       method: 'GET',
     });
@@ -138,10 +138,9 @@ export default {
       method: request.method,
       headers: buildUpstreamHeaders(request),
       redirect: 'follow',
-      cf: {
-        cacheEverything: true,
-        cacheTtl: target.cacheTtl,
-      },
+      ...(target.attachment
+        ? { cf: { cacheEverything: true, cacheTtl: target.cacheTtl } }
+        : { cache: 'no-store' }),
     });
 
     const headers = buildResponseHeaders(upstream, target);
