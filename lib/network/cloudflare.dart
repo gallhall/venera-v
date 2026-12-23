@@ -106,7 +106,6 @@ Future<bool> _saveClearance(InAppWebViewController controller, Uri uri) async {
   var body = (await controller.evaluateJavascript(
     source: "document.body.innerHTML",
   ))?.toString() ?? "";
-  Log.info("Cloudflare", "Checking head: $head");
   var isChallenging = head.contains('#challenge-success-text') ||
       head.contains("#challenge-error-text") ||
       head.contains("#challenge-form") ||
@@ -200,7 +199,7 @@ Future<bool> _renew(Uri uri) async {
     );
     return result;
   } catch (e) {
-    Log.warning("Cloudflare", "Failed to renew the clearance: $e");
+    Log.warning("Cloudflare", "Failed to renew the clearance (${e.runtimeType})");
     return false;
   } finally {
     await webview?.dispose();
@@ -241,7 +240,6 @@ void passCloudflare(CloudflareException e, void Function() onFinished) async {
         var body =
             await controller.evaluateJavascript("document.body.innerHTML") ??
                 "";
-        Log.info("Cloudflare", "Checking head: $head");
         var isChallenging = head.contains('#challenge-success-text') ||
             head.contains("#challenge-error-text") ||
             head.contains("#challenge-form") ||

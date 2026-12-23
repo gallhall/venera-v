@@ -23,14 +23,22 @@ class MyLogInterceptor implements Interceptor {
     'x-mk-ctok', 'api-key', 'x-api-key', 'signature', 'nonce', 'token',
   };
 
+  // Source URLs (including their paths), headers and bodies can all carry
+  // search text, comments or account data. Keep only transport diagnostics.
+  bool _source(RequestOptions options) => options.extra['sourceRequest'] == true;
+
   bool _private(RequestOptions options) =>
       options.extra['maskDataInLog'] == true ||
       options.uri.path.endsWith('/auth/sign-in');
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
-    Log.error("Network",
-        "${err.requestOptions.method} ${err.requestOptions.path}\n$err\n${_private(err.requestOptions) ? '******' : err.response?.data.toString()}");
+    if (_source(err.requestOptions) || _private(err.requestOptions)) {
+      Log.error("Network", "Request failed (${err.type.name}, HTTP ${err.response?.statusCode})");
+    } else {
+      Log.error("Network",
+        "${err.requestOptions.method} ${err.requestOptions.path}\n$err\n${err.response?.data.toString()}");
+    }
     switch (err.type) {
       case DioExceptionType.badResponse:
         var statusCode = err.response?.statusCode;
@@ -82,6 +90,10 @@ class MyLogInterceptor implements Interceptor {
   @override
   void onResponse(
       Response<dynamic> response, ResponseInterceptorHandler handler) {
+    if (_source(response.requestOptions)) {
+      Log.info("Network", "Source response HTTP ${response.statusCode}");
+      return handler.next(response);
+    }
     var headers = response.headers.map.map((key, value) => MapEntry(
         key.toLowerCase(), value.length == 1 ? value.first : value.toString()));
     headers.removeWhere((key, _) => _sensitive.contains(key));
@@ -109,6 +121,12 @@ class MyLogInterceptor implements Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    options.connectTimeout = options.extra['connectTimeout'] as Duration? ??
+        const Duration(seconds: 15);
+    if (_source(options)) {
+      Log.info("Network", "Source request");
+      return handler.next(options);
+    }
     const String headerMask = "********";
     const String dataMask = "****** DATA_PROTECTED ******";
     final extra = options.extra['maskHeadersInLog'];
@@ -124,8 +142,6 @@ class MyLogInterceptor implements Interceptor {
       "${options.method} ${options.uri}\nheaders:\n$headers\n"
       "data:\n${_private(options) ? dataMask : options.data}",
     );
-    options.connectTimeout = options.extra['connectTimeout'] as Duration? ??
-        const Duration(seconds: 15);
     handler.next(options);
   }
 }
@@ -196,7 +212,7 @@ class AppDio with DioMixin {
       if (e is CloudflareException &&
           options?.extra?['cloudflareRenewed'] != true &&
           await renewCloudflare(e.url)) {
-        Log.info("Network", "Retrying $path with the renewed clearance");
+        Log.info("Network", "Retrying with the renewed clearance");
         return await super.request<T>(
           path,
           data: data,
@@ -212,7 +228,7 @@ class AppDio with DioMixin {
       var method = options?.method ?? this.options.method;
       var fallback = jsDelivrFallback(path, method, e);
       if (fallback == null) rethrow;
-      Log.info("Network", "Retrying $path on $fallback");
+      Log.info("Network", "Retrying on the fallback CDN");
       return await super.request<T>(
         fallback,
         data: data,

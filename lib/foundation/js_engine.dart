@@ -243,7 +243,7 @@ class JsEngine with _JSEngineApi, JsUiApi, Init {
       }
       return null;
     } catch (e, s) {
-      Log.error("Failed to handle message: $message\n$e\n$s", "JsEngine");
+      Log.error("JsEngine", "Source message failed (${e.runtimeType})", s);
       rethrow;
     }
   }
@@ -255,7 +255,8 @@ class JsEngine with _JSEngineApi, JsUiApi, Init {
 
     try {
       var headers = Map<String, dynamic>.from(req["headers"] ?? {});
-      var extra = Map<String, dynamic>.from(req["extra"] ?? {});
+      final extra = Map<String, dynamic>.from(req["extra"] ?? {})
+        ..['sourceRequest'] = true;
       if (headers["user-agent"] == null && headers["User-Agent"] == null) {
         headers["User-Agent"] = webUA;
       }
