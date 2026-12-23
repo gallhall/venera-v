@@ -69,6 +69,39 @@ class Fixture extends ComicSource {
 }
 ''';
 
+  test('edited scripts retain working source on failure and activate card likes', () async {
+    JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());
+    await JsEngine().init();
+    await SourceInstallation.installFile(js('1.0.0'), 'fixture.js');
+    final source = manager.find('fixture')!;
+    final file = File(source.filePath);
+    final original = await file.readAsString();
+    await expectLater(
+      SourceInstallation.saveEditedScript(source, 'class Fixture extends ComicSource {'),
+      throwsA(anything),
+    );
+    expect(await file.readAsString(), original);
+    expect(manager.find('fixture'), same(source));
+    await file.writeAsString('class Fixture extends ComicSource {');
+    await expectLater(manager.reloadEdited(source), throwsA(anything));
+    expect(manager.find('fixture'), same(source));
+    expect(JsEngine().runCode('ComicSource.sources.fixture.version'), '1.0.0');
+    await file.writeAsString(js('1.0.1', extra: 'comic = {loadLikes: async (id) => 42}'));
+    await manager.reloadEdited(source);
+    final updated = manager.find('fixture')!;
+    expect(updated.version, '1.0.1');
+    final likes = updated.cardLikes!;
+    final changed = Completer<void>();
+    likes.listen('sample', () => changed.complete());
+    likes.request('sample', () => true);
+    await changed.future.timeout(const Duration(seconds: 3));
+    expect(likes.read('sample'), 42);
+    final first = manager.reload(notify: false);
+    final second = manager.reload(notify: false);
+    await Future.wait([first, second]);
+    expect(manager.find('fixture')?.version, '1.0.1');
+  }, skip: !_jsAvailable());
+
   test(
     'JS comments retain source emotes for works and chapters',
     () async {

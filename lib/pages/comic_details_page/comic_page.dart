@@ -366,6 +366,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
   @override
   Future<void> onDataLoaded() async {
     isLiked = comic.isLiked ?? false;
+    comicSource.cardLikes?.publish(comic.id, comic.likesCount);
     isFavorite = comic.isFavorite ?? false;
     // For sources with multi-folder favorites, prefer querying folders to get accurate favorite status
     // Some sources may not set isFavorite reliably when multi-folder is enabled

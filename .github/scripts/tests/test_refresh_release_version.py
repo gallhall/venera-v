@@ -356,6 +356,16 @@ class GitTest(unittest.TestCase):
         published = self.git(self.rival, "show", "FETCH_HEAD:update.json")
         self.assertEqual(json.loads(published)["tag_name"], TAG)
 
+    def test_release_verification_does_not_wait_for_human_merge(self):
+        metadata = self.repo.parent / "update.json"
+        metadata.write_text('{"tag_name":"v3.2.0"}', encoding="utf-8")
+        self.budget.sleep = lambda _: self.fail("unexpected wait")
+        for _ in range(2):
+            state = refresh.update_master(self.repo, TAG, EXPECTED, self.budget,
+                                          metadata, wait_for_merge=False)
+            self.assertIs(state, refresh.MasterUpdate.PENDING_REVIEW)
+        self.assertEqual(self.version_on_master(), (3, 1, 1, 311))
+
     def test_same_version_repairs_stale_manifest_through_pr(self):
         self.set_version(self.rival, "3.2.0", 320)
         (self.rival / "update.json").write_text("{}")

@@ -33,8 +33,8 @@ class SourceScript {
       {String tag = 'Network', String Function(Object)? describeError}) async {
     try {
       return await body();
-    } catch (e, s) {
-      Log.error(tag, '$e\n$s');
+    } catch (e) {
+      Log.error(tag, 'Source call failed (${e.runtimeType})');
       return Res.error(describeError?.call(e) ?? e.toString(), errorCause: e);
     }
   }

@@ -149,7 +149,7 @@ class _DesktopAutoScrollState extends State<DesktopAutoScroll>
               child: const IgnorePointer(
                 child: CircleAvatar(
                   radius: 17,
-                  child: Icon(Icons.unfold_more, size: 24),
+                  child: Icon(PhosphorIconsRegular.caretUpDown, size: 24),
                 ),
               ),
             ),

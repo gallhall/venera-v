@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -242,18 +243,20 @@ class JsEngine with _JSEngineApi, JsUiApi, Init {
       }
       return null;
     } catch (e, s) {
-      Log.error("Failed to handle message: $message\n$e\n$s", "JsEngine");
+      Log.error("JsEngine", "Source message failed (${e.runtimeType})", s);
       rethrow;
     }
   }
 
   Future<Map<String, dynamic>> _http(Map<String, dynamic> req) async {
     Response? response;
+    Timer? deadline;
     String? error;
 
     try {
       var headers = Map<String, dynamic>.from(req["headers"] ?? {});
-      var extra = Map<String, dynamic>.from(req["extra"] ?? {});
+      final extra = Map<String, dynamic>.from(req["extra"] ?? {})
+        ..['sourceRequest'] = true;
       if (headers["user-agent"] == null && headers["User-Agent"] == null) {
         headers["User-Agent"] = webUA;
       }
@@ -274,9 +277,19 @@ class JsEngine with _JSEngineApi, JsUiApi, Init {
         );
         dio.interceptors
             .add(CookieManagerSql(SingleInstanceCookieJar.instance!));
-        dio.interceptors.add(LogInterceptor());
+        // Source requests can contain personal data in the URL, headers and body.
+        // Keep the direct client out of both console and persistent HTTP logs.
+        if (extra['cardLookup'] == true || extra['maskDataInLog'] == true) {
+          dio.options.connectTimeout = const Duration(seconds: 15);
+          dio.options.receiveTimeout = const Duration(seconds: 30);
+        }
+      }
+      final cancel = extra['cardLookup'] == true ? CancelToken() : null;
+      if (cancel != null) {
+        deadline = Timer(const Duration(seconds: 10), () => cancel.cancel());
       }
       response = await dio!.request(req["url"],
+          cancelToken: cancel,
           data: req["data"],
           options: Options(
               method: req['http_method'],
@@ -289,6 +302,8 @@ class JsEngine with _JSEngineApi, JsUiApi, Init {
       );
     } catch (e) {
       error = e.toString();
+    } finally {
+      deadline?.cancel();
     }
 
     Map<String, String> headers = {};

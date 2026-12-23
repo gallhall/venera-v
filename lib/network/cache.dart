@@ -132,7 +132,7 @@ class NetworkCacheManager implements Interceptor {
           ));
         }
       } catch (e) {
-        Log.warning('NetworkCache', 'HEAD revalidation failed for ${options.uri}: $e');
+        Log.warning('NetworkCache', 'HEAD revalidation failed for ${options.uri.host} (${e.runtimeType})');
       }
     }
     removeCache(options.uri);

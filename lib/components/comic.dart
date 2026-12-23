@@ -302,7 +302,7 @@ class ComicTile extends StatelessWidget {
                       ? comic.title.replaceAll("\n", "")
                       : "[${comic.maxPage}P]${comic.title.replaceAll("\n", "")}",
                   subtitle: comic.subtitle ?? '',
-                  description: comic.description,
+                  comic: comic,
                   badge: ComicType.fromKey(comic.sourceKey).isBangumi
                       ? ComicType.bangumi.sourceName
                       : badge ?? comic.language,
@@ -520,6 +520,14 @@ class ComicTile extends StatelessWidget {
   }
 }
 
+Widget _cardDescription(Comic comic, Widget Function(String) build) {
+  final store = ComicSource.find(comic.sourceKey)?.cardLikes;
+  if (store == null || (comic.description.isNotEmpty && !comic.description.endsWith(' likes'))) {
+    return build(comic.description);
+  }
+  return ComicCardCount(key: ObjectKey(comic), comic: comic, store: store, builder: build);
+}
+
 class _CoverCaption extends StatelessWidget {
   const _CoverCaption({required this.comic});
 
@@ -527,8 +535,12 @@ class _CoverCaption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final lines = (comic.description.isNotEmpty
-            ? comic.description.replaceAll('|', '\n')
+    return _cardDescription(comic, (text) => _caption(context, text));
+  }
+
+  Widget _caption(BuildContext context, String description) {
+    final lines = (description.isNotEmpty
+            ? description.replaceAll('|', '\n')
             : comic.subtitle?.replaceAll('\n', ' ') ?? '')
         .split('\n')
         .map((line) => line.trim())
@@ -572,7 +584,7 @@ class _ComicDescription extends StatelessWidget {
   const _ComicDescription({
     required this.title,
     required this.subtitle,
-    required this.description,
+    required this.comic,
     required this.enableTranslate,
     this.badge,
     this.maxLines = 2,
@@ -582,7 +594,7 @@ class _ComicDescription extends StatelessWidget {
 
   final String title;
   final String subtitle;
-  final String description;
+  final Comic comic;
   final String? badge;
   final List<String>? tags;
   final int maxLines;
@@ -591,12 +603,7 @@ class _ComicDescription extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (tags != null) {
-      tags!.removeWhere((element) => element.removeAllBlank == "");
-      for (var s in tags!) {
-        s = s.replaceAll("\n", " ");
-      }
-    }
+    final tags = this.tags;
     var enableTranslate =
         App.locale.languageCode == 'zh' && this.enableTranslate;
     return Column(
@@ -618,7 +625,7 @@ class _ComicDescription extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
           ),
         const SizedBox(height: 4),
-        if (tags != null && tags!.isNotEmpty)
+        if (tags != null && tags.isNotEmpty)
           Expanded(
             child: LayoutBuilder(builder: (context, constraints) {
               final tagHeight = MediaQuery.textScalerOf(context).scale(17) + 4;
@@ -638,7 +645,9 @@ class _ComicDescription extends StatelessWidget {
                   spacing: 4,
                   runSpacing: 3,
                   children: [
-                    for (var s in tags!)
+                    for (final s in tags.where((tag) => tag.trim().isNotEmpty).take(
+                      (cnt + 1) * (constraints.maxWidth / 20).ceil(),
+                    ))
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 2,
@@ -681,14 +690,14 @@ class _ComicDescription extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   if (rating != null) StarRating(value: rating!, size: 18),
-                  Text(
+                  _cardDescription(comic, (description) => Text(
                     description,
                     style: ts.s12.copyWith(
                       color: context.colorScheme.onSurfaceVariant,
                     ),
-                    maxLines: (tags == null || tags!.isEmpty) ? 3 : 2,
+                    maxLines: (tags == null || tags.isEmpty) ? 3 : 2,
                     overflow: TextOverflow.ellipsis,
-                  ),
+                  )),
                 ],
               ),
             ),

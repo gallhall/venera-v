@@ -37,7 +37,7 @@ class _NamedSource implements ComicSource {
   @override
   Map<String, Map<String, String>>? get translations => null;
   @override
-  SearchPageData? get searchPageData => null;
+  SearchPageData? get searchPageData => const SearchPageData(null, null, null);
   @override
   CategoryData get categoryData => CategoryData(
     title: name,
@@ -586,6 +586,10 @@ void main() {
         'favoritePageOrder': ['fav_alpha', 'fav_beta'],
       });
 
+      settings.updateLayout({
+        'searchSources': ['alpha', 'beta'],
+        'searchSourceOrder': ['alpha', 'beta'],
+      });
       manager.remove(alpha.key);
       await tester.runAsync(() async {
         SourceInstallation.validatePages();
@@ -599,6 +603,9 @@ void main() {
       expect(settings['favorites'], ['fav_beta']);
       expect(settings['favoritePageOrder'], ['fav_beta']);
 
+      expect(settings['searchSources'], ['beta']);
+      expect(settings['searchSourceOrder'], ['beta']);
+
       // Simulate a stale saved order left over from an older version before reinstalling.
       settings.updateLayout({
         'explorePageOrder': [ExploreCatalog.trending, alphaExplore, betaExplore],
@@ -606,7 +613,13 @@ void main() {
         'favoritePageOrder': ['fav_alpha', 'fav_beta'],
       });
 
+      settings.updateLayout({
+        'searchSources': ['alpha', 'beta'],
+        'searchSourceOrder': ['alpha', 'beta'],
+      });
       SourceInstallation.includePages(alpha);
+      expect(settings['searchSources'], ['beta', 'alpha']);
+      expect(settings['searchSourceOrder'], ['beta']);
       manager.add(alpha);
 
       expect(settings['explore_pages'], [ExploreCatalog.trending, betaExplore, alphaExplore]);
