@@ -221,6 +221,12 @@ class ComicSourceParser {
       mediaType == SourceMediaType.video ? _parseLoadVideoPlayInfoFunc() : null,
     );
 
+    if (_checkExists('comic.loadLikes')) {
+      source.cardLikes = CardLikes((id) async {
+        final value = await _js.run('comic.loadLikes', [id]);
+        return value is int && value >= 0 ? value : null;
+      });
+    }
     await source.loadData();
 
     return source;

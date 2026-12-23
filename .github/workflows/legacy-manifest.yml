@@ -1,0 +1,40 @@
+name: Refresh legacy update caches
+on:
+  push:
+    branches: [master]
+    paths: [update.json]
+
+permissions:
+  contents: read
+
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Refresh legacy caches after the metadata PR merges
+        run: |
+          python3 - <<'PY'
+          import json, os, sys
+          from pathlib import Path
+          sys.path.insert(0, '.github/scripts')
+          import refresh_release_version as release
+          body = Path('update.json').read_text(encoding='utf-8')
+          tag = json.loads(body)['tag_name']
+          version = release.release_version(tag)
+          published = release.manifest(body, tag)
+          current = release.pubspec_version(Path('pubspec.yaml').read_text())
+          if not published or version > current:
+              raise SystemExit('Invalid master manifest')
+          if version < current:
+              print('Waiting for the new release assets and metadata PR')
+              sys.exit(0)
+          repo = os.environ['GITHUB_REPOSITORY']
+          try:
+              release.refresh_cdn(repo, version, release.Budget(seconds=120), master_advanced=True)
+          finally:
+              release.refresh_legacy_manifest(repo, tag, published)
+          PY

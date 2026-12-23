@@ -78,6 +78,7 @@ part 'wheel_tab_bar_view.dart';
 part 'select.dart';
 part 'sub_page.dart';
 part 'comic.dart';
+part 'comic_card_count.dart';
 part 'effects.dart';
 part 'gesture.dart';
 part 'code.dart';

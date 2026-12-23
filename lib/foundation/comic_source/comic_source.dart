@@ -39,6 +39,7 @@ part 'favorites.dart';
 part 'parser.dart';
 
 part 'models.dart';
+part 'card_likes.dart';
 
 part 'types.dart';
 
@@ -104,8 +105,42 @@ class ComicSourceManager with ChangeNotifier, Init {
 
   Future<void>? _reloading;
   bool _pendingReloadNotify = false;
+  bool _pendingReload = false;
+
+  /// Parse edited JS before replacing its live object. A syntax error leaves
+  /// the old source available and is reported to the editor.
+  Future<void> reloadEdited(ComicSource source) async {
+    if (!source.filePath.endsWith('.js')) {
+      await reload();
+      if (find(source.key) == null) throw StateError('Failed to reload ${source.name}');
+      return;
+    }
+    while (_reloading != null) {
+      await _reloading;
+    }
+    final current = find(source.key);
+    if (current == null || current.filePath != source.filePath) {
+      throw StateError('Source changed during editing');
+    }
+    final prepared = await ComicSourceParser().prepare(
+      await File(source.filePath).readAsString(),
+      source.filePath,
+      replacingKey: source.key,
+    );
+    try {
+      if (_reloading != null || !identical(current, find(source.key))) {
+        throw StateError('Source changed during reload');
+      }
+      prepared.source.data = current.data;
+      prepared.activate();
+      replaceInstalledSource(prepared.source, remainingUpdate: _availableUpdates[source.key]);
+    } finally {
+      prepared.discard();
+    }
+  }
 
   Future reload({bool notify = true}) {
+    _pendingReload = true;
     if (notify) _pendingReloadNotify = true;
     return _reloading ??= _drainReload();
   }
@@ -113,18 +148,20 @@ class ComicSourceManager with ChangeNotifier, Init {
   Future<void> _drainReload() async {
     try {
       while (true) {
-        final notify = _pendingReloadNotify;
-        _pendingReloadNotify = false;
+        _pendingReload = false;
         _sources.clear();
         JsEngine().runCode("ComicSource.sources = {};");
         await doInit();
-        if (notify) {
+        if (_pendingReload) continue;
+        if (_pendingReloadNotify) {
+          _pendingReloadNotify = false;
           notifyListeners();
           _backupRevision.value++;
         }
-        if (!_pendingReloadNotify) break;
+        if (!_pendingReload) break;
       }
     } finally {
+      _pendingReloadNotify = false;
       _reloading = null;
     }
   }

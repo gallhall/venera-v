@@ -25,6 +25,7 @@ abstract mixin class _ComicPageActions {
       App.rootContext.showMessage(message: res.errorMessage!);
     } else {
       isLiked = !isLiked;
+      comicSource.cardLikes?.publish(comic.id, comic.displayedLikes(isLiked));
     }
     isLiking = false;
     update();

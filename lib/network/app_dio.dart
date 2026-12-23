@@ -18,10 +18,19 @@ import 'cookie_jar.dart';
 export 'package:dio/dio.dart';
 
 class MyLogInterceptor implements Interceptor {
+  static const _sensitive = {
+    'authorization', 'proxy-authorization', 'cookie', 'set-cookie',
+    'x-mk-ctok', 'api-key', 'x-api-key', 'signature', 'nonce', 'token',
+  };
+
+  bool _private(RequestOptions options) =>
+      options.extra['maskDataInLog'] == true ||
+      options.uri.path.endsWith('/auth/sign-in');
+
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
     Log.error("Network",
-        "${err.requestOptions.method} ${err.requestOptions.path}\n$err\n${err.response?.data.toString()}");
+        "${err.requestOptions.method} ${err.requestOptions.path}\n$err\n${_private(err.requestOptions) ? '******' : err.response?.data.toString()}");
     switch (err.type) {
       case DioExceptionType.badResponse:
         var statusCode = err.response?.statusCode;
@@ -75,10 +84,11 @@ class MyLogInterceptor implements Interceptor {
       Response<dynamic> response, ResponseInterceptorHandler handler) {
     var headers = response.headers.map.map((key, value) => MapEntry(
         key.toLowerCase(), value.length == 1 ? value.first : value.toString()));
-    headers.remove("cookie");
-    headers.remove("x-mk-ctok");
+    headers.removeWhere((key, _) => _sensitive.contains(key));
     String content;
-    if (response.data is List<int>) {
+    if (_private(response.requestOptions)) {
+      content = '****** DATA_PROTECTED ******';
+    } else if (response.data is List<int>) {
       try {
         content = utf8.decode(response.data, allowMalformed: false);
       } catch (e) {
@@ -101,25 +111,18 @@ class MyLogInterceptor implements Interceptor {
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
     const String headerMask = "********";
     const String dataMask = "****** DATA_PROTECTED ******";
+    final extra = options.extra['maskHeadersInLog'];
+    final masked = {
+      ..._sensitive,
+      if (extra is Iterable) ...extra.map((key) => key.toString().toLowerCase()),
+      if (extra is String) extra.toLowerCase(),
+    };
+    final headers = options.headers.map((key, value) =>
+        MapEntry(key, masked.contains(key.toLowerCase()) ? headerMask : value));
     Log.info(
-        "Network",
-        "${options.method} ${options.uri}\n"
-            "headers:\n${
-              options.extra.containsKey("maskHeadersInLog")
-                ? options.headers.map((key, value) =>
-                  MapEntry(
-                    key,
-                    options.extra["maskHeadersInLog"].contains(key)
-                      ? headerMask
-                      : value
-                  ))
-                : options.headers
-            }\n"
-            "data:\n${
-              options.extra["maskDataInLog"] == true
-                ? dataMask
-                : options.data
-            }"
+      "Network",
+      "${options.method} ${options.uri}\nheaders:\n$headers\n"
+      "data:\n${_private(options) ? dataMask : options.data}",
     );
     options.connectTimeout = options.extra['connectTimeout'] as Duration? ??
         const Duration(seconds: 15);

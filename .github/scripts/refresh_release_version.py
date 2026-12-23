@@ -52,6 +52,7 @@ class MasterUpdate(Enum):
     SUPERSEDED = auto()
     UNCHANGED = auto()
     ADVANCED = auto()
+    PENDING_REVIEW = auto()
 
 
 class Budget:
@@ -76,7 +77,7 @@ class Budget:
         )
 
 
-def update_master(repo, tag, expected, budget, metadata=None):
+def update_master(repo, tag, expected, budget, metadata=None, *, wait_for_merge=True):
     def run(*command):
         try:
             result = budget.run(command, cwd=repo)
@@ -142,6 +143,8 @@ def update_master(repo, tag, expected, budget, metadata=None):
                 raise RefreshError(f"Existing {branch} differs from expected release files")
         else:
             run("git", "push", "origin", f"HEAD:{ref}")
+        if not wait_for_merge:
+            return MasterUpdate.PENDING_REVIEW
         print(f"Waiting for PR from {branch} to master", flush=True)
         proposed = True
 
@@ -424,7 +427,20 @@ def main():
             if not args.metadata:
                 raise RefreshError("Missing release metadata")
             return
-        update = update_master(args.repo, args.tag, expected, budget, args.metadata)
+        update = update_master(args.repo, args.tag, expected, budget, args.metadata,
+                               wait_for_merge=not args.metadata)
+        if update is MasterUpdate.PENDING_REVIEW:
+            # GitHub Actions cannot open PRs in this repository. A human review
+            # has no deadline. Verify the live release independently of master.
+            url = f"https://github.com/{args.repository}/compare/master...release/metadata-{args.tag}?expand=1"
+            print(f"::warning::Legacy update.json awaits a PR: {url}", flush=True)
+            if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+                with open(summary, "a", encoding="utf-8") as output:
+                    print(f"Legacy manifest pending review. [Open PR for {args.tag}]({url})", file=output)
+            verify_sources(args.repository, args.tag, published,
+                           os.environ.get("UPDATE_METADATA_URL") or os.environ.get("UPDATE_MIRROR_URL", ""),
+                           legacy=False)
+            return
         if update is not MasterUpdate.SUPERSEDED:
             # Bound legacy cache refresh separately so it cannot exhaust the verification budget.
             try:

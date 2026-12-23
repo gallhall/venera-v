@@ -201,6 +201,12 @@ abstract final class SourceInstallation {
     return url.isEmpty ? AnimekoSource.subscriptionUrl : url;
   }
 
+  static Future<void> saveEditedScript(ComicSource source, String contents) async {
+    await appdata.withDataWriteLock(() async {
+      await _saveScript(contents, source.filePath, replacing: source);
+    });
+  }
+
   static Future<bool> _saveScript(
     String contents,
     String filePath, {
@@ -365,7 +371,11 @@ abstract final class SourceInstallation {
             .toSet()
             .toList();
 
+    final installed = sources.map((s) => s.key).toSet();
     appdata.settings.updateLayout({
+      if (appdata.settings['searchSources'] is List)
+        'searchSources': keep(appdata.settings['searchSources'], installed),
+      'searchSourceOrder': keep(appdata.settings['searchSourceOrder'], installed),
       'explore_pages': catalog.resolve(appdata.settings['explore_pages']),
       'explorePageOrder': catalog.resolve(appdata.settings['explorePageOrder']),
       'categories': keep(appdata.settings['categories'], totalCategories),
@@ -401,43 +411,29 @@ abstract final class SourceInstallation {
         .where((id) => !exploreIds.contains(id))
         .toList();
 
-    final categoryKey = source.categoryData?.key;
-    final categoryPages = (appdata.settings['categories'] as List)
-        .whereType<String>()
-        .where((id) => id != categoryKey)
-        .toList();
-    final categoryOrder = (appdata.settings['categoryPageOrder'] as List)
-        .whereType<String>()
-        .where((id) => id != categoryKey)
-        .toList();
-    if (categoryKey != null) {
-      categoryPages.add(categoryKey);
-    }
+    List<String> without(String setting, String? key) =>
+        (appdata.settings[setting] as List)
+            .whereType<String>()
+            .where((id) => id != key)
+            .toSet()
+            .toList();
 
-    final favoriteKey = source.favoriteData?.key;
-    final networkFavorites = (appdata.settings['favorites'] as List)
-        .whereType<String>()
-        .where((id) => id != favoriteKey)
-        .toList();
-    final favoriteOrder = (appdata.settings['favoritePageOrder'] as List)
-        .whereType<String>()
-        .where((id) => id != favoriteKey)
-        .toList();
-    if (favoriteKey != null) {
-      networkFavorites.add(favoriteKey);
-    }
-
+    final category = source.categoryData?.key;
+    final favorite = source.favoriteData?.key;
     appdata.settings.updateLayout({
       'explore_pages': explorePages.toSet().toList(),
       'explorePageOrder': exploreOrder.toSet().toList(),
-      'categories': categoryPages.toSet().toList(),
-      'categoryPageOrder': categoryOrder.toSet().toList(),
-      'favorites': networkFavorites.toSet().toList(),
-      'favoritePageOrder': favoriteOrder.toSet().toList(),
+      'categories': [...without('categories', category), if (category != null) category],
+      'categoryPageOrder': without('categoryPageOrder', category),
+      'favorites': [...without('favorites', favorite), if (favorite != null) favorite],
+      'favoritePageOrder': without('favoritePageOrder', favorite),
+      'searchSourceOrder': without('searchSourceOrder', source.key),
+      if (appdata.settings['searchSources'] is List)
+        'searchSources': [
+          ...without('searchSources', source.key),
+          if (source.searchPageData != null) source.key,
+        ],
     });
-    if (source.searchPageData != null) {
-      appdata.settings.includeSearchSources([source.key]);
-    }
   }
 
   static Future<Map<String, String>?> _readVersions(

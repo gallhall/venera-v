@@ -315,7 +315,7 @@ class _BodyState extends State<_Body> {
           barrierDismissible: false,
           builder: (dialogContext) => _ReloadConfigsDialog(
             onReload: () async {
-              await ComicSourceManager().reload();
+              await ComicSourceManager().reloadEdited(source);
             },
             onCompleted: () {
               if (mounted) App.forceRebuild();
@@ -328,8 +328,13 @@ class _BodyState extends State<_Body> {
       }
     }
     context.to(
-      () => _EditFilePage(source.filePath, () async {
-        await ComicSourceManager().reload();
+      () => _EditFilePage(source.filePath, (contents) async {
+        if (source.filePath.endsWith('.js')) {
+          await SourceInstallation.saveEditedScript(source, contents);
+        } else {
+          await writeStringAtomically(File(source.filePath), contents);
+          await ComicSourceManager().reloadEdited(source);
+        }
         if (mounted) setState(() {});
       }),
     );
@@ -748,42 +753,60 @@ class _EditFilePage extends StatefulWidget {
 
   final String path;
 
-  final void Function() onExit;
+  final Future<void> Function(String contents) onExit;
 
   @override
   State<_EditFilePage> createState() => __EditFilePageState();
 }
 
 class __EditFilePageState extends State<_EditFilePage> {
-  var current = '';
+  late final String original = File(widget.path).readAsStringSync();
+  late String current = original;
+  bool saving = false;
+  bool failed = false;
 
-  @override
-  void initState() {
-    super.initState();
-    current = File(widget.path).readAsStringSync();
-  }
-
-  @override
-  void dispose() {
-    File(widget.path).writeAsStringSync(current);
-    widget.onExit();
-    super.dispose();
+  Future<void> _finish() async {
+    if (saving) return;
+    setState(() => saving = true);
+    try {
+      if (current != original) await widget.onExit(current);
+      if (mounted) Navigator.pop(context);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        saving = false;
+        failed = true;
+      });
+      context.showMessage(message: friendlyError(error.toString(), cause: error).summary);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: Appbar(title: Text("Edit".tl)),
-      body: Column(
-        children: [
-          Container(height: 0.6, color: context.colorScheme.outlineVariant),
-          Expanded(
-            child: CodeEditor(
-              initialValue: current,
-              onChanged: (value) => current = value,
-            ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _finish();
+      },
+      child: Scaffold(
+        appBar: Appbar(
+          title: Text("Edit".tl),
+          leading: BackButton(onPressed: _finish),
+          actions: [
+            if (failed)
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(context),
+                child: Text("Cancel".tl),
+              ),
+          ],
+        ),
+        body: AbsorbPointer(
+          absorbing: saving,
+          child: CodeEditor(
+            initialValue: original,
+            onChanged: (value) => current = value,
           ),
-        ],
+        ),
       ),
     );
   }
