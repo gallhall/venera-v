@@ -43,10 +43,9 @@ class NetworkCacheManager implements Interceptor {
   static const _maxCacheSize = 10 * 1024 * 1024;
 
   void setCache(NetworkCache cache) {
-    if (_cache.containsKey(cache.uri)) {
-      size -= _cache[cache.uri]!.size;
-    }
-    while (size > _maxCacheSize) {
+    removeCache(cache.uri);
+    if (cache.size > _maxCacheSize) return;
+    while (size + cache.size > _maxCacheSize) {
       size -= _cache.values.first.size;
       _cache.remove(_cache.keys.first);
     }
@@ -153,12 +152,10 @@ class NetworkCacheManager implements Interceptor {
       'content-encoding',
       'report-to',
       'server-timing',
-      'token',
       'set-cookie',
       'cf-cache-status',
       'cf-request-id',
       'cf-ray',
-      'authorization',
     ];
     for (var key in shouldIgnore) {
       a.remove(key);
@@ -197,7 +194,7 @@ class NetworkCacheManager implements Interceptor {
     if (size != null && size < 1024 * 1024 && size > 0) {
       var cache = NetworkCache(
         uri: response.requestOptions.uri,
-        requestHeaders: response.requestOptions.headers,
+        requestHeaders: Map.of(response.requestOptions.headers),
         responseHeaders: Map.from(response.headers.map),
         data: response.data,
         time: DateTime.now(),

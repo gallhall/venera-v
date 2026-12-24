@@ -26,6 +26,30 @@ Future<void> _wheel(WidgetTester tester, Offset delta, int ms) async {
 }
 
 void main() {
+  test(
+    'vertical trackpad pans advance horizontal readers without double scrolling',
+    () {
+      const vertical = PointerPanZoomUpdateEvent(panDelta: Offset(2, -20));
+      const horizontal = PointerPanZoomUpdateEvent(panDelta: Offset(20, -2));
+      const pinch = PointerPanZoomUpdateEvent(
+        panDelta: Offset(0, -20),
+        scale: 1.2,
+      );
+      for (final mode in [
+        ReaderMode.continuousLeftToRight,
+        ReaderMode.continuousRightToLeft,
+      ]) {
+        expect(continuousTrackpadDelta(mode, vertical), 20);
+        expect(continuousTrackpadDelta(mode, horizontal), 0);
+        expect(continuousTrackpadDelta(mode, pinch), 0);
+      }
+      expect(
+        continuousTrackpadDelta(ReaderMode.continuousTopToBottom, vertical),
+        0,
+      );
+    },
+  );
+
   testWidgets('limited continuous reader accepts mouse input in both margins', (
     tester,
   ) async {
@@ -197,6 +221,48 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byIcon(PhosphorIconsRegular.caretUpDown), findsNothing);
     await mouse.removePointer();
+  });
+
+  testWidgets('middle scrolling sleeps at rest and resumes after reversing', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _app(
+        SingleChildScrollView(
+          controller: controller,
+          child: const SizedBox(height: 720, width: 800),
+        ),
+      ),
+    );
+    final center = tester.getCenter(find.byType(Scaffold));
+    final mouse = await tester.startGesture(
+      center,
+      kind: PointerDeviceKind.mouse,
+      buttons: kMiddleMouseButton,
+    );
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 50),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 2),
+    );
+    await mouse.moveBy(const Offset(0, 150));
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 50),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 2),
+    );
+    expect(controller.offset, controller.position.maxScrollExtent);
+    await mouse.moveBy(const Offset(0, -300));
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 50),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 2),
+    );
+    expect(controller.offset, 0);
+    await mouse.up();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('mouse text selection and long press reorder keep priority', (

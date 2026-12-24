@@ -255,13 +255,16 @@ abstract final class AnimekoSource {
     return (source: source, contents: _stored(entry, url));
   }
 
-  static Future<ComicSource> load(File file) async {
-    var json = jsonDecode(await file.readAsString());
+  static Future<ComicSource> load(File file) async =>
+      parseStored(await file.readAsString(), file.path);
+
+  static Future<ComicSource> parseStored(String contents, String path) async {
+    var json = jsonDecode(contents);
     var entry = AnimekoSourceConfig(
       animekoMap(json['source']),
       json['subscription']?.toString() ?? '',
     );
-    var source = create(entry, file.path);
+    var source = create(entry, path);
     await source.loadData();
     return source;
   }

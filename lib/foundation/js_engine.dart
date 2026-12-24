@@ -60,6 +60,12 @@ class JsEngine with _JSEngineApi, JsUiApi, Init {
 
   Dio? _dio;
 
+  static void unregisterSource(String key) {
+    final engine = _cache;
+    if (engine == null || engine._closed || engine._engine == null) return;
+    engine.runCode('delete ComicSource.sources[${jsonEncode(key)}]');
+  }
+
   static void reset() {
     _cache = null;
     _cache?.dispose();

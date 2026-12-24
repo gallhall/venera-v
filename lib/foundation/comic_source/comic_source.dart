@@ -170,7 +170,8 @@ class ComicSourceManager with ChangeNotifier, Init {
     final index = _sources.indexWhere((s) => s.key == key);
     if (source == null) {
       if (index >= 0) _sources.removeAt(index);
-      JsEngine().runCode('delete ComicSource.sources[${jsonEncode(key)}]');
+      JsEngine.unregisterSource(key);
+      _availableUpdates.remove(key);
     } else if (index < 0) {
       _sources.add(source);
     } else {
@@ -185,8 +186,7 @@ class ComicSourceManager with ChangeNotifier, Init {
   }
 
   void remove(String key) {
-    _sources.removeWhere((element) => element.key == key);
-    _availableUpdates.remove(key);
+    replaceSyncedSource(key, null);
     notifyListeners();
     _backupRevision.value++;
   }
@@ -213,6 +213,9 @@ class ComicSourceManager with ChangeNotifier, Init {
     _backupRevision.value++;
   }
 
+  String? availableVersion(String key) => _availableUpdates[key];
+
+  // Consumers iterate this snapshot while updates mutate the live map.
   Map<String, String> get availableUpdates => Map.from(_availableUpdates);
 
   void notifyStateChange() {
