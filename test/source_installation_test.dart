@@ -100,6 +100,8 @@ class Fixture extends ComicSource {
     final second = manager.reload(notify: false);
     await Future.wait([first, second]);
     expect(manager.find('fixture')?.version, '1.0.1');
+    manager.remove('fixture');
+    expect(JsEngine().runCode('typeof ComicSource.sources.fixture'), 'undefined');
   }, skip: !_jsAvailable());
 
   test(
@@ -214,6 +216,37 @@ class Fixture extends ComicSource {
     expect(manager.availableUpdates, isEmpty);
   }, skip: !_jsAvailable());
 
+  test('partial checks exclude stale updates and batches continue after errors', () async {
+    AnimekoSourceConfig entry(String id, String name) => AnimekoSourceConfig({
+      'id': id,
+      'factoryId': 'rss',
+      'arguments': {'name': name},
+    }, url(id));
+    final first = entry('first', 'First');
+    final second = entry('second', 'Second');
+    final next = entry('second', 'New');
+    await SourceInstallation.installAnimeko(first);
+    await SourceInstallation.installAnimeko(second);
+    manager.updateAvailableUpdates({first.key: 'stale'});
+    expect((await SourceInstallation.checkDetails()).allFailed, isTrue);
+    resources['/second'] = () => jsonEncode({
+      'mediaSources': [next.source],
+    });
+    final check = await SourceInstallation.checkDetails();
+    expect(check.allFailed, isFalse);
+    expect(check.failed, [manager.find(first.key)!.name]);
+    expect(check.updates, {second.key: next.version});
+    final progress = <double>[];
+    final failures = await SourceUpdateBatch().updateAll(manager.all(), progress.add);
+    expect(failures, check.failed);
+    expect(progress, [0.5, 1.0]);
+    expect(manager.find(second.key)!.version, next.version);
+    final current = manager.find(second.key)!;
+    final original = await File(current.filePath).readAsString();
+    await SourceInstallation.saveEditedSource(current, original.replaceFirst('New', 'Edited'));
+    expect(manager.find(second.key)!.animekoSource!.name, 'Edited');
+  }, skip: Platform.environment['VENERA_NETWORK_TESTS'] != '1');
+
   test(
     'Kazumi updates validate the rule identity before replacing it',
     () async {
@@ -238,6 +271,14 @@ class Fixture extends ComicSource {
         expectedKey: key,
       );
       final source = manager.find(key)!;
+      for (final invalid in ['{', rule('other', '2.0')]) {
+        await expectLater(
+          SourceInstallation.saveEditedSource(source, invalid),
+          throwsA(anything),
+        );
+        expect(manager.find(key), same(source));
+        expect(await File(source.filePath).readAsString(), rule('fixture', '1.0'));
+      }
       expect(source.url, KazumiSource.ruleUrl('fixture'));
       expect(source.url, url('fixture.json'));
       manager.updateAvailableUpdates({key: '2.0'});
@@ -274,6 +315,14 @@ class Fixture extends ComicSource {
       await SourceInstallation.installAnimeko(original);
       final source = manager.find(original.key)!;
       final saved = await File(source.filePath).readAsString();
+      for (final invalid in ['{', saved.replaceFirst('fixture', 'other')]) {
+        await expectLater(
+          SourceInstallation.saveEditedSource(source, invalid),
+          throwsA(anything),
+        );
+        expect(manager.find(source.key), same(source));
+        expect(await File(source.filePath).readAsString(), saved);
+      }
       manager.updateAvailableUpdates({source.key: updated.version});
       resources['/subscription'] = () => '{"mediaSources":[]}';
       await expectLater(

@@ -670,6 +670,18 @@ const double _kChangeChapterOffset = 160;
   );
 }
 
+// Native scrolling already handles motion along the list axis.
+@visibleForTesting
+double continuousTrackpadDelta(ReaderMode mode, PointerPanZoomUpdateEvent event) {
+  final delta = event.panDelta;
+  if (mode == ReaderMode.continuousTopToBottom ||
+      event.scale != 1.0 ||
+      delta.dy.abs() <= delta.dx.abs()) {
+    return 0;
+  }
+  return -delta.dy;
+}
+
 class _ContinuousMode extends StatefulWidget {
   const _ContinuousMode({super.key});
 
@@ -882,16 +894,13 @@ class _ContinuousModeState extends State<_ContinuousMode>
   /// Whether the user was scrolling the page.
   /// The gesture detector has a delay to detect tap event.
   /// To handle the tap event, we need to know if the user was scrolling before the delay.
-  bool delayedIsScrolling = false;
+  final _sinceScrollEnd = Stopwatch();
+  bool _scrolling = false;
+
+  bool get delayedIsScrolling =>
+      _scrolling || (_sinceScrollEnd.isRunning && _sinceScrollEnd.elapsedMilliseconds < 300);
 
   var imageStates = <State<ComicImage>>{};
-
-  void delayedSetIsScrolling(bool value) {
-    Future.delayed(
-      const Duration(milliseconds: 300),
-      () => delayedIsScrolling = value,
-    );
-  }
 
   bool prepareToPrevChapter = false;
   bool prepareToNextChapter = false;
@@ -1262,9 +1271,14 @@ class _ContinuousModeState extends State<_ContinuousMode>
           });
         }
       },
-      onPointerPanZoomUpdate: App.isDesktop ? null : (event) {
-        if (event.scale == 1.0) {
-          smoothTo(0 - event.panDelta.dy);
+      onPointerPanZoomUpdate: (event) {
+        if (!App.isDesktop) {
+          if (event.scale == 1.0) smoothTo(-event.panDelta.dy);
+        } else if (!isZoomedIn &&
+            !isCTRLPressed &&
+            !HardwareKeyboard.instance.isControlPressed) {
+          final delta = continuousTrackpadDelta(reader.mode, event);
+          if (delta != 0) smoothTo(delta);
         }
       },
       onPointerMove: (event) {
@@ -1316,9 +1330,12 @@ class _ContinuousModeState extends State<_ContinuousMode>
     widget = NotificationListener<ScrollNotification>(
       onNotification: (notification) {
         if (notification is ScrollStartNotification) {
-          delayedSetIsScrolling(true);
+          _scrolling = true;
         } else if (notification is ScrollEndNotification) {
-          delayedSetIsScrolling(false);
+          _scrolling = false;
+          _sinceScrollEnd
+            ..reset()
+            ..start();
         }
 
         var scale = photoViewController.scale ?? 1.0;

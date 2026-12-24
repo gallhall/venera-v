@@ -57,7 +57,7 @@ enum _SourceGroup {
 }
 
 bool _hasSourceUpdate(ComicSource source) {
-  var version = ComicSourceManager().availableUpdates[source.key];
+  var version = ComicSourceManager().availableVersion(source.key);
   return version != null && SourceInstallation.isNewer(source, version);
 }
 
@@ -309,7 +309,9 @@ class _BodyState extends State<_Body> {
   void edit(ComicSource source) async {
     if (App.isDesktop) {
       try {
-        await Process.run("code", [source.filePath], runInShell: true);
+        final result = await Process.run("code", [source.filePath], runInShell: true);
+        if (!mounted) return;
+        if (result.exitCode != 0) throw io.ProcessException('code', [source.filePath]);
         await showDialog(
           context: App.rootContext,
           barrierDismissible: false,
@@ -327,14 +329,10 @@ class _BodyState extends State<_Body> {
         //
       }
     }
+    if (!mounted) return;
     context.to(
       () => _EditFilePage(source.filePath, (contents) async {
-        if (source.filePath.endsWith('.js')) {
-          await SourceInstallation.saveEditedScript(source, contents);
-        } else {
-          await writeStringAtomically(File(source.filePath), contents);
-          await ComicSourceManager().reloadEdited(source);
-        }
+        await SourceInstallation.saveEditedSource(source, contents);
         if (mounted) setState(() {});
       }),
     );
@@ -822,28 +820,35 @@ class _CheckUpdatesButton extends StatefulWidget {
 class _CheckUpdatesButtonState extends State<_CheckUpdatesButton> {
   bool isLoading = false;
 
-  void check() async {
-    setState(() {
-      isLoading = true;
-    });
-    var count = await SourceInstallation.checkUpdates();
-    if (!mounted) return;
-    if (count == -1) {
-      context.showMessage(message: "Network error".tl);
-    } else if (count == 0) {
-      context.showMessage(message: "No updates".tl);
-    } else {
-      showUpdateDialog();
+  Future<void> check() async {
+    if (isLoading) return;
+    setState(() => isLoading = true);
+    try {
+      final result = await SourceInstallation.checkDetails();
+      if (!mounted) return;
+      if (result.allFailed) {
+        context.showMessage(message: 'Network error'.tl);
+      } else if (result.updates.isEmpty && result.failed.isEmpty) {
+        context.showMessage(message: 'No updates'.tl);
+      } else {
+        await showUpdateDialog(result);
+      }
+    } catch (error) {
+      if (mounted) {
+        context.showMessage(message: friendlyError(error.toString(), cause: error).summary);
+      }
+    } finally {
+      if (mounted) setState(() => isLoading = false);
     }
-    setState(() {
-      isLoading = false;
-    });
   }
 
-  void showUpdateDialog() async {
-    var text = ComicSourceManager().availableUpdates.entries
-        .map((e) => "${ComicSource.find(e.key)?.name ?? e.key}: ${e.value}")
-        .join("\n");
+  Future<void> showUpdateDialog(SourceUpdateCheck result) async {
+    final sources = result.updates.keys.map(ComicSource.find).nonNulls.toList();
+    final text = [
+      for (final source in sources) '${source.name}: ${result.updates[source.key]}',
+      if (result.failed.isNotEmpty)
+        'Checks failed for @names'.tlParams({'names': result.failed.join(', ')}),
+    ].join('\n');
     bool doUpdate = false;
     await showDialog(
       context: App.rootContext,
@@ -854,39 +859,35 @@ class _CheckUpdatesButtonState extends State<_CheckUpdatesButton> {
           actions: [
             FilledButton(
               onPressed: () {
-                doUpdate = true;
+                doUpdate = sources.isNotEmpty;
                 context.pop();
               },
-              child: Text("Update".tl),
+              child: Text(sources.isEmpty ? 'OK'.tl : 'Update'.tl),
             ),
           ],
         );
       },
     );
-    if (doUpdate) {
-      var loadingController = showLoadingDialog(
-        context,
-        message: "Updating".tl,
-        withProgress: true,
-      );
-      int current = 0;
-      int total = ComicSourceManager().availableUpdates.length;
-      try {
-        var shouldUpdate = ComicSourceManager().availableUpdates.keys.toList();
-        final batch = SourceUpdateBatch();
-        for (var key in shouldUpdate) {
-          final source = ComicSource.find(key);
-          if (source != null) await batch.update(source);
-          current++;
-          loadingController.setProgress(current / total);
-        }
-      } catch (e) {
-        context.showMessage(
-          message: friendlyError(e.toString(), cause: e).summary,
-        );
-      }
-      loadingController.close();
+    if (!doUpdate || !mounted) return;
+    final loading = showLoadingDialog(
+      context,
+      message: 'Updating'.tl,
+      withProgress: true,
+      barrierDismissible: false,
+    );
+    final List<String> failures;
+    try {
+      failures = await SourceUpdateBatch().updateAll(sources, loading.setProgress);
+    } finally {
+      loading.close();
     }
+    if (!mounted) return;
+    if (failures.isNotEmpty) {
+      context.showMessage(
+        message: 'Updates failed for @names'.tlParams({'names': failures.join(', ')}),
+      );
+    }
+    App.forceRebuild();
   }
 
   @override
@@ -900,7 +901,7 @@ class _CheckUpdatesButtonState extends State<_CheckUpdatesButton> {
             )
           : Icon(PhosphorIconsRegular.arrowsClockwise),
       label: Text("Check updates".tl),
-      onPressed: check,
+      onPressed: isLoading ? null : check,
     );
   }
 }
@@ -982,7 +983,7 @@ class _ComicSourceCardState extends State<_ComicSourceCard> {
 
   @override
   Widget build(BuildContext context) {
-    var newVersion = ComicSourceManager().availableUpdates[source.key];
+    var newVersion = ComicSourceManager().availableVersion(source.key);
     bool hasUpdate =
         newVersion != null && SourceInstallation.isNewer(source, newVersion);
 

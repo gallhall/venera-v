@@ -41,12 +41,12 @@ class NetworkCacheManager implements Interceptor {
   }
 
   static const _maxCacheSize = 10 * 1024 * 1024;
+  static const _noCacheExtra = '_veneraNoCache';
 
   void setCache(NetworkCache cache) {
-    if (_cache.containsKey(cache.uri)) {
-      size -= _cache[cache.uri]!.size;
-    }
-    while (size > _maxCacheSize) {
+    removeCache(cache.uri);
+    if (cache.size > _maxCacheSize) return;
+    while (size + cache.size > _maxCacheSize) {
       size -= _cache.values.first.size;
       _cache.remove(_cache.keys.first);
     }
@@ -81,19 +81,23 @@ class NetworkCacheManager implements Interceptor {
     if (options.method != "GET") {
       return handler.next(options);
     }
+    final noCache = options.headers['cache-time'] == 'no';
     var cache = getCache(options.uri);
+    if (noCache) {
+      options.headers.remove('cache-time');
+      options.extra[_noCacheExtra] = true;
+      if (cache != null &&
+          compareHeaders(options.headers, cache.requestHeaders)) {
+        removeCache(options.uri);
+      }
+      return handler.next(options);
+    }
     if (cache == null ||
         !compareHeaders(options.headers, cache.requestHeaders)) {
       if (options.headers['cache-time'] != null) {
         options.headers.remove('cache-time');
       }
       return handler.next(options);
-    } else {
-      if (options.headers['cache-time'] == 'no') {
-        options.headers.remove('cache-time');
-        removeCache(options.uri);
-        return handler.next(options);
-      }
     }
     var time = DateTime.now();
     var diff = time.difference(cache.time);
@@ -139,45 +143,56 @@ class NetworkCacheManager implements Interceptor {
     handler.next(options);
   }
 
-  static bool compareHeaders(Map<String, dynamic> a, Map<String, dynamic> b) {
-    a = Map.from(a);
-    b = Map.from(b);
-    const shouldIgnore = [
-      'cache-time',
-      'prevent-parallel',
-      'date',
-      'x-varnish',
-      'cf-ray',
-      'connection',
-      'vary',
-      'content-encoding',
-      'report-to',
-      'server-timing',
-      'token',
-      'set-cookie',
-      'cf-cache-status',
-      'cf-request-id',
-      'cf-ray',
-      'authorization',
-    ];
-    for (var key in shouldIgnore) {
-      a.remove(key);
-      b.remove(key);
+  static const _ignoredHeaders = {
+    'cache-time',
+    'prevent-parallel',
+    'date',
+    'x-varnish',
+    'cf-ray',
+    'connection',
+    'vary',
+    'content-encoding',
+    'report-to',
+    'server-timing',
+    'set-cookie',
+    'cf-cache-status',
+    'cf-request-id',
+  };
+
+  static bool _headerValuesEqual(Object? a, Object? b) {
+    if (a is List && b is List) {
+      if (a.length != b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (a[i] != b[i]) return false;
+      }
+      return true;
     }
-    if (a.length != b.length) {
+    return a == b;
+  }
+
+  static Map<String, dynamic>? _normalizeHeaders(Map<String, dynamic> raw) {
+    final normalized = <String, dynamic>{};
+    for (final entry in raw.entries) {
+      final key = entry.key.toLowerCase();
+      if (_ignoredHeaders.contains(key)) continue;
+      if (normalized.containsKey(key) &&
+          !_headerValuesEqual(normalized[key], entry.value)) {
+        return null;
+      }
+      normalized[key] = entry.value;
+    }
+    return normalized;
+  }
+
+  static bool compareHeaders(Map<String, dynamic> a, Map<String, dynamic> b) {
+    final left = _normalizeHeaders(a);
+    final right = _normalizeHeaders(b);
+    if (left == null || right == null || left.length != right.length) {
       return false;
     }
-    for (var key in a.keys) {
-      if (a[key] is List && b[key] is List) {
-        if (a[key].length != b[key].length) {
-          return false;
-        }
-        for (var i = 0; i < a[key].length; i++) {
-          if (a[key][i] != b[key][i]) {
-            return false;
-          }
-        }
-      } else if (a[key] != b[key]) {
+    for (final key in left.keys) {
+      if (!right.containsKey(key) ||
+          !_headerValuesEqual(left[key], right[key])) {
         return false;
       }
     }
@@ -187,7 +202,8 @@ class NetworkCacheManager implements Interceptor {
   @override
   void onResponse(
       Response<dynamic> response, ResponseInterceptorHandler handler) {
-    if (response.requestOptions.method != "GET") {
+    if (response.requestOptions.method != "GET" ||
+        response.requestOptions.extra[_noCacheExtra] == true) {
       return handler.next(response);
     }
     if (response.statusCode != null && response.statusCode! >= 400) {
@@ -197,7 +213,7 @@ class NetworkCacheManager implements Interceptor {
     if (size != null && size < 1024 * 1024 && size > 0) {
       var cache = NetworkCache(
         uri: response.requestOptions.uri,
-        requestHeaders: response.requestOptions.headers,
+        requestHeaders: Map.of(response.requestOptions.headers),
         responseHeaders: Map.from(response.headers.map),
         data: response.data,
         time: DateTime.now(),

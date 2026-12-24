@@ -61,13 +61,20 @@ Future<void> runHeadlessMode(List<String> args) async {
     case 'updatescript':
       if (subCommand == 'all') {
         cliPrint({'status': 'running', 'message': 'Checking for comic source script updates...'});
-        final count = await SourceInstallation.checkUpdates();
-        if (count < 0) {
+        final check = await SourceInstallation.checkDetails();
+        if (check.allFailed) {
           cliPrint({'status': 'error', 'message': 'Source update check failed.'});
           exit(1);
         }
-        var updates = ComicSourceManager().availableUpdates;
+        if (check.failed.isNotEmpty) {
+          cliPrint({'status': 'running', 'message': 'Some checks failed.', 'data': check.failed});
+        }
+        final updates = check.updates;
         if (updates.isEmpty) {
+          if (check.failed.isNotEmpty) {
+            cliPrint({'status': 'error', 'message': 'Source update check incomplete.'});
+            exit(1);
+          }
           cliPrint({'status': 'success', 'message': 'No updates found.'});
         } else {
           var total = updates.length;
@@ -100,12 +107,24 @@ Future<void> runHeadlessMode(List<String> args) async {
                 }
               };
               try {
-                if (await batch.update(source)) updated++;
-                cliPrint({
-                  'status': 'running',
-                  'message': 'Progress',
-                  'data': data,
-                });
+                if (await batch.update(source)) {
+                  updated++;
+                  cliPrint({
+                    'status': 'running',
+                    'message': 'Progress',
+                    'data': data,
+                  });
+                } else {
+                  errors++;
+                  cliPrint({
+                    'status': 'running',
+                    'message': 'ProgressError',
+                    'data': {
+                      ...data,
+                      'error': 'Source update skipped or failed.',
+                    },
+                  });
+                }
               } catch (e) {
                 errors++;
                 cliPrint({
@@ -119,15 +138,19 @@ Future<void> runHeadlessMode(List<String> args) async {
               }
             }
           }
+          final success = errors == 0 && check.failed.isEmpty;
           cliPrint({
-            'status': 'success',
-            'message': 'All scripts updated.',
+            'status': success ? 'success' : 'error',
+            'message': success
+                ? 'All scripts updated.'
+                : 'Some source checks or updates failed.',
             'data': {
               'total': total,
               'updated': updated,
               'errors': errors,
             }
           });
+          if (!success) exit(1);
         }
       } else {
         cliPrint({'status': 'error', 'message': 'Invalid updatescript command. Use "all".'});

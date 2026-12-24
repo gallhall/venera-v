@@ -21,6 +21,33 @@ class SourceUpdateBatch {
 
   Future<bool> update(ComicSource source) =>
       SourceInstallation.update(source, batch: this);
+
+  Future<List<String>> updateAll(
+    List<ComicSource> sources,
+    void Function(double) progress,
+  ) async {
+    final failures = <String>[];
+    for (final (index, source) in sources.indexed) {
+      try {
+        if (!await update(source)) failures.add(source.name);
+      } catch (error, stack) {
+        failures.add(source.name);
+        Log.error('Source update', error, stack);
+      }
+      progress((index + 1) / sources.length);
+    }
+    return failures;
+  }
+}
+
+class SourceUpdateCheck {
+  SourceUpdateCheck(this.updates, this.failed, this.checked);
+
+  final Map<String, String> updates;
+  final List<String> failed;
+  final int checked;
+
+  bool get allFailed => checked == 0 && failed.isNotEmpty;
 }
 
 /// Prepares source files before publishing them to the installed source list.
@@ -201,6 +228,17 @@ abstract final class SourceInstallation {
     return url.isEmpty ? AnimekoSource.subscriptionUrl : url;
   }
 
+  static Future<void> saveEditedSource(ComicSource source, String contents) {
+    if (!source.isSubscriptionSource) return saveEditedScript(source, contents);
+    return appdata.withDataWriteLock(() async {
+      final edited = source.isAnimeko
+          ? await AnimekoSource.parseStored(contents, source.filePath)
+          : await KazumiSource.prepare(contents, replacing: source);
+      if (edited.key != source.key) throw 'Unexpected source key'.tl;
+      await _save(edited, contents, replacing: source);
+    });
+  }
+
   static Future<void> saveEditedScript(ComicSource source, String contents) async {
     await appdata.withDataWriteLock(() async {
       await _saveScript(contents, source.filePath, replacing: source);
@@ -264,7 +302,7 @@ abstract final class SourceInstallation {
         manager.add(source);
       } else {
         source.data = replacing.data;
-        final available = manager.availableUpdates[source.key];
+        final available = manager.availableVersion(source.key);
         manager.replaceInstalledSource(
           source,
           remainingUpdate: available != null && isNewer(source, available)
@@ -277,12 +315,17 @@ abstract final class SourceInstallation {
     }
   }
 
-  static Future<int>? _pendingCheck;
+  static Future<SourceUpdateCheck>? _pendingCheck;
 
-  static Future<int> checkUpdates() => _pendingCheck ??= _checkUpdates()
-      .whenComplete(() => _pendingCheck = null);
+  static Future<int> checkUpdates() async {
+    final result = await checkDetails();
+    return result.allFailed ? -1 : result.updates.length;
+  }
 
-  static Future<int> _checkUpdates() async {
+  static Future<SourceUpdateCheck> checkDetails() => _pendingCheck ??=
+      _checkUpdates().whenComplete(() => _pendingCheck = null);
+
+  static Future<SourceUpdateCheck> _checkUpdates() async {
     final sources = ComicSource.all();
     final checks = <String, String?>{};
     final scriptVersions = sources.any((s) => !s.isSubscriptionSource)
@@ -318,14 +361,19 @@ abstract final class SourceInstallation {
           ? version
           : null;
     }
-    if (sources.isNotEmpty && checks.isEmpty) return -1;
+    final failed = <String>[];
     for (final source in sources) {
       if (!identical(ComicSource.find(source.key), source)) {
         checks.remove(source.key);
+      } else if (!checks.containsKey(source.key)) {
+        failed.add(source.name);
       }
     }
     ComicSourceManager().updateAvailableUpdates(checks);
-    return checks.values.nonNulls.length;
+    return SourceUpdateCheck({
+      for (final entry in checks.entries)
+        if (entry.value case final version?) entry.key: version,
+    }, failed, checks.length);
   }
 
   static Future<List<Map<String, dynamic>>> loadRepoEntries(
