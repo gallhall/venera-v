@@ -265,6 +265,122 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets(
+    'sibling scroll metrics changes do not wake resting middle scroll',
+    (tester) async {
+      final target = ScrollController();
+      final sibling = ScrollController();
+      final targetHeight = ValueNotifier<double>(1000);
+      final siblingHeight = ValueNotifier<double>(800);
+      addTearDown(target.dispose);
+      addTearDown(sibling.dispose);
+      addTearDown(targetHeight.dispose);
+      addTearDown(siblingHeight.dispose);
+      await tester.pumpWidget(
+        _app(
+          Row(
+            children: [
+              Expanded(
+                child: ValueListenableBuilder<double>(
+                  valueListenable: targetHeight,
+                  builder: (_, h, _) => SingleChildScrollView(
+                    controller: target,
+                    child: SizedBox(height: h, width: 400),
+                  ),
+                ),
+              ),
+              Expanded(
+                child: ValueListenableBuilder<double>(
+                  valueListenable: siblingHeight,
+                  builder: (_, h, _) => SingleChildScrollView(
+                    controller: sibling,
+                    child: SizedBox(height: h, width: 400),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      final targetCenter = tester.getCenter(
+        find.byWidgetPredicate(
+          (w) => w is SingleChildScrollView && w.controller == target,
+        ),
+      );
+      final mouse = await tester.startGesture(
+        targetCenter,
+        kind: PointerDeviceKind.mouse,
+        buttons: kMiddleMouseButton,
+      );
+      await tester.pumpAndSettle();
+      await mouse.moveBy(const Offset(0, 150));
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 50),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 2),
+      );
+      expect(target.offset, target.position.maxScrollExtent);
+      expect(tester.binding.transientCallbackCount, 0);
+
+      siblingHeight.value = 1200;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, 0);
+
+      // Growing the active target itself still wakes middle scroll.
+      targetHeight.value = 1500;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      await tester.pumpAndSettle(
+        const Duration(milliseconds: 50),
+        EnginePhase.sendSemanticsUpdate,
+        const Duration(seconds: 2),
+      );
+      expect(target.offset, target.position.maxScrollExtent);
+
+      await mouse.up();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'idle middle scroll dismisses when route is pushed',
+    (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final navKey = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navKey,
+          scrollBehavior: const DesktopScrollBehavior(),
+          builder: (_, child) => DesktopAutoScroll(child: child!),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              controller: controller,
+              child: const SizedBox(height: 1000, width: 800),
+            ),
+          ),
+        ),
+      );
+      final center = tester.getCenter(find.byType(Scaffold));
+      final mouse = await tester.startGesture(
+        center,
+        kind: PointerDeviceKind.mouse,
+        buttons: kMiddleMouseButton,
+      );
+      await tester.pumpAndSettle();
+      await mouse.up();
+      await tester.pumpAndSettle();
+      expect(find.byIcon(PhosphorIconsRegular.caretUpDown), findsOneWidget);
+
+      navKey.currentState!.push(
+        MaterialPageRoute(builder: (_) => const Scaffold(body: Text('page 2'))),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byIcon(PhosphorIconsRegular.caretUpDown), findsNothing);
+      await mouse.removePointer();
+    },
+  );
+
   testWidgets('mouse text selection and long press reorder keep priority', (
     tester,
   ) async {

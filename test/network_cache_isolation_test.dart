@@ -30,6 +30,27 @@ void main() {
           isTrue,
         );
       }
+      expect(
+        NetworkCacheManager.compareHeaders(
+          {'authorization': 'same'},
+          {'Authorization': 'same'},
+        ),
+        isTrue,
+      );
+      expect(
+        NetworkCacheManager.compareHeaders(
+          {'Cookie': 'a=1'},
+          {'cookie': 'a=1'},
+        ),
+        isTrue,
+      );
+      expect(
+        NetworkCacheManager.compareHeaders(
+          {'authorization': 'first', 'Authorization': 'second'},
+          {'authorization': 'first'},
+        ),
+        isFalse,
+      );
     },
   );
 
@@ -67,7 +88,72 @@ void main() {
       expect(await read('first'), 'response 1');
       expect(await read('first'), 'response 1');
       expect(await read('second'), 'response 2');
+      expect(
+        (await client.get<String>(
+          'https://example.org/profile',
+          options: Options(headers: {'Authorization': 'second'}),
+        )).data,
+        'response 2',
+      );
       expect(await read(null), 'response 3');
+    },
+  );
+
+  test(
+    'cache-time: no bypasses caching even on a miss without evicting other accounts',
+    () async {
+      final client = Dio();
+      addTearDown(client.close);
+      var requests = 0;
+      client.interceptors
+        ..add(cache)
+        ..add(
+          InterceptorsWrapper(
+            onRequest: (options, handler) {
+              handler.resolve(
+                Response(
+                  requestOptions: options,
+                  statusCode: 200,
+                  data: 'response ${++requests}',
+                ),
+                true,
+              );
+            },
+          ),
+        );
+      Future<String?> get(String url, {Map<String, dynamic>? headers}) async =>
+          (await client.get<String>(
+            url,
+            options: Options(headers: headers),
+          )).data;
+
+      expect(
+        await get('https://example.org/fresh', headers: {'cache-time': 'no'}),
+        'response 1',
+      );
+      expect(await get('https://example.org/fresh'), 'response 2');
+
+      expect(
+        await get(
+          'https://example.org/shared',
+          headers: {'authorization': 'first'},
+        ),
+        'response 3',
+      );
+      expect(
+        await get(
+          'https://example.org/shared',
+          headers: {'authorization': 'second', 'cache-time': 'no'},
+        ),
+        'response 4',
+      );
+      expect(
+        await get(
+          'https://example.org/shared',
+          headers: {'authorization': 'first'},
+        ),
+        'response 3',
+      );
     },
   );
 

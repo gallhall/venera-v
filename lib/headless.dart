@@ -109,14 +109,22 @@ Future<void> runHeadlessMode(List<String> args) async {
               try {
                 if (await batch.update(source)) {
                   updated++;
+                  cliPrint({
+                    'status': 'running',
+                    'message': 'Progress',
+                    'data': data,
+                  });
                 } else {
                   errors++;
+                  cliPrint({
+                    'status': 'running',
+                    'message': 'ProgressError',
+                    'data': {
+                      ...data,
+                      'error': 'Source update skipped or failed.',
+                    },
+                  });
                 }
-                cliPrint({
-                  'status': 'running',
-                  'message': 'Progress',
-                  'data': data,
-                });
               } catch (e) {
                 errors++;
                 cliPrint({

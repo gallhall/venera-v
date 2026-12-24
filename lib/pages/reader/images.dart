@@ -1274,7 +1274,9 @@ class _ContinuousModeState extends State<_ContinuousMode>
       onPointerPanZoomUpdate: (event) {
         if (!App.isDesktop) {
           if (event.scale == 1.0) smoothTo(-event.panDelta.dy);
-        } else if (!isZoomedIn && !isCTRLPressed) {
+        } else if (!isZoomedIn &&
+            !isCTRLPressed &&
+            !HardwareKeyboard.instance.isControlPressed) {
           final delta = continuousTrackpadDelta(reader.mode, event);
           if (delta != 0) smoothTo(delta);
         }

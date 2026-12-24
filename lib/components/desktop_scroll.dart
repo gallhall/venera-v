@@ -59,6 +59,7 @@ class _DesktopAutoScrollState extends State<DesktopAutoScroll>
   late final Ticker _ticker;
   late final AppLifecycleListener _lifecycle;
   ScrollableState? _target;
+  ModalRoute<dynamic>? _route;
   late Offset _origin;
   double _distance = 0;
   bool _moved = false;
@@ -78,7 +79,39 @@ class _DesktopAutoScrollState extends State<DesktopAutoScroll>
     _distance = 0;
     _moved = false;
     _pointer = event.pointer;
+    _attachRoute(target);
     setState(() => _target = target);
+  }
+
+  void _attachRoute(ScrollableState target) {
+    _detachRoute();
+    final route = ModalRoute.of(target.context);
+    if (route == null) return;
+    _route = route;
+    route.animation?.addStatusListener(_checkRoute);
+    route.secondaryAnimation?.addStatusListener(_checkRoute);
+  }
+
+  void _detachRoute() {
+    final route = _route;
+    if (route == null) return;
+    route.animation?.removeStatusListener(_checkRoute);
+    route.secondaryAnimation?.removeStatusListener(_checkRoute);
+    _route = null;
+  }
+
+  void _checkRoute(AnimationStatus _) {
+    final target = _target;
+    if (target == null) return;
+    if (target.mounted && _route?.isCurrent != false) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _stop();
+      });
+    } else {
+      _stop();
+    }
   }
 
   void _move(PointerEvent event) {
@@ -93,7 +126,13 @@ class _DesktopAutoScrollState extends State<DesktopAutoScroll>
   }
 
   void _resume() {
-    if (_ticker.isActive || _target == null || _distance.abs() <= 8) return;
+    final target = _target;
+    if (target == null) return;
+    if (!target.mounted || _route?.isCurrent == false) {
+      _stop();
+      return;
+    }
+    if (_ticker.isActive || _distance.abs() <= 8) return;
     _last = Duration.zero;
     _ticker.start();
   }
@@ -124,12 +163,14 @@ class _DesktopAutoScrollState extends State<DesktopAutoScroll>
 
   void _stop() {
     if (_target == null) return;
+    _detachRoute();
     _ticker.stop();
     setState(() => _target = null);
   }
 
   @override
   void dispose() {
+    _detachRoute();
     _lifecycle.dispose();
     _ticker.dispose();
     super.dispose();
@@ -151,8 +192,12 @@ class _DesktopAutoScrollState extends State<DesktopAutoScroll>
         fit: StackFit.expand,
         children: [
           NotificationListener<ScrollMetricsNotification>(
-            onNotification: (_) {
-              _resume();
+            onNotification: (notification) {
+              final target = _target;
+              if (target != null &&
+                  identical(notification.context, target.notificationContext)) {
+                _resume();
+              }
               return false;
             },
             child: widget.child,
