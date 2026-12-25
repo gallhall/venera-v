@@ -60,7 +60,11 @@ class _FakeApi extends BangumiApi {
   Object? failure;
 
   @override
-  Future<List<BangumiEpisode>> episodes(int subjectId) async {
+  Future<List<BangumiEpisode>> episodes(
+    int subjectId, {
+    CancelToken? cancelToken,
+    Duration? totalTimeout,
+  }) async {
     calls.add('episodes');
     var error = failure;
     if (error != null) {

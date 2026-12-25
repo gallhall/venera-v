@@ -15,7 +15,10 @@ class BangumiException implements Exception {
   final String message;
   final String? code;
 
-  const BangumiException(this.statusCode, this.message, {this.code});
+  /// Original transport error (e.g. [DioException]) when available.
+  final Object? cause;
+
+  const BangumiException(this.statusCode, this.message, {this.code, this.cause});
 
   @override
   String toString() => message;
@@ -99,9 +102,18 @@ class BangumiApi {
     );
   }
 
-  Future<BangumiSubject> subject(int id) async {
+  Future<BangumiSubject> subject(
+    int id, {
+    CancelToken? cancelToken,
+    Duration? totalTimeout,
+  }) async {
     var subject = BangumiSubject.fromJson(
-      await _request('GET', '/v0/subjects/$id'),
+      await _request(
+        'GET',
+        '/v0/subjects/$id',
+        cancelToken: cancelToken,
+        totalTimeout: totalTimeout,
+      ),
     );
     if (subject == null) throw const BangumiException(null, 'Invalid response');
     return subject;
@@ -166,10 +178,24 @@ class BangumiApi {
   }
 
   /// The main episodes of a subject, in order.
-  Future<List<BangumiEpisode>> episodes(int subjectId) async {
+  Future<List<BangumiEpisode>> episodes(
+    int subjectId, {
+    CancelToken? cancelToken,
+    Duration? totalTimeout,
+  }) async {
     const limit = 200;
+    final deadline = totalTimeout == null
+        ? null
+        : DateTime.now().add(totalTimeout);
     var episodes = <BangumiEpisode>[];
     while (true) {
+      final remaining = deadline?.difference(DateTime.now());
+      if (remaining != null && remaining <= Duration.zero) {
+        throw DioException.receiveTimeout(
+          timeout: totalTimeout!,
+          requestOptions: RequestOptions(path: '/v0/episodes'),
+        );
+      }
       var data = await _request(
         'GET',
         '/v0/episodes',
@@ -179,6 +205,8 @@ class BangumiApi {
           'limit': limit,
           'offset': episodes.length,
         },
+        cancelToken: cancelToken,
+        totalTimeout: remaining,
       );
       var page = _list(
         data is Map ? data['data'] : null,
@@ -353,6 +381,8 @@ class BangumiApi {
     Object? body,
     bool allowNotFound = false,
     bool protectBody = false,
+    CancelToken? cancelToken,
+    Duration? totalTimeout,
   }) async {
     Response response;
     try {
@@ -360,6 +390,7 @@ class BangumiApi {
         path.startsWith('http') ? path : '$baseUrl$path',
         data: body,
         queryParameters: query,
+        cancelToken: cancelToken,
         options: Options(
           method: method,
           followRedirects: !protectBody,
@@ -376,7 +407,8 @@ class BangumiApi {
           extra: {
             'maskHeadersInLog': ['Authorization'],
             if (protectBody) 'maskDataInLog': true,
-            'connectTimeout': const Duration(seconds: 8),
+            'connectTimeout': BangumiNetwork.defaultConnectTimeout,
+            if (totalTimeout != null) 'bangumiTotalTimeout': totalTimeout,
           },
         ),
       );
@@ -384,16 +416,29 @@ class BangumiApi {
       final echError = e.requestOptions.extra['bangumiEchError'];
       if (echError is String && e.response == null &&
           e.type != DioExceptionType.cancel) {
-        throw BangumiException(null, echError);
+        throw BangumiException(null, echError, cause: e);
       }
       if (e.response == null && e.type != DioExceptionType.cancel) {
+        final isTimeout =
+            e.type == DioExceptionType.connectionTimeout ||
+            e.type == DioExceptionType.receiveTimeout ||
+            e.type == DioExceptionType.sendTimeout;
         throw BangumiException(
           null,
-          'Bangumi could not be reached. Try a proxy or change the API address in Settings > App > Bangumi.'
-              .tl,
+          isTimeout
+              ? (e.message ??
+                    'Bangumi request timed out. Try a proxy or try again later.'
+                        .tl)
+              : 'Bangumi could not be reached. Try a proxy or change the API address in Settings > App > Bangumi.'
+                    .tl,
+          cause: e,
         );
       }
-      throw BangumiException(null, e.message ?? e.error?.toString() ?? '$e');
+      throw BangumiException(
+        null,
+        e.message ?? e.error?.toString() ?? '$e',
+        cause: e,
+      );
     }
     var status = response.statusCode ?? 0;
     var data = _decode(response.data);

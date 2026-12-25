@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/log.dart';
@@ -9,14 +10,19 @@ import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/history.dart';
 
 import 'bangumi_api.dart';
+import 'bangumi_meta_cache.dart';
 import 'bangumi_models.dart';
 import 'bangumi_playback.dart';
 import 'bangumi_preferences.dart';
+import 'effective_progress.dart';
+import 'package:venera/foundation/video/video_episode.dart';
 
 export 'bangumi_api.dart';
+export 'bangumi_meta_cache.dart';
 export 'bangumi_models.dart';
 export 'bangumi_playback.dart';
 export 'bangumi_preferences.dart';
+export 'effective_progress.dart';
 
 sealed class BangumiSyncResult {
   const BangumiSyncResult();
@@ -161,13 +167,23 @@ class BangumiProgress {
 class BangumiManager with ChangeNotifier {
   factory BangumiManager() => instance;
 
-  BangumiManager._() : preferences = _defaultPreferences();
+  BangumiManager._()
+      : preferences = _defaultPreferences(),
+        metaCache = BangumiMetaCache(),
+        outageCooldown = BangumiOutageCooldown();
 
   @visibleForTesting
-  BangumiManager.forTesting({BangumiPreferences? preferences})
-      : preferences = preferences ?? _defaultPreferences();
+  BangumiManager.forTesting({
+    BangumiPreferences? preferences,
+    BangumiMetaCache? metaCache,
+    BangumiOutageCooldown? outageCooldown,
+  }) : preferences = preferences ?? _defaultPreferences(),
+       metaCache = metaCache ?? BangumiMetaCache(),
+       outageCooldown = outageCooldown ?? BangumiOutageCooldown();
 
   final BangumiPreferences preferences;
+  final BangumiMetaCache metaCache;
+  final BangumiOutageCooldown outageCooldown;
 
   static BangumiPreferences _defaultPreferences() =>
       BangumiPreferences.withAccessors(
@@ -201,10 +217,90 @@ class BangumiManager with ChangeNotifier {
     _api = null;
     _progress = null;
     _calendar = null;
+    _calendarFlight = null;
     _watchingGeneration++;
     _watching = null;
+    _watchingFlight = null;
+    outageCooldown.clear();
     notifyListeners();
   }
+
+  /// Fetches subject metadata, persisting valid responses to [metaCache] and
+  /// respecting [outageCooldown] unless [forceRefresh] is true (manual retry).
+  Future<BangumiSubject> fetchSubject(
+    int subjectId, {
+    CancelToken? cancelToken,
+    Duration? totalTimeout,
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh) {
+      final remaining = outageCooldown.remaining(
+        BangumiOutageCooldown.scopeSubject,
+      );
+      if (remaining != null) {
+        throw BangumiException(
+          null,
+          'Bangumi temporarily unavailable (${remaining.inSeconds}s)',
+          code: 'cooldown',
+        );
+      }
+    }
+    try {
+      final value = await api.subject(
+        subjectId,
+        cancelToken: cancelToken,
+        totalTimeout: totalTimeout,
+      );
+      outageCooldown.recordSuccess(BangumiOutageCooldown.scopeSubject);
+      await metaCache.writeSubject(subjectId, value);
+      return value;
+    } catch (e) {
+      outageCooldown.recordFailure(BangumiOutageCooldown.scopeSubject, e);
+      rethrow;
+    }
+  }
+
+  /// Fetches main episodes, persisting valid non-empty responses to [metaCache]
+  /// and respecting [outageCooldown] unless [forceRefresh] is true.
+  Future<List<BangumiEpisode>> fetchEpisodes(
+    int subjectId, {
+    CancelToken? cancelToken,
+    Duration? totalTimeout,
+    bool forceRefresh = false,
+  }) async {
+    if (!forceRefresh) {
+      final remaining = outageCooldown.remaining(
+        BangumiOutageCooldown.scopeEpisodes,
+      );
+      if (remaining != null) {
+        throw BangumiException(
+          null,
+          'Bangumi temporarily unavailable (${remaining.inSeconds}s)',
+          code: 'cooldown',
+        );
+      }
+    }
+    try {
+      final value = await api.episodes(
+        subjectId,
+        cancelToken: cancelToken,
+        totalTimeout: totalTimeout,
+      );
+      outageCooldown.recordSuccess(BangumiOutageCooldown.scopeEpisodes);
+      await metaCache.writeEpisodes(subjectId, value);
+      return value;
+    } catch (e) {
+      outageCooldown.recordFailure(BangumiOutageCooldown.scopeEpisodes, e);
+      rethrow;
+    }
+  }
+
+  Future<BangumiCacheEntry<BangumiSubject>?> cachedSubject(int subjectId) =>
+      metaCache.readSubject(subjectId);
+
+  Future<BangumiCacheEntry<List<BangumiEpisode>>?> cachedEpisodes(
+    int subjectId,
+  ) => metaCache.readEpisodes(subjectId);
 
   BangumiLocalProgress localProgress(int subjectId) {
     var history = HistoryManager().find(
@@ -215,6 +311,48 @@ class BangumiManager with ChangeNotifier {
     // Read the previous version's progress until playback creates history.
     return preferences.localProgress(subjectId);
   }
+
+  /// Resolves the most recent valid watch progress across `bangumi:$subjectId`
+  /// and all independently stored source histories bound to [subjectId].
+  EffectiveWatchProgress effectiveProgress(
+    int subjectId, {
+    List<BangumiEpisode> bangumiEpisodes = const [],
+    Map<(String, String), List<VideoEpisode>> chaptersBySource = const {},
+  }) {
+    final bangumiHistory = HistoryManager().find(
+      bangumiHistoryId(subjectId),
+      ComicType.bangumi,
+    );
+    final legacy = bangumiHistory == null
+        ? preferences.localProgress(subjectId)
+        : null;
+    final sources = <BoundSourceHistory>[];
+    for (final entry in preferences.bindingsForSubject(subjectId).entries) {
+      final h = HistoryManager().find(
+        entry.key.id,
+        ComicType.fromKey(entry.key.sourceKey),
+      );
+      if (h == null) continue;
+      sources.add(BoundSourceHistory(
+        sourceKey: entry.key.sourceKey,
+        sourceId: entry.key.id,
+        binding: entry.value,
+        history: h,
+        chapters: chaptersBySource[(entry.key.sourceKey, entry.key.id)],
+      ));
+    }
+    return resolveEffectiveWatchProgress(
+      subjectId: subjectId,
+      bangumiHistory: bangumiHistory,
+      legacyProgress: legacy,
+      bangumiEpisodes: bangumiEpisodes,
+      sourceHistories: sources,
+    );
+  }
+
+  Map<({String sourceKey, String id}), BangumiBinding> bindingsForSubject(
+    int subjectId,
+  ) => preferences.bindingsForSubject(subjectId);
 
   void clearLegacyProgress(int subjectId) =>
       preferences.clearLegacyProgress(subjectId);
@@ -288,6 +426,7 @@ class BangumiManager with ChangeNotifier {
     _marked.clear();
     _watchingGeneration++;
     _watching = null;
+    _watchingFlight = null;
     notifyListeners();
   }
 
@@ -354,39 +493,74 @@ class BangumiManager with ChangeNotifier {
 
   DateTime? _calendarTime;
 
+  Future<List<List<BangumiSubject>>>? _calendarFlight;
+
   /// The anime airing this season by weekday, Monday first. Loaded at most
-  /// once an hour.
-  Future<List<List<BangumiSubject>>> calendar({bool refresh = false}) async {
+  /// once an hour, sharing any concurrent in-flight request.
+  Future<List<List<BangumiSubject>>> calendar({bool refresh = false}) {
     var time = _calendarTime;
     if (_calendar != null &&
         !refresh &&
         time != null &&
         DateTime.now().difference(time) < const Duration(hours: 1)) {
-      return _calendar!;
+      return Future.value(_calendar!);
     }
-    _calendar = await api.calendar();
-    _calendarTime = DateTime.now();
-    return _calendar!;
+    if (!refresh && _calendarFlight != null) {
+      return _calendarFlight!;
+    }
+    late final Future<List<List<BangumiSubject>>> flight;
+    flight = api.calendar().then((value) {
+      _calendar = value;
+      _calendarTime = DateTime.now();
+      return value;
+    }).whenComplete(() {
+      if (identical(_calendarFlight, flight)) _calendarFlight = null;
+    });
+    _calendarFlight = flight;
+    return flight;
   }
 
   int _watchingGeneration = 0;
   Set<int>? _watching;
+  Future<Set<int>>? _watchingFlight;
+  String? _watchingFlightAccount;
 
-  /// Anime being watched by the user, empty if not logged in.
-  Future<Set<int>> watching({bool refresh = false}) async {
+  /// Anime being watched by the user, empty if not logged in. Concurrent
+  /// calls for the same account share one in-flight request.
+  Future<Set<int>> watching({bool refresh = false}) {
     var user = this.user;
-    if (!isLoggedIn || user == null) return {};
-    if (_watching != null && !refresh) return _watching!;
-    final generation = ++_watchingGeneration;
+    if (!isLoggedIn || user == null) return Future.value({});
+    if (_watching != null && !refresh) return Future.value(_watching!);
     final account = token;
-    final result = await api.collectedSubjects(
-      user.username,
-      subjectType: BangumiSubjectType.anime,
-      type: BangumiCollectionType.doing,
-    );
-    if (account != token || this.user?.username != user.username) return {};
-    if (generation == _watchingGeneration) _watching = result;
-    return result;
+    if (!refresh &&
+        _watchingFlight != null &&
+        _watchingFlightAccount == account) {
+      return _watchingFlight!;
+    }
+    final generation = ++_watchingGeneration;
+    late final Future<Set<int>> flight;
+    flight = api
+        .collectedSubjects(
+          user.username,
+          subjectType: BangumiSubjectType.anime,
+          type: BangumiCollectionType.doing,
+        )
+        .then((result) {
+          if (account != token || this.user?.username != user.username) {
+            return <int>{};
+          }
+          if (generation == _watchingGeneration) _watching = result;
+          return result;
+        })
+        .whenComplete(() {
+          if (identical(_watchingFlight, flight)) {
+            _watchingFlight = null;
+            _watchingFlightAccount = null;
+          }
+        });
+    _watchingFlight = flight;
+    _watchingFlightAccount = account;
+    return flight;
   }
 }
 
@@ -397,19 +571,41 @@ class BangumiPlaybackContext {
   final List<Comic> matchedCandidates;
   final int number;
 
+  /// Whether [number] reliably corresponds to a Bangumi main episode (and
+  /// binding/offset are trusted). When false, watch progress must be saved only
+  /// to the playback source's own history and never synced to Bangumi.
+  final bool reliableMapping;
+
   const BangumiPlaybackContext({
     required this.subject,
     required this.episodes,
     required this.candidates,
     this.matchedCandidates = const [],
     required this.number,
+    this.reliableMapping = true,
   });
 
-  BangumiPlaybackContext at(int number) => BangumiPlaybackContext(
-    subject: subject,
-    episodes: episodes,
+  BangumiPlaybackContext at(int number, {bool? reliableMapping}) =>
+      BangumiPlaybackContext(
+        subject: subject,
+        episodes: episodes,
+        candidates: candidates,
+        matchedCandidates: matchedCandidates,
+        number: number,
+        reliableMapping: reliableMapping ?? this.reliableMapping,
+      );
+
+  /// Returns a copy with refreshed Bangumi metadata without touching active
+  /// playback identity, episode number, or candidates.
+  BangumiPlaybackContext withMetadata({
+    BangumiSubject? subject,
+    List<BangumiEpisode>? episodes,
+  }) => BangumiPlaybackContext(
+    subject: subject ?? this.subject,
+    episodes: episodes ?? this.episodes,
     candidates: candidates,
     matchedCandidates: matchedCandidates,
     number: number,
+    reliableMapping: reliableMapping,
   );
 }

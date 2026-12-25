@@ -685,7 +685,7 @@ void main() {
             cancelled: false,
             beforeSend: beforeSend,
           ),
-          beforeSend || method.toUpperCase() == 'GET',
+          beforeSend || ['GET', 'HEAD'].contains(method.toUpperCase()),
         );
       }
     }

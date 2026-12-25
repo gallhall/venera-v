@@ -59,12 +59,38 @@ class _AnimeCachePageState extends State<AnimeCachePage> {
     }
   }
 
-  Future<void> load() async {
-    setState(() { loading = true; error = null; });
+  Future<void> load({bool forceRefresh = false}) async {
+    final subjectId = widget.subjectId!;
+    final manager = BangumiManager();
+    var hasCache = false;
+    final cachedS = await manager.cachedSubject(subjectId);
+    final cachedE = await manager.cachedEpisodes(subjectId);
+    if (!mounted) return;
+    if (cachedS != null || cachedE != null) {
+      hasCache = cachedS != null && cachedE != null;
+      setState(() {
+        if (cachedS != null) title = cachedS.value.displayName;
+        if (cachedE != null) {
+          episodes = cachedE.value.toList()
+            ..sort((a, b) {
+              var type = a.type.compareTo(b.type);
+              return type == 0 ? a.sort.compareTo(b.sort) : type;
+            });
+        }
+        error = null;
+        if (hasCache) loading = false;
+      });
+      if (hasCache && !forceRefresh && !cachedS.stale && !cachedE.stale) {
+        return;
+      }
+    }
+    if (!hasCache) {
+      setState(() { loading = true; error = null; });
+    }
     try {
-      var api = BangumiManager().api;
       var values = await Future.wait<Object>([
-        api.subject(widget.subjectId!), api.episodes(widget.subjectId!),
+        manager.fetchSubject(subjectId, forceRefresh: forceRefresh),
+        manager.fetchEpisodes(subjectId, forceRefresh: forceRefresh),
       ]);
       if (!mounted) {
         return;
@@ -76,9 +102,10 @@ class _AnimeCachePageState extends State<AnimeCachePage> {
             var type = a.type.compareTo(b.type);
             return type == 0 ? a.sort.compareTo(b.sort) : type;
           });
+        error = null;
       });
     } catch (e) {
-      if (mounted) {
+      if (mounted && !hasCache) {
         setState(() => error = e);
       }
     } finally {

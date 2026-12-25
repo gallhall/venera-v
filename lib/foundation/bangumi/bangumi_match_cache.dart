@@ -14,28 +14,42 @@ class BangumiMatchCache {
         if (e.key is String) e.key as String: e.value};
   }
 
-  bool _fresh(Object? entry) {
-    if (entry is! Map || entry['time'] is! int || entry['candidates'] is! List ||
-        entry['keyword'] is! String || entry['exactIds'] is! List) {
-      return false;
-    }
-    final age = now().millisecondsSinceEpoch - (entry['time'] as int);
-    final ttl = entry['matchedId'] is String ? const Duration(days: 7) :
-        const Duration(hours: 6);
-    return age >= 0 && age < ttl.inMilliseconds &&
-        (entry['candidates'] as List).every((c) => c is Map &&
+  bool _wellFormed(Object? entry) =>
+      entry is Map &&
+      entry['time'] is int &&
+      entry['candidates'] is List &&
+      entry['keyword'] is String &&
+      entry['exactIds'] is List &&
+      (entry['candidates'] as List).every((c) => c is Map &&
           c['id'] is String && c['title'] is String && c['cover'] is String);
+
+  bool _fresh(Object? entry) {
+    if (!_wellFormed(entry)) return false;
+    final map = entry as Map;
+    final age = now().millisecondsSinceEpoch - (map['time'] as int);
+    final ttl = map['matchedId'] is String ? const Duration(days: 7) :
+        const Duration(hours: 6);
+    return age >= 0 && age < ttl.inMilliseconds;
   }
+
+  /// Whether [entry] is still within its fresh TTL.
+  bool isFresh(Object? entry) => _fresh(entry);
 
   /// [showRaw] is passed for RSS sources: an entry made under the other raw
   /// setting, or before it was recorded, may name an item with no release
   /// left to play (or miss one), so it is searched again.
-  Map? read(int subjectId, String sourceKey, {bool? showRaw}) {
+  ///
+  /// When [allowStale] is true, a well-formed entry past its TTL is still
+  /// returned for stale-if-error / offline fallback.
+  Map? read(int subjectId, String sourceKey, {bool? showRaw,
+      bool allowStale = false}) {
     final entry = _entries()[key(subjectId, sourceKey)];
     if (showRaw != null && entry is Map && entry['showRaw'] != showRaw) {
       return null;
     }
-    return _fresh(entry) ? entry as Map : null;
+    if (_fresh(entry)) return entry as Map;
+    if (allowStale && _wellFormed(entry)) return entry as Map;
+    return null;
   }
 
   void remove(int subjectId, String sourceKey) {

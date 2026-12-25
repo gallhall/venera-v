@@ -331,6 +331,12 @@ void main() {
     );
   });
 
+  test('does not announce resume from 0:00', () async {
+    create();
+    await load(1, position: Duration.zero);
+    expect(messages(), isEmpty);
+  });
+
   test('a stale next-stream button cannot switch a new episode', () async {
     create();
     lookups.alternative = true;

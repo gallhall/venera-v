@@ -1631,14 +1631,16 @@ class DetailActions extends StatelessWidget {
     required this.onStart,
     required this.startLabel,
     this.loading = false,
+    this.showLoadingIndicator = true,
   });
 
   final List<Widget> actions;
   final bool compact;
-  final VoidCallback onDownload;
+  final VoidCallback? onDownload;
   final VoidCallback? onStart;
   final String startLabel;
   final bool loading;
+  final bool showLoadingIndicator;
 
   @override
   Widget build(BuildContext context) {
@@ -1680,7 +1682,7 @@ class DetailActions extends StatelessWidget {
                 child: FilledButton(
                   style: style,
                   onPressed: loading ? null : onStart,
-                  child: loading
+                  child: loading && showLoadingIndicator
                       ? const SizedBox.square(
                           dimension: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
@@ -1705,6 +1707,8 @@ class ActionPill extends StatelessWidget {
     this.isActive,
     this.onLongPressed,
     this.isLoading,
+    this.disabled = false,
+    this.showLoadingIndicator = true,
     this.primary = false,
   });
 
@@ -1713,15 +1717,27 @@ class ActionPill extends StatelessWidget {
   final Widget? activeIcon;
   final bool? isActive;
   final String text;
-  final VoidCallback onPressed;
+  final VoidCallback? onPressed;
   final VoidCallback? onLongPressed;
   final bool? isLoading;
+  final bool disabled;
+  final bool showLoadingIndicator;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colorScheme;
     final active = isActive ?? false;
-    final (background, foreground) = primary
+    final loading = isLoading ?? false;
+    final isDisabled = disabled || loading || onPressed == null;
+    final showSpinner = loading && showLoadingIndicator;
+    final (background, foreground) = isDisabled && !showSpinner
+        ? (
+            primary
+                ? colors.onSurface.withValues(alpha: 0.12)
+                : colors.surfaceContainer,
+            colors.onSurface.withValues(alpha: 0.38),
+          )
+        : primary
         ? (colors.primary, colors.onPrimary)
         : active
             ? (colors.secondaryContainer, colors.onSecondaryContainer)
@@ -1732,8 +1748,8 @@ class ActionPill extends StatelessWidget {
         color: background,
         borderRadius: BorderRadius.circular(AppRadius.md),
         child: InkWell(
-          onTap: (isLoading ?? false) ? null : onPressed,
-          onLongPress: onLongPressed,
+          onTap: isDisabled ? null : onPressed,
+          onLongPress: isDisabled ? null : onLongPressed,
           borderRadius: BorderRadius.circular(AppRadius.md),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 40),
@@ -1744,7 +1760,7 @@ class ActionPill extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    if (isLoading ?? false)
+                    if (showSpinner)
                       SizedBox(
                         width: 20,
                         height: 20,

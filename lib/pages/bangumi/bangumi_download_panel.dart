@@ -126,19 +126,16 @@ class _BangumiDownloadPanelState extends State<BangumiDownloadPanel> {
     }
   }
 
-  Future<void> load() async {
-    setState(() { loading = true; error = null; });
-    try {
-      var api = BangumiManager().api;
-      var data = await Future.wait<Object>([
-        api.subject(widget.subjectId), api.episodes(widget.subjectId),
-      ]);
-      if (!mounted) {
-        return;
-      }
-      subject = data[0] as BangumiSubject;
-      episodes = (data[1] as List<BangumiEpisode>)
-          .toList()
+  Future<void> load({bool forceRefresh = false}) async {
+    final manager = BangumiManager();
+    var hasCache = false;
+    final cachedS = await manager.cachedSubject(widget.subjectId);
+    final cachedE = await manager.cachedEpisodes(widget.subjectId);
+    if (!mounted) return;
+
+    void applyMetadata(BangumiSubject s, List<BangumiEpisode> list) {
+      subject = s;
+      episodes = list.toList()
         ..sort((a, b) {
           var type = a.type.compareTo(b.type);
           return type == 0 ? a.sort.compareTo(b.sort) : type;
@@ -147,15 +144,43 @@ class _BangumiDownloadPanelState extends State<BangumiDownloadPanel> {
           widget.initiallySelectedEpisodeId;
       current = episodes.where((e) => e.id == initialId).firstOrNull ??
           episodes.firstOrNull;
-      search.text = subject!.displayName;
-      // Raw releases download as well as any.
-      matcher = appSubjectSourceMatcher(widget.subjectId, showRaw: () => true)
-        ..setSubject(subject!)
+      if (search.text.trim().isEmpty) {
+        search.text = s.displayName;
+      }
+      matcher ??= appSubjectSourceMatcher(widget.subjectId, showRaw: () => true)
         ..addListener(changed);
-      setState(() => loading = false);
-      await refresh();
+      matcher!.setSubject(s);
+    }
+
+    if (cachedS != null && cachedE != null) {
+      hasCache = true;
+      applyMetadata(cachedS.value, cachedE.value);
+      setState(() { loading = false; error = null; });
+      unawaited(refresh());
+      if (!forceRefresh && !cachedS.stale && !cachedE.stale) {
+        return;
+      }
+    } else {
+      setState(() { loading = true; error = null; });
+    }
+    try {
+      var data = await Future.wait<Object>([
+        manager.fetchSubject(widget.subjectId, forceRefresh: forceRefresh),
+        manager.fetchEpisodes(widget.subjectId, forceRefresh: forceRefresh),
+      ]);
+      if (!mounted) {
+        return;
+      }
+      applyMetadata(
+        data[0] as BangumiSubject,
+        data[1] as List<BangumiEpisode>,
+      );
+      setState(() { loading = false; error = null; });
+      if (!hasCache) {
+        await refresh();
+      }
     } catch (e) {
-      if (mounted) {
+      if (mounted && !hasCache) {
         setState(() { loading = false; error = e.toString(); });
       }
     }

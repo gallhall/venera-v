@@ -67,6 +67,7 @@ part 'button.dart';
 part 'tokens.dart';
 part 'layout.dart';
 part 'loading.dart';
+part 'skeleton.dart';
 part 'state_view.dart';
 part 'media_overlay.dart';
 part 'menu.dart';

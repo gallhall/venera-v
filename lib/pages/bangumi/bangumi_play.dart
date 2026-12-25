@@ -31,9 +31,12 @@ Future<VideoPlayerPage> bangumiPlayer(
       .where((e) => e.number == context.number).firstOrNull;
   var download = episode == null
       ? null : SubjectDownloads.find(context.subject.id, episode.id);
+  final validPosition = position != null && position.inSeconds > 0
+      ? position
+      : null;
   if (download != null) {
     return Future.value(downloadedBangumiPlayer(context, download,
-        position: position, startFullscreen: startFullscreen));
+        position: validPosition, startFullscreen: startFullscreen));
   }
   return loadBangumiTarget(
     context,
@@ -47,8 +50,9 @@ Future<VideoPlayerPage> bangumiPlayer(
       initialEp: target.ep,
       initialGroup: target.group,
       bangumi: context,
+      displayTitle: context.subject.displayName,
       startFullscreen: startFullscreen,
-      initialPosition: position ?? Duration.zero,
+      initialPosition: validPosition,
     ),
   );
 }
@@ -121,21 +125,38 @@ Future<BangumiPlayTarget> _loadBangumiTarget(
       subjectId: context.subject.id, episodes: context.episodes);
   var episodes = correspondence.chapters;
   var binding = BangumiManager().bindingOf(candidate.sourceKey, candidate.id);
-  var target = BangumiEpisodeNumber.match(context.episodes, context.number);
-  var index = target == null ? null : correspondence.indexOf(target,
-      preferredLine: preferredReleaseLine);
-  Log.info('Bangumi', 'Episode ${context.number} of ${candidate.sourceKey}: '
-      'remembered line "${correspondence.rememberedGroup}", '
-      'chose ${index == null ? 'none' : correspondence.chapters[index].group}');
+  int? index;
+  if (context.episodes.isNotEmpty) {
+    var target = BangumiEpisodeNumber.match(context.episodes, context.number);
+    index = target == null ? null : correspondence.indexOf(target,
+        preferredLine: preferredReleaseLine);
+    Log.info('Bangumi', 'Episode ${context.number} of ${candidate.sourceKey}: '
+        'remembered line "${correspondence.rememberedGroup}", '
+        'chose ${index == null ? 'none' : correspondence.chapters[index].group}');
+  } else {
+    // Bangumi episodes unavailable: match strictly against numbered main source
+    // chapters without forging Bangumi episode IDs or matching extras/SPs.
+    index = findSourceEpisodeIndexByNumber(
+      episodes,
+      context.number,
+      offset: binding?.offsetFor(context.subject.id) ?? 0,
+      preferredGroup: correspondence.rememberedGroup,
+    );
+    Log.info('Bangumi',
+        'Bangumi episodes unavailable; matched episode ${context.number} '
+        'directly in ${candidate.sourceKey}: ${index ?? 'none'}');
+  }
   if (index == null) {
     throw BangumiEpisodeUnavailable();
   }
   var manager = BangumiManager();
-  manager.bind(
-    candidate.sourceKey,
-    candidate.id,
-    BangumiBinding.forSubject(binding, context.subject),
-  );
+  if (context.subject.displayName.isNotEmpty) {
+    manager.bind(
+      candidate.sourceKey,
+      candidate.id,
+      BangumiBinding.forSubject(binding, context.subject),
+    );
+  }
   manager.chooseSource(context.subject.id, candidate.sourceKey, candidate.id);
   var h = episodes.toHistory(index);
   return (
@@ -144,6 +165,73 @@ Future<BangumiPlayTarget> _loadBangumiTarget(
     ep: h.ep,
     group: h.group,
   );
+}
+
+/// Finds the index of the first numbered main episode in [chapters] whose
+/// Bangumi number (`number + offset`) equals [targetNumber]. Extras (PV, SP,
+/// OVA, OP, ED, etc.) and unnumbered chapters never match.
+int? findSourceEpisodeIndexByNumber(
+  List<VideoEpisode> chapters,
+  int targetNumber, {
+  int offset = 0,
+  String? preferredGroup,
+}) {
+  if (targetNumber < 1) return null;
+  final preferred = <int>[];
+  final others = <int>[];
+  for (var i = 0; i < chapters.length; i++) {
+    if (preferredGroup != null && chapters[i].group == preferredGroup) {
+      preferred.add(i);
+    } else {
+      others.add(i);
+    }
+  }
+  for (final group in [preferred, others]) {
+    for (final i in group) {
+      final chapter = chapters[i];
+      if (chapter.id == null) continue;
+      final position = chapters.toHistory(i).ep;
+      final num = BangumiEpisodeNumber.of(chapter.title, position);
+      if (num != null && num + offset == targetNumber) {
+        return i;
+      }
+    }
+  }
+  return null;
+}
+
+/// Opens a player directly on a source chapter when Bangumi episode metadata is
+/// unavailable. Progress is stored only in source history unless
+/// [reliableMapping] is true.
+Future<void> openSourceEpisodePlayer(
+  BuildContext context, {
+  required Comic candidate,
+  required ComicDetails details,
+  required int ep,
+  required int? group,
+  required BangumiPlaybackContext? bangumi,
+  String? displayTitle,
+  Duration? position,
+  bool replace = false,
+}) async {
+  final validPosition = position != null && position.inSeconds > 0
+      ? position
+      : null;
+  final page = VideoPlayerPage(
+    sourceKey: candidate.sourceKey,
+    details: details,
+    initialEp: ep,
+    initialGroup: group,
+    bangumi: bangumi,
+    displayTitle: displayTitle,
+    initialPosition: validPosition,
+  );
+  if (!context.mounted) return;
+  if (replace) {
+    App.rootContext.toReplacement(() => page);
+  } else {
+    await App.rootContext.to(() => page);
+  }
 }
 
 /// The playback context of video [id] of [sourceKey] at episode [number] of
@@ -340,8 +428,10 @@ Future<bool> openDownloadedSubject(
   if (target == null) {
     return false;
   }
-  var position = progress.episode == target.number && !progress.finished
-      ? Duration(seconds: progress.position) : Duration.zero;
+  var position = progress.episode == target.number &&
+          !progress.finished &&
+          progress.position > 0
+      ? Duration(seconds: progress.position) : null;
   await App.rootContext.to(() => downloadedBangumiPlayer(
       playback.at(target.number), downloads[target.id]!, position: position));
   return true;

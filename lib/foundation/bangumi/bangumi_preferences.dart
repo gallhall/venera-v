@@ -132,4 +132,21 @@ class BangumiPreferences {
     _bindings.remove('$id@$sourceKey');
     save?.call();
   }
+
+  /// All bindings referencing [subjectId] (keys are `(sourceKey, id)`).
+  Map<({String sourceKey, String id}), BangumiBinding> bindingsForSubject(
+    int subjectId,
+  ) {
+    final result = <({String sourceKey, String id}), BangumiBinding>{};
+    for (final entry in _bindings.entries) {
+      final binding = BangumiBinding.fromJson(entry.value);
+      if (binding == null || binding.subjectId != subjectId) continue;
+      final sep = entry.key.lastIndexOf('@');
+      if (sep <= 0 || sep >= entry.key.length - 1) continue;
+      final id = entry.key.substring(0, sep);
+      final sourceKey = entry.key.substring(sep + 1);
+      result[(sourceKey: sourceKey, id: id)] = binding;
+    }
+    return result;
+  }
 }

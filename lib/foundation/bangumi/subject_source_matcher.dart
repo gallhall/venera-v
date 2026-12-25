@@ -336,8 +336,8 @@ class SubjectSourceMatcher extends ChangeNotifier {
     var id = value.id;
     return row._results.where((c) => c.id == id).firstOrNull ??
         Comic(
-          value.title ?? _subject!.displayName,
-          value.cover ?? _subject!.image,
+          value.title ?? _subject?.displayName ?? '',
+          value.cover ?? _subject?.image ?? '',
           id,
           null,
           null,
@@ -346,6 +346,23 @@ class SubjectSourceMatcher extends ChangeNotifier {
           null,
           null,
         );
+  }
+
+  void _applyCachedEntry(SubjectSourceRow row, Map cached) {
+    row._results = [for (var c in cached['candidates'])
+      Comic(c['title'], c['cover'], c['id'], null, null, '',
+        row.source.key, null, null)];
+    row._onlyWithoutChineseSubtitles =
+        cached['onlyWithoutChineseSubtitles'] == true;
+    row._keyword = cached['keyword'];
+    row._exactIds.addAll((cached['exactIds'] as List).whereType<String>());
+    row._matched =
+        row._results.where((c) => c.id == cached['matchedId']).firstOrNull;
+    for (var comic in row._results) {
+      final saved = cached['resultKeywords'];
+      row._resultKeywords[comic.id] = saved is Map && saved[comic.id] is String
+          ? saved[comic.id] as String : row._keyword;
+    }
   }
 
   Future<void> _searchRow(SubjectSourceRow row, {String? keyword, bool useCache = false}) async {
@@ -357,12 +374,16 @@ class SubjectSourceMatcher extends ChangeNotifier {
     var raw = _search.isRss(row.source) ? showRaw() : null;
     var cached = useCache && keyword == null
         ? matchCache.read(subjectId, row.source.key, showRaw: raw) : null;
+    var staleCached = cached == null && keyword == null
+        ? matchCache.read(subjectId, row.source.key, showRaw: raw,
+            allowStale: true)
+        : null;
     row._fromCache = cached != null;
     row._recovery = null;
     _details.removeWhere((key, _) => key.$1 == row.source.key);
+    // Do NOT delete the previous match cache before re-searching: if the
+    // search fails or times out, stale valid matches must remain usable.
     if (cached == null) {
-      matchCache.remove(subjectId, row.source.key);
-      saveCache?.call();
       _search.clearSearchCache(row.source);
     }
     var generation = ++row._generation;
@@ -376,13 +397,16 @@ class SubjectSourceMatcher extends ChangeNotifier {
       row._exactIds.clear();
       row._titleMatches.clear();
       row._matched = null;
-      row._chosen = _rememberedCandidate(row);
+      if (staleCached != null) {
+        _applyCachedEntry(row, staleCached);
+      }
+      row._chosen = _rememberedCandidate(row) ?? row._matched;
       _updateCandidates();
     });
     var names = allNames;
     var keywords = keyword == null
         ? bangumiKeywordChain(
-            _subject!.allNames,
+            _subject?.allNames ?? const [],
             remembered: memory.sourceKeyword(subjectId, row.source.key),
             customAliases: memory.customAliases(subjectId),
           )
@@ -394,20 +418,9 @@ class SubjectSourceMatcher extends ChangeNotifier {
     var hadError = false;
     try {
       if (cached != null) {
-        row._results = [for (var c in cached['candidates'])
-          Comic(c['title'], c['cover'], c['id'], null, null, '',
-            row.source.key, null, null)];
-        row._onlyWithoutChineseSubtitles = cached['onlyWithoutChineseSubtitles'] == true;
-        row._keyword = cached['keyword'];
-        row._exactIds.addAll((cached['exactIds'] as List).whereType<String>());
-        row._matched = row._results.where((c) => c.id == cached['matchedId']).firstOrNull;
+        _applyCachedEntry(row, cached);
         for (var comic in [row._matched, _rememberedCandidate(row)].whereType<Comic>()) {
           _search.forgetEpisodes(row.source, comic.id);
-        }
-        for (var comic in row._results) {
-          final saved = cached['resultKeywords'];
-          row._resultKeywords[comic.id] = saved is Map && saved[comic.id] is String
-              ? saved[comic.id] as String : row._keyword;
         }
       } else {
         if (keyword == null && _search.isRss(row.source) &&
@@ -539,18 +552,24 @@ class SubjectSourceMatcher extends ChangeNotifier {
         }
         row._onlyWithoutChineseSubtitles = row._onlyWithoutChineseSubtitles &&
             row._results.isEmpty && !hadError;
-        matchCache.store(subjectId, row.source.key,
-          candidates: [for (var c in row._results)
-            {'id': c.id, 'title': c.title, 'cover': c.cover}],
-          matchedId: row._matched?.id, exactIds: row._exactIds.toList(),
-          keyword: row._keyword, resultKeywords: Map.of(row._resultKeywords),
-          onlyWithoutChineseSubtitles: row._onlyWithoutChineseSubtitles,
-          showRaw: raw,
-          // A match found despite an earlier failed query is kept; with
-          // none, the failure may have hidden it.
-          error: hadError && row._matched == null
-              ? row._error ?? 'Search failed' : null);
-        saveCache?.call();
+        if (hadError && row._matched == null && staleCached != null) {
+          // Search failed: preserve the previous valid cached match instead of
+          // discarding it.
+          row._results.clear();
+          row._exactIds.clear();
+          row._resultKeywords.clear();
+          _applyCachedEntry(row, staleCached);
+          row._fromCache = true;
+        } else if (!hadError || row._matched != null) {
+          matchCache.store(subjectId, row.source.key,
+            candidates: [for (var c in row._results)
+              {'id': c.id, 'title': c.title, 'cover': c.cover}],
+            matchedId: row._matched?.id, exactIds: row._exactIds.toList(),
+            keyword: row._keyword, resultKeywords: Map.of(row._resultKeywords),
+            onlyWithoutChineseSubtitles: row._onlyWithoutChineseSubtitles,
+            showRaw: raw);
+          saveCache?.call();
+        }
       }
       // Re-read after searching: a user may have picked a result in the meantime.
       row._chosen = row._onlyWithoutChineseSubtitles
@@ -681,7 +700,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
     }
     _updateCandidates();
     var binding = memory.bindingOf(comic.sourceKey, comic.id);
-    if (remember || binding == null) {
+    if (_subject != null && (remember || binding == null)) {
       memory.bind(
         comic.sourceKey,
         comic.id,
@@ -722,6 +741,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
     required SubjectSourceMemory memory,
     required BangumiMatchCache cache,
     required bool showRaw,
+    bool allowStale = false,
   }) {
     var subjectId = subject.id;
     var candidates = <Comic>[opened];
@@ -742,6 +762,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
         showRaw: search.isRss(source)
             ? showRaw
             : null,
+        allowStale: allowStale,
       );
       var choice = memory.manualSourceChoice(subjectId, source.key);
       if (choice != null) {

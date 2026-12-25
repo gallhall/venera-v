@@ -77,6 +77,7 @@ class SourceWatchProgress extends WatchProgress {
     WatchHistoryStore? store,
     BangumiWatchSync? sync,
     this.onSync,
+    this.titleOverride,
   }) : _initialHistory = initialHistory,
        store = store ?? const _HistoryStore(),
        _sync = sync ?? BangumiManager().onFinished;
@@ -89,6 +90,7 @@ class SourceWatchProgress extends WatchProgress {
   final WatchHistoryStore store;
   final BangumiWatchSync _sync;
   final void Function(BangumiSyncResult)? onSync;
+  final String? Function()? titleOverride;
 
   History? _history;
 
@@ -106,10 +108,32 @@ class SourceWatchProgress extends WatchProgress {
     return _history!;
   }
 
-  History _loadHistory() =>
-      _initialHistory ??
-      store.find(details().id, ComicType.fromKey(sourceKey())) ??
-      History.fromModel(model: details(), ep: 0, page: 0);
+  History _loadHistory() {
+    final model = details();
+    final existing = _initialHistory ??
+        store.find(model.id, ComicType.fromKey(sourceKey()));
+    final bestTitle = resolveDisplayTitle(
+      candidates: [
+        titleOverride?.call(),
+        existing?.title,
+        model.title,
+      ],
+      ids: [model.id],
+    );
+    if (existing != null) {
+      if (bestTitle.isNotEmpty &&
+          isInvalidWorkTitle(existing.title, ids: [model.id]) &&
+          !isInvalidWorkTitle(bestTitle, ids: [model.id])) {
+        existing.title = bestTitle;
+      }
+      return existing;
+    }
+    final created = History.fromModel(model: model, ep: 0, page: 0);
+    if (bestTitle.isNotEmpty) {
+      created.title = bestTitle;
+    }
+    return created;
+  }
 
   bool _markedWatched = false;
 
@@ -280,6 +304,7 @@ class BangumiWatchProgress extends SourceWatchProgress {
     super.store,
     super.sync,
     super.onSync,
+    super.titleOverride,
     BangumiLocalProgress Function(int)? localProgress,
     void Function(int)? clearLegacyProgress,
   }) : _localProgress = localProgress ?? BangumiManager().localProgress,
@@ -295,12 +320,19 @@ class BangumiWatchProgress extends SourceWatchProgress {
   /// Only while there is no live context.
   BangumiLinkedVideo? get _linked => bangumi() == null ? linked?.call() : null;
 
+  /// Reliable Bangumi context whose subject match, episode mapping, and offset
+  /// can safely write to `bangumi:$subjectId`.
+  BangumiPlaybackContext? get _reliableBangumi {
+    final b = bangumi();
+    return b != null && b.reliableMapping && b.number > 0 ? b : null;
+  }
+
   @override
-  Object? get _historyKey => bangumi()?.subject.id ?? _linked?.subjectId;
+  Object? get _historyKey => _reliableBangumi?.subject.id ?? _linked?.subjectId;
 
   @override
   History _loadHistory() {
-    var b = bangumi();
+    var b = _reliableBangumi;
     if (b != null) {
       return bangumiSubjectHistory(b.subject, _localProgress(b.subject.id));
     }
@@ -358,7 +390,7 @@ class BangumiWatchProgress extends SourceWatchProgress {
 
   @override
   Duration? resumeAt(int index) {
-    if (bangumi() != null) {
+    if (_reliableBangumi != null) {
       return initialPosition();
     }
     var l = _linked;
@@ -374,6 +406,31 @@ class BangumiWatchProgress extends SourceWatchProgress {
   }
 
   @override
+  bool update(
+    Duration position,
+    Duration duration, {
+    required bool started,
+    bool canSave = true,
+  }) {
+    final b = bangumi();
+    if (b != null && (!b.reliableMapping || b.number < 1)) {
+      // Unreliable Bangumi episode mapping: record local source-own watched
+      // state without calling remote Bangumi markEpisodes.
+      if (_markedWatched || !started || duration <= Duration.zero) return false;
+      if (position < duration * 0.85) return false;
+      _markedWatched = true;
+      _watched(position, duration, canSave);
+      return true;
+    }
+    return super.update(
+      position,
+      duration,
+      started: started,
+      canSave: canSave,
+    );
+  }
+
+  @override
   bool isWatchedAt(int index) {
     var l = _linked;
     if (l == null) {
@@ -385,7 +442,14 @@ class BangumiWatchProgress extends SourceWatchProgress {
 
   @override
   void _saveEpisode(bool sync) {
-    var b = bangumi();
+    final override = titleOverride?.call();
+    if (override != null &&
+        override.trim().isNotEmpty &&
+        isInvalidWorkTitle(history.title, ids: [history.id, details().id]) &&
+        !isInvalidWorkTitle(override, ids: [history.id, details().id])) {
+      history.title = override.trim();
+    }
+    var b = _reliableBangumi;
     if (b == null) {
       var l = _linked;
       if (l == null) {
