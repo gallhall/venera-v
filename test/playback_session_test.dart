@@ -793,5 +793,135 @@ void main() {
       }
     });
   }
+
+  test('autoSwitch off with duration before seek settles blocks saving zero', () async {
+    automatic = false;
+    create();
+    await session.start(at: const Duration(seconds: 300));
+    await _flush();
+    // Engine still reports 0:00 while seeking to start position.
+    engines.media.currentPosition = Duration.zero;
+    engines.media.knownDuration(1200);
+    expect(session.started, isTrue);
+    expect(session.canSaveCurrentPosition, isFalse);
+    expect(session.effectivePosition, const Duration(seconds: 300));
+    // Picking another stream while opening preserves the valid start position.
+    session.pickStream(1);
+    await _flush();
+    expect(engines.media.opens.last.$2, const Duration(seconds: 300));
+    // Once position arrives near openedAt, saving current position is allowed.
+    engines.media.advance(301);
+    expect(session.canSaveCurrentPosition, isTrue);
+    expect(session.effectivePosition, const Duration(seconds: 301));
+  });
+
+  test('stale position emitted during reused player open cannot mark started', () async {
+    create();
+    await start(at: const Duration(seconds: 300));
+    final opening = Completer<void>();
+    final slowPlayer = _SlowOpenPlayback(opening.future);
+    final customEngines = _SingleEngine(slowPlayer);
+    final customSession = PlaybackSession(
+      loader: _Loader([const Res(_http)]),
+      engines: customEngines,
+      autoSwitch: () => true,
+      startupLimit: () => const Duration(seconds: 20),
+      opener: StreamOpener(torrents: torrents, timerFactory: clock.timer),
+      timers: clock.timer,
+    );
+    await customSession.start(at: const Duration(seconds: 300));
+    await _flush();
+    // Reused player leaks a stale position from the previous source while open() runs.
+    slowPlayer.positions.add(const Duration(seconds: 350));
+    slowPlayer.durations.add(const Duration(seconds: 1200));
+    expect(customSession.started, isFalse);
+    expect(customSession.canSaveCurrentPosition, isFalse);
+    opening.complete();
+    await _flush();
+    expect(customSession.started, isFalse);
+    expect(customSession.effectivePosition, const Duration(seconds: 300));
+    await customSession.dispose();
+    await slowPlayer.dispose();
+  });
+
+  test('notifySeek updates recovery target on backward seek and pending seek', () async {
+    create();
+    await start();
+    engines.media.advance(120);
+    engines.media.interruptions.add('first break');
+    await _flush();
+    expect(engines.media.opens.last.$2, const Duration(seconds: 120));
+    // Playback resumes after recovery, still within the +10s recovery window.
+    engines.media.advance(121);
+    expect(session.started, isTrue);
+    // User seeks backward before the +10s recovery window clears.
+    session.notifySeek(const Duration(seconds: 40));
+    // Even if player.currentPosition is still stale at 121s when interrupted,
+    // recovery must use the user's latest seek target (40s).
+    engines.media.interruptions.add('break after seek back');
+    await _flush();
+    expect(engines.media.opens.last.$2, const Duration(seconds: 40));
+    // Also verify seeking back while a recovery open has not started yet
+    // retries at the new target (40s -> 25s) instead of the stale position.
+    session.notifySeek(const Duration(seconds: 25));
+    engines.media.interruptions.add('break while opening after seek');
+    await _flush();
+    clock.elapse(1);
+    await _flush();
+    expect(engines.media.opens.last.$2, const Duration(seconds: 25));
+    // Explicit seek to 00:00 while not started preserves target without
+    // claiming playback has started.
+    session.notifySeek(Duration.zero);
+    expect(session.explicitZeroSeek, isTrue);
+    expect(session.effectivePosition, Duration.zero);
+    expect(session.canSaveCurrentPosition, isFalse);
+    // Once playback starts, saving explicit 00:00 is allowed.
+    engines.media.advance(1);
+    expect(session.started, isTrue);
+    expect(session.canSaveCurrentPosition, isTrue);
+    expect(session.effectivePosition, Duration.zero);
+    // If that seek fails while player is still at 121s, revert cleanly.
+    engines.media.currentPosition = const Duration(seconds: 121);
+    session.cancelPendingSeek(Duration.zero);
+    expect(session.explicitZeroSeek, isFalse);
+    expect(session.effectivePosition, const Duration(seconds: 121));
+  });
+
+  test('interruption during slow forward seek uses pending target', () async {
+    create();
+    await start();
+    engines.media.advance(100);
+    // User dragged to 420s, but mpv still reports 100s.
+    session.notifySeek(const Duration(seconds: 420));
+    engines.media.interruptions.add('stalled while seeking');
+    await _flush();
+    expect(events.whereType<PlaybackInterrupted>().last.position,
+        const Duration(seconds: 420));
+    expect(engines.media.opens.last.$2, const Duration(seconds: 420));
+  });
+}
+
+class _SingleEngine implements PlaybackEngines {
+  _SingleEngine(this.media);
+  final VideoPlayback media;
+  @override
+  String? get error => null;
+  @override
+  Future<VideoPlayback?> pick(
+      VideoPlaySource source, VideoStreamRequest request) async => media;
+}
+
+class _SlowOpenPlayback extends _Playback {
+  _SlowOpenPlayback(this.gate);
+  final Future<void> gate;
+
+  @override
+  Future<void> open(VideoStreamRequest request,
+      {Duration? start, bool play = true}) async {
+    opens.add((request.url, start));
+    await gate;
+    currentPosition = Duration.zero;
+    isPlaying = play;
+  }
 }
 

@@ -620,6 +620,64 @@ void main() {
     expect(playback.active, same(engines.player));
     expect(playback.current, 0);
   });
+
+  test('pickStream and retry save valid progress before reopening', () async {
+    lookups.alternative = true;
+    create();
+    await load(0);
+    play();
+    expect(saves, 0);
+    playback.pickStream(1);
+    await _flush();
+    expect(saves, 1);
+    play();
+    await playback.retry();
+    await _flush();
+    expect(saves, 2);
+  });
+
+  test('consecutive source switch while loading preserves valid position', () async {
+    create(bangumi: context(1));
+    await load(0);
+    play(); // at 5s
+    final firstTarget = Completer<EpisodeTarget>();
+    targetOf['A'] = () => firstTarget.future;
+    final first = playback.changeBangumi(context(1), candidate: comic('A'));
+    await _flush();
+    expect(playback.switching, isTrue);
+    expect(playback.active, isNull);
+    // Second switch arrives while first is still resolving and passes no position.
+    await playback.changeBangumi(context(1), candidate: comic('B'));
+    await _flush();
+    expect(playback.sourceKey, 'B');
+    expect(playback.initialPosition, const Duration(seconds: 5));
+    expect(engines.player.opens.last.$2, const Duration(seconds: 5));
+    firstTarget.complete((sourceKey: 'A', details: details('A'), ep: 1, group: 1));
+    await first;
+    await _flush();
+  });
+
+  test('switching to another episode without position does not carry old position', () async {
+    create(bangumi: context(1));
+    await load(0);
+    play(); // ep 1 at 5s
+    await playback.changeBangumi(context(2));
+    await _flush();
+    expect(playback.bangumi!.number, 2);
+    expect(playback.initialPosition, Duration.zero);
+    expect(engines.player.opens.last.$2, isNull);
+  });
+
+  test('failed same-episode switch keeps valid position in EpisodeSourceNeeded', () async {
+    create(bangumi: context(1));
+    await load(0);
+    play(); // at 5s
+    targetOf['B'] = () => throw Exception('boom');
+    await playback.changeBangumi(context(1), candidate: comic('B'));
+    await _flush();
+    final needed = events.whereType<EpisodeSourceNeeded>().single;
+    expect(needed.position, const Duration(seconds: 5));
+  });
 }
 
 ComicDetails globalDetails(String source) => details(source);

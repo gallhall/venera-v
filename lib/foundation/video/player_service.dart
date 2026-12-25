@@ -139,6 +139,8 @@ class PlayerControls {
 
   final ValueChanged<Duration>? onSeek;
 
+  final ValueChanged<Duration>? onSeekFailed;
+
   const PlayerControls({
     this.title,
     this.onBack,
@@ -150,6 +152,7 @@ class PlayerControls {
     this.danmakuEnabled = false,
     this.onToggleDanmaku,
     this.onSeek,
+    this.onSeekFailed,
   });
 }
 
@@ -1133,6 +1136,7 @@ class PlayerService implements VideoPlayback {
     ++_anime4kGeneration;
     // Whatever an earlier open still waits for is no longer its to do.
     var opened = ++_opened;
+    _seekGeneration++;
     await _applyAudioOutput();
     await _keepCacheInMemory();
     await _applySubtitleFont();
@@ -1433,10 +1437,13 @@ class PlayerService implements VideoPlayback {
   @override
   Future<void> playOrPause() => _player.playOrPause();
 
+  int _seekGeneration = 0;
+
   @override
   Future<void> seek(Duration position) async {
+    final generation = ++_seekGeneration;
     await _player.seek(position);
-    if (!_seeked.isClosed) {
+    if (generation == _seekGeneration && !_disposed && !_seeked.isClosed) {
       _seeked.add(position);
     }
   }
