@@ -490,6 +490,46 @@ void main() {
       expect(saved, isEmpty);
     });
   });
+
+  test('allowZero false prevents zero overwrite and preserves maxPage', () {
+    var h = _Harness();
+    h.save(currentPosition: 300, duration: 1200);
+    expect(h.progress.history.page, 300);
+    expect(h.progress.history.maxPage, 1200);
+    expect(h.store.writes, hasLength(1));
+
+    // Uninitialized zero position while loading must not overwrite progress.
+    h.progress.save(
+      currentPosition: Duration.zero,
+      duration: Duration.zero,
+      started: true,
+      allowZero: false,
+    );
+    expect(h.progress.history.page, 300);
+    expect(h.progress.history.maxPage, 1200);
+    expect(h.store.writes, hasLength(1));
+
+    // Saving a valid position with unknown duration preserves previous maxPage.
+    h.progress.save(
+      currentPosition: const Duration(seconds: 320),
+      duration: Duration.zero,
+      started: true,
+      allowZero: false,
+    );
+    expect(h.progress.history.page, 320);
+    expect(h.progress.history.maxPage, 1200);
+
+    // Explicit seek to 00:00 (allowZero: true) is still saved.
+    h.progress.save(
+      position: Duration.zero,
+      currentPosition: Duration.zero,
+      duration: const Duration(seconds: 1200),
+      started: true,
+      allowZero: true,
+    );
+    expect(h.progress.history.page, 0);
+    expect(h.progress.history.maxPage, 1200);
+  });
 }
 
 class _MapStore implements WatchHistoryStore {

@@ -116,6 +116,30 @@ class PlaybackSession extends ChangeNotifier {
   }
   Duration _openedAt = Duration.zero;
   Duration get openedAt => _openedAt;
+  Duration? _lastValidPosition;
+  Duration? get lastValidPosition => _lastValidPosition;
+  Duration? _pendingSeek;
+  Duration? get pendingSeek => _pendingSeek;
+  bool _explicitZeroSeek = false;
+  bool get explicitZeroSeek => _explicitZeroSeek;
+  bool _openingMedia = false;
+  bool _startPositionSettled = false;
+
+  /// Whether the active player's position reflects the opened stream (rather
+  /// than an uninitialized 0:00 while opening/seeking after a switch).
+  bool get canSaveCurrentPosition =>
+      _started &&
+      !_openingMedia &&
+      (_startPositionSettled || _pendingSeek != null || _explicitZeroSeek);
+
+  Duration get effectivePosition =>
+      _pendingSeek ??
+      (_explicitZeroSeek
+          ? Duration.zero
+          : (canSaveCurrentPosition && _active != null
+              ? _active!.currentPosition
+              : (_lastValidPosition ?? _openedAt)));
+
   bool get recovering => _recovery != null && !_started;
   bool get hasRecovery => _recovery != null;
   int get openAttempt => _openToken;
@@ -176,6 +200,11 @@ class PlaybackSession extends ChangeNotifier {
     }
     _paused = false;
     _openedAt = at ?? Duration.zero;
+    _lastValidPosition = at;
+    _pendingSeek = null;
+    _explicitZeroSeek = false;
+    _openingMedia = false;
+    _startPositionSettled = false;
     _started = false;
     var token = ++_loadToken;
     ++_openToken;
@@ -230,16 +259,19 @@ class PlaybackSession extends ChangeNotifier {
       ..listen(p.errors, _onPlayerError)
       ..listen(p.interrupted, _onInterrupted)
       ..listen(p.duration, (d) {
+        if (_openingMedia) return;
         _duration = d;
         if (d > Duration.zero && !_started && !autoSwitch()) {
           _markStarted();
         }
       })
       ..listen(p.completed, (completed) {
+        if (_openingMedia) return;
         // A stream opened near its end may finish before its position
         // is seen to advance; with a known duration it did play.
         if (completed && !_playbackAdvanced && _duration > Duration.zero) {
           _playbackAdvanced = true;
+          _startPositionSettled = true;
           _clearPeerHint();
           cancelStartupWatch();
           _markStarted();
@@ -252,9 +284,32 @@ class PlaybackSession extends ChangeNotifier {
         _emit(PlaybackEnded());
       })
       ..listen(p.position, (position) {
+        if (_openingMedia) return;
+        final pending = _pendingSeek;
+        if (pending != null) {
+          if ((position - pending).abs() < const Duration(seconds: 1)) {
+            _pendingSeek = null;
+            _startPositionSettled = true;
+          }
+        } else if (!_startPositionSettled) {
+          if (_openedAt == Duration.zero) {
+            if (position > Duration.zero || _explicitZeroSeek) {
+              _startPositionSettled = true;
+            }
+          } else if (position > _openedAt ||
+              (position - _openedAt).abs() <= const Duration(seconds: 2)) {
+            _startPositionSettled = true;
+          }
+        }
+        if (_startPositionSettled &&
+            _pendingSeek == null &&
+            (position > Duration.zero || _explicitZeroSeek)) {
+          _lastValidPosition = position;
+        }
         if (!_playbackAdvanced &&
             p.isPlaying && !p.isBuffering && position > _openedAt) {
           _playbackAdvanced = true;
+          _startPositionSettled = true;
           _clearPeerHint();
           cancelStartupWatch();
           _markStarted();
@@ -342,11 +397,20 @@ class PlaybackSession extends ChangeNotifier {
       return;
     }
     _openedAt = start ?? Duration.zero;
+    if (start != null) {
+      _lastValidPosition = start;
+      if (start > Duration.zero) {
+        _explicitZeroSeek = false;
+      }
+    }
+    _pendingSeek = null;
+    _startPositionSettled = false;
     var info = _playInfo;
     if (info == null) {
       return;
     }
     var token = ++_openToken;
+    _openingMedia = true;
     _active = null;
     _change(() {
       _streamIndex = index;
@@ -449,8 +513,18 @@ class PlaybackSession extends ChangeNotifier {
           '${uri == null ? '?' : uri.isScheme('file') || uri.scheme.isEmpty
               ? 'local file' : '${uri.scheme}://${uri.host}'}');
       _openTime = DateTime.now();
-      await next.open(request, start: start);
+      _openingMedia = true;
+      try {
+        await next.open(request, start: start);
+      } finally {
+        if (token == _openToken) {
+          _openingMedia = false;
+        }
+      }
     } catch (e) {
+      if (token == _openToken) {
+        _openingMedia = false;
+      }
       if (!_disposed && token == _openToken) {
         _onPlayerError(e.toString());
       }
@@ -511,7 +585,7 @@ class PlaybackSession extends ChangeNotifier {
     if (_disposed || p == null || _playInfo == null || _isLoading) return;
     // It never played: it failed to open.
     if (!_started) return _onPlayerError(reason);
-    var position = p.currentPosition;
+    var position = effectivePosition;
     _emit(PlaybackInterrupted(position));
     var r = _recovery;
     // Broke off again right after it came back: the attempts go on.
@@ -602,6 +676,35 @@ class PlaybackSession extends ChangeNotifier {
     _emit(PlaybackExhausted(message, position));
   }
 
+  /// Tracks the user's latest explicit seek target so recovery, stream
+  /// switching and history saving never revert to a stale position.
+  void notifySeek(Duration target) {
+    if (_disposed) return;
+    if (target < Duration.zero) target = Duration.zero;
+    _pendingSeek = target;
+    _lastValidPosition = target;
+    _openedAt = target;
+    _explicitZeroSeek = target == Duration.zero;
+    _startPositionSettled = true;
+    _recovery = null;
+  }
+
+  /// Clears a failed pending seek so subsequent operations fall back to the
+  /// player's actual position rather than the rejected target.
+  void cancelPendingSeek(Duration target) {
+    if (_disposed || _pendingSeek != target) return;
+    _pendingSeek = null;
+    if (target == Duration.zero) {
+      _explicitZeroSeek = false;
+    }
+    final p = _active;
+    if (p != null && !_openingMedia && p.currentPosition > Duration.zero) {
+      _lastValidPosition = p.currentPosition;
+      _openedAt = p.currentPosition;
+      _explicitZeroSeek = false;
+    }
+  }
+
   void pickStream(int index, {Duration? at}) {
     if (_disposed) {
       return;
@@ -611,7 +714,7 @@ class PlaybackSession extends ChangeNotifier {
     _isLoading = false;
     _failedSources.remove(index);
     _recovery = null;
-    var start = at ?? (_started ? _active!.currentPosition : _openedAt);
+    var start = at ?? effectivePosition;
     _openSource(index, start: start == Duration.zero ? null : start);
   }
 

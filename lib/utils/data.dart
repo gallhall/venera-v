@@ -44,9 +44,21 @@ Future<void> _writeArchive(
 ) => Isolate.run(() {
   final zip = ZipFile.open(cacheFilePath);
   Directory? filtered;
+  Directory? dbSnapshots;
   try {
     for (final name in backupDatabases.keys) {
-      zip.addFile(name, FilePath.join(dataPath, name));
+      final sourcePath = FilePath.join(dataPath, name);
+      if (!File(sourcePath).existsSync()) continue;
+      dbSnapshots ??= Directory(cachePath).createTempSync('db-snapshots-');
+      final snapshotPath = FilePath.join(dbSnapshots.path, name);
+      final db = sqlite3.open(sourcePath, mode: OpenMode.readOnly);
+      try {
+        db.execute('PRAGMA busy_timeout = 5000');
+        db.execute('VACUUM INTO ?', [snapshotPath]);
+      } finally {
+        db.dispose();
+      }
+      zip.addFile(name, snapshotPath);
     }
     zip.addFile(
       'appdata.json',

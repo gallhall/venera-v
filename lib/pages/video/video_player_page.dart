@@ -115,8 +115,14 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   SessionMap get updateLocation {
     final ep = episodes.toHistory(current);
     final position =
-        active?.currentPosition ?? initialPosition ?? Duration.zero;
-    if (active != null) saveHistory(position: position, sync: true);
+        playback.currentValidPosition ??
+        active?.currentPosition ??
+        initialPosition ??
+        Duration.zero;
+    if (active != null &&
+        (playback.canSaveCurrentPosition || playback.pendingSeek != null)) {
+      saveHistory(position: position, sync: true);
+    }
     return {
       'kind': 'video',
       if (bangumi case final context?) ...{
@@ -341,7 +347,13 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
           target = p.currentDuration;
         }
         danmaku.seek(target);
-        await p.seek(target);
+        playback.notifySeek(target);
+        try {
+          await p.seek(target);
+        } catch (_) {
+          playback.cancelPendingSeek(target);
+          rethrow;
+        }
         refreshNowPlaying(position: target);
         return;
     }
@@ -465,9 +477,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       style: undo ? DanmakuSeekStyle.undoAirborne : DanmakuSeekStyle.airborne,
     );
     final generation = _airborneGeneration;
+    playback.notifySeek(target);
     try {
       await p.seek(target);
     } catch (_) {
+      playback.cancelPendingSeek(target);
       if (mounted &&
           identical(p, active) &&
           generation == _airborneGeneration) {
@@ -989,13 +1003,41 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     super.dispose();
   }
 
-  void saveHistory({Duration? position, bool sync = false}) {
+  bool _isSameHistoryEpisode() {
+    if (bangumi case var b?) {
+      return history.id == bangumiHistoryId(b.subject.id) &&
+          history.ep == b.number &&
+          history.group == null;
+    }
+    if (linkedVideo?.number(current) case var n?) {
+      return history.id == bangumiHistoryId(linkedVideo!.subjectId) &&
+          history.ep == n &&
+          history.group == null;
+    }
+    final h = episodes.toHistory(current);
+    return history.ep == h.ep && history.group == h.group;
+  }
+
+  void saveHistory({Duration? position, bool sync = false, bool? allowZero}) {
+    if (position == null && !playback.canSaveCurrentPosition) {
+      return;
+    }
+    final explicitPosition =
+        position ??
+        playback.pendingSeek ??
+        (playback.explicitZeroSeek ? Duration.zero : null);
+    final zeroAllowed =
+        allowZero ??
+        (playback.explicitZeroSeek ||
+            !_isSameHistoryEpisode() ||
+            history.page <= 0);
     watchProgress.save(
-      position: position,
+      position: explicitPosition,
       currentPosition: active?.currentPosition,
       duration: duration,
       started: started,
       sync: sync,
+      allowZero: zeroAllowed,
     );
   }
 
@@ -1071,6 +1113,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       if (appdata.settings['videoAutoSkip'] == true) {
         handledSkips.add(i);
         danmaku.seek(skip.end);
+        playback.notifySeek(skip.end);
         active?.seek(skip.end);
         context.showMessage(message: skipLabel(skip, done: true));
         return;
@@ -1087,6 +1130,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     handledSkips.add(playInfo!.skips.indexOf(skip));
     setState(() => currentSkip = null);
     danmaku.seek(skip.end);
+    playback.notifySeek(skip.end);
     active?.seek(skip.end);
   }
 
@@ -1444,7 +1488,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     var linkingId = details.id;
     var linkingEpisode = current;
     var linkingToken = this.playback.loads;
-    var position = active?.currentPosition ?? Duration.zero;
+    var position = this.playback.currentValidPosition;
     var dialog = showLoadingDialog(App.rootContext, allowCancel: false);
     BangumiPlaybackContext? playback;
     try {
@@ -1491,8 +1535,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   }) async {
     var b = playback ?? bangumi;
     if (b == null) return;
-    var savedPosition =
-        position ?? active?.currentPosition ?? initialPosition ?? Duration.zero;
+    var savedPosition = position ?? this.playback.currentValidPosition;
     Comic? candidate;
     var useDownload = false;
     var download = this.playback.downloadOf(b);
@@ -1599,7 +1642,11 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       onToggleFullscreen: () => setFullscreen(!isFullscreen),
       isFullscreen: isFullscreen,
       danmakuEnabled: danmaku.enabled,
-      onSeek: danmaku.seek,
+      onSeek: (target) {
+        danmaku.seek(target);
+        playback.notifySeek(target);
+      },
+      onSeekFailed: playback.cancelPendingSeek,
       onToggleDanmaku: (context) async {
         await danmaku.toggle();
       },
@@ -2320,7 +2367,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
                 bangumi!.at(target.number),
                 releaseLine: line,
                 position: target.number == bangumi!.number
-                    ? active?.currentPosition ?? openedAt
+                    ? playback.currentValidPosition
                     : null,
               ),
             ),

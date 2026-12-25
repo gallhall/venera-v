@@ -5,7 +5,6 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart' show ChangeNotifier;
 import 'package:sqlite3/sqlite3.dart';
 import 'package:venera/foundation/bangumi/bangumi.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
@@ -277,14 +276,48 @@ class HistoryManager with ChangeNotifier {
         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
       """;
 
+  static const _upsertHistoryIfNewerSql = """
+        insert into history (id, title, subtitle, cover, time, type, ep, page, readEpisode, max_page, chapter_group)
+        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        on conflict(id) do update set
+          title = excluded.title,
+          subtitle = excluded.subtitle,
+          cover = excluded.cover,
+          time = excluded.time,
+          type = excluded.type,
+          ep = excluded.ep,
+          page = excluded.page,
+          readEpisode = excluded.readEpisode,
+          max_page = excluded.max_page,
+          chapter_group = excluded.chapter_group
+        where excluded.time > history.time;
+      """;
+
   /// Opened again by the isolate writing it, see [openForIsolate].
   String get _dbPath => "${App.dataPath}/history.db";
+
+  static History _copyHistory(History item) {
+    final copy = History.fromMap({
+      'type': item.type.value,
+      'time': item.time.millisecondsSinceEpoch,
+      'title': item.title,
+      'subtitle': item.subtitle,
+      'cover': item.cover,
+      'ep': item.ep,
+      'page': item.page,
+      'id': item.id,
+      'readEpisode': item.readEpisode.toList(),
+      'max_page': item.maxPage,
+    });
+    copy.group = item.group;
+    return copy;
+  }
 
   static Future<void> _addHistoryAsync(String dbPath, History newItem) {
     return Isolate.run(() {
       var db = openForIsolate(dbPath, readOnly: false);
       try {
-        db.execute(_insertHistorySql, [
+        db.execute(_upsertHistoryIfNewerSql, [
           newItem.id,
           newItem.title,
           newItem.subtitle,
@@ -303,30 +336,59 @@ class HistoryManager with ChangeNotifier {
     });
   }
 
-  bool _haveAsyncTask = false;
+  @visibleForTesting
+  static Future<void> Function(String dbPath, History newItem)?
+      asyncWriterForTest;
 
-  /// Create a isolate to add history to prevent blocking the UI thread.
-  Future<void> addHistoryAsync(History newItem) async {
-    while (_haveAsyncTask) {
-      await Future.delayed(Duration(milliseconds: 20));
-    }
+  Future<void> _asyncQueue = Future.value();
+  final _writeSeq = <String, int>{};
+  final _lastWriteTimeMs = <String, int>{};
 
-    _haveAsyncTask = true;
-    try {
-      await _addHistoryAsync(_dbPath, newItem);
-    } finally {
-      _haveAsyncTask = false;
+  int _nextWriteTimeMs(History item) {
+    final nowMs = item.time.millisecondsSinceEpoch;
+    final prevMs = _lastWriteTimeMs[item.id];
+    final nextMs = prevMs != null && nowMs <= prevMs ? prevMs + 1 : nowMs;
+    _lastWriteTimeMs[item.id] = nextMs;
+    item.time = DateTime.fromMillisecondsSinceEpoch(nextMs);
+    return nextMs;
+  }
+
+  void _recordDeleted(Iterable<String> ids) {
+    for (final id in ids) {
+      _writeSeq[id] = (_writeSeq[id] ?? 0) + 1;
+      _lastWriteTimeMs.remove(id);
     }
-    if (_cachedHistoryIds == null) {
-      updateCache();
-    } else {
-      _cachedHistoryIds![newItem.id] = true;
-    }
-    cachedHistories[newItem.id] = newItem;
-    if (cachedHistories.length > 10) {
-      cachedHistories.remove(cachedHistories.keys.first);
-    }
-    notifyListeners();
+  }
+
+  /// Create an isolate to add history to prevent blocking the UI thread.
+  /// Writes are queued FIFO with monotonic timestamps so a slow async write
+  /// can never overwrite a newer sync or async write.
+  Future<void> addHistoryAsync(History newItem) {
+    final snapshot = _copyHistory(newItem);
+    _nextWriteTimeMs(snapshot);
+    newItem.time = snapshot.time;
+    final seq = (_writeSeq[snapshot.id] ?? 0) + 1;
+    _writeSeq[snapshot.id] = seq;
+
+    final task = _asyncQueue.catchError((Object _) {}).then((_) async {
+      // Skip obsolete queued snapshots before spawning another isolate.
+      if ((_writeSeq[snapshot.id] ?? 0) != seq) return;
+      final writer = asyncWriterForTest ?? _addHistoryAsync;
+      await writer(_dbPath, snapshot);
+      if ((_writeSeq[snapshot.id] ?? 0) != seq) return;
+      if (_cachedHistoryIds == null) {
+        updateCache();
+      } else {
+        _cachedHistoryIds![snapshot.id] = true;
+      }
+      cachedHistories[snapshot.id] = snapshot;
+      if (cachedHistories.length > 10) {
+        cachedHistories.remove(cachedHistories.keys.first);
+      }
+      notifyListeners();
+    });
+    _asyncQueue = task.catchError((Object _) {});
+    return task;
   }
 
   /// add history. if exists, update time.
@@ -337,12 +399,14 @@ class HistoryManager with ChangeNotifier {
   /// for callers during which widgets cannot rebuild, e.g. a State's
   /// dispose. The history is saved at once either way.
   void addHistory(History newItem, {bool notifyLater = false}) {
+    final timeMs = _nextWriteTimeMs(newItem);
+    _writeSeq[newItem.id] = (_writeSeq[newItem.id] ?? 0) + 1;
     _db.execute(_insertHistorySql, [
       newItem.id,
       newItem.title,
       newItem.subtitle,
       newItem.cover,
-      newItem.time.millisecondsSinceEpoch,
+      timeMs,
       newItem.type.value,
       newItem.ep,
       newItem.page,
@@ -372,6 +436,7 @@ class HistoryManager with ChangeNotifier {
         (r['id'] as String, r['type'] as int),
     ];
     _db.execute("delete from history;");
+    _recordDeleted(rows.map((r) => r.$1));
     // Only after the rows are gone: a failed clear issues no tombstone.
     SyncHooks.historyDeleted(rows);
     updateCache();
@@ -402,6 +467,7 @@ void clearUnfavoritedHistory() {
     rethrow;
   }
   SyncHooks.historyDeleted(deleted);
+  _recordDeleted(deleted.map((r) => r.$1));
   updateCache();
   notifyListeners();
 }
@@ -412,6 +478,7 @@ void clearUnfavoritedHistory() {
       where id == ? and type == ?;
     """, [id, type.value]);
     if (_db.updatedRows > 0) SyncHooks.historyDeleted([(id, type.value)]);
+    _recordDeleted([id]);
     updateCache();
     notifyListeners();
   }
@@ -513,6 +580,7 @@ void clearUnfavoritedHistory() {
       rethrow;
     }
     SyncHooks.historyDeleted(deleted);
+    _recordDeleted(deleted.map((r) => r.$1));
     updateCache();
     notifyListeners();
   }

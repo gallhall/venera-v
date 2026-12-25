@@ -157,6 +157,10 @@ class _VideoControlsState extends State<VideoControls> {
 
   Timer? seekingToTimer;
 
+  int _seekGeneration = 0;
+
+  bool _seekInFlight = false;
+
   // Brightness and volume
 
   _Level? swipeLevel;
@@ -188,7 +192,11 @@ class _VideoControlsState extends State<VideoControls> {
       player.duration.listen((v) => setState(() => duration = v)),
       player.position.listen((p) {
         var target = seekingTo;
-        if (target != null && (p - target).abs() < const Duration(seconds: 1)) {
+        if (target != null &&
+            !_seekInFlight &&
+            (p - target).abs() < const Duration(seconds: 1)) {
+          seekingToTimer?.cancel();
+          seekingToTimer = null;
           seekingTo = null;
         }
       }),
@@ -355,13 +363,42 @@ class _VideoControlsState extends State<VideoControls> {
   void seekTo(Duration target) {
     if (target < Duration.zero) target = Duration.zero;
     if (duration > Duration.zero && target > duration) target = duration;
+    final generation = ++_seekGeneration;
+    _seekInFlight = true;
     seekingTo = target;
     seekingToTimer?.cancel();
-    seekingToTimer = Timer(const Duration(seconds: 2), () {
-      if (mounted) setState(() => seekingTo = null);
-    });
+    seekingToTimer = null;
     widget.controls.value.onSeek?.call(target);
-    player.seek(target);
+    unawaited(_performSeek(generation, target));
+  }
+
+  Future<void> _performSeek(int generation, Duration target) async {
+    try {
+      await player.seek(target);
+      if (!mounted || generation != _seekGeneration) return;
+      _seekInFlight = false;
+      if ((player.currentPosition - target).abs() <
+          const Duration(seconds: 1)) {
+        seekingToTimer?.cancel();
+        seekingToTimer = null;
+        setState(() => seekingTo = null);
+        return;
+      }
+      // The engine accepted the seek; wait briefly for its position stream
+      // to catch up (e.g. keyframe snapping or paused streams).
+      seekingToTimer?.cancel();
+      seekingToTimer = Timer(const Duration(seconds: 2), () {
+        if (!mounted || generation != _seekGeneration || _seekInFlight) return;
+        setState(() => seekingTo = null);
+      });
+    } catch (_) {
+      if (!mounted || generation != _seekGeneration) return;
+      _seekInFlight = false;
+      seekingToTimer?.cancel();
+      seekingToTimer = null;
+      widget.controls.value.onSeekFailed?.call(target);
+      setState(() => seekingTo = null);
+    }
   }
 
   // Taps
@@ -396,7 +433,7 @@ class _VideoControlsState extends State<VideoControls> {
   void seekBySide(int side) {
     if (seekSide != side) {
       seekAmount = Duration.zero;
-      seekBase = player.currentPosition;
+      seekBase = seekingTo ?? player.currentPosition;
     }
     seekSide = side;
     seekAmount += _seekStep;

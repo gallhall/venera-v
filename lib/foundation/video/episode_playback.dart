@@ -283,7 +283,16 @@ class EpisodePlayback extends ChangeNotifier {
   bool get isLoading => _loading || _session?.isLoading == true;
   String? get error => _error ?? (_switching ? null : _session?.error);
   bool get started => !_switching && _session?.started == true;
+  bool get canSaveCurrentPosition =>
+      !_switching && _session?.canSaveCurrentPosition == true;
+  bool get explicitZeroSeek => _session?.explicitZeroSeek == true;
+  Duration? get pendingSeek => _session?.pendingSeek;
+  Duration? get lastValidPosition => _session?.lastValidPosition;
+  Duration? get currentValidPosition =>
+      _session?.effectivePosition ?? _initialPosition;
   Duration get openedAt => _session?.openedAt ?? Duration.zero;
+  void notifySeek(Duration target) => _session?.notifySeek(target);
+  void cancelPendingSeek(Duration target) => _session?.cancelPendingSeek(target);
   StreamLease? get lease => _session?.lease;
   PeerHint get peerHint =>
       _switching ? PeerHint.none : _session?.peerHint ?? PeerHint.none;
@@ -517,13 +526,21 @@ class EpisodePlayback extends ChangeNotifier {
   }
 
   /// Loads the play info again: stream urls may have expired.
-  Future<void> retry() => loadEpisode(_current);
+  Future<void> retry() {
+    if (_session != null && canSaveCurrentPosition) {
+      saveProgress();
+    }
+    return loadEpisode(_current);
+  }
 
   /// Plays stream [index] of the episode: the user chose it.
   void pickStream(int index) {
     _resetAutoSwitch();
     if (index == streamIndex && error == null) {
       return;
+    }
+    if (canSaveCurrentPosition) {
+      saveProgress();
     }
     _loadToken++;
     _loading = false;
@@ -579,6 +596,9 @@ class EpisodePlayback extends ChangeNotifier {
     if (!automatic) {
       _resetAutoSwitch();
     }
+    final sameEpisode = _bangumi?.number == playback.number;
+    final effectivePosition =
+        position ?? (sameEpisode ? currentValidPosition : null);
     saveProgress();
     if (candidate != null) {
       _onlineChosen.add(playback.number);
@@ -590,9 +610,13 @@ class EpisodePlayback extends ChangeNotifier {
       // Downloaded: played without asking any source, also offline.
       _bangumi = playback;
       _playingDownload = download;
-      _initialPosition = position ?? Duration.zero;
+      _initialPosition = effectivePosition ?? Duration.zero;
       _changing = null;
-      await loadEpisode(_current, automatic: automatic, position: position);
+      await loadEpisode(
+        _current,
+        automatic: automatic,
+        position: effectivePosition,
+      );
       return;
     }
     // Chosen while another episode was being found: what played before
@@ -655,7 +679,7 @@ class EpisodePlayback extends ChangeNotifier {
       _episodes = VideoEpisode.fromDetails(_details);
       _bangumi = playback;
       _playingDownload = null;
-      _initialPosition = position ?? Duration.zero;
+      _initialPosition = effectivePosition ?? Duration.zero;
       _current = _episodes.fromHistory(target.ep, target.group) ?? 0;
       _changed();
       if (automatic) {
@@ -665,7 +689,11 @@ class EpisodePlayback extends ChangeNotifier {
         })));
       }
       _changing = null;
-      await loadEpisode(_current, automatic: automatic, position: position);
+      await loadEpisode(
+        _current,
+        automatic: automatic,
+        position: effectivePosition,
+      );
     } catch (e) {
       if (automatic && !_disposed && token == _loadToken) {
         automaticError = '$e';
@@ -689,7 +717,10 @@ class EpisodePlayback extends ChangeNotifier {
         _changing = null;
         // Every source was asked already.
         if (e is! BangumiEpisodeNotOut) {
-          _emit(EpisodeSourceNeeded(playback, position ?? Duration.zero));
+          _emit(EpisodeSourceNeeded(
+            playback,
+            effectivePosition ?? Duration.zero,
+          ));
         }
       }
     } finally {
@@ -701,7 +732,7 @@ class EpisodePlayback extends ChangeNotifier {
     if (automaticError != null) {
       await _autoSwitchAfterFailure(
         automaticError,
-        position ?? Duration.zero,
+        effectivePosition ?? Duration.zero,
       );
     }
   }

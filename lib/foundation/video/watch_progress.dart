@@ -52,6 +52,7 @@ abstract class WatchProgress {
     required Duration duration,
     required bool started,
     bool sync = false,
+    bool allowZero = true,
   });
   bool update(
     Duration position,
@@ -151,14 +152,19 @@ class SourceWatchProgress extends WatchProgress {
     required Duration duration,
     required bool started,
     bool sync = false,
+    bool allowZero = true,
   }) {
     if (currentPosition == null || !started) return;
+    var target = position ?? (_playedToEnd ? duration : currentPosition);
+    if (target <= Duration.zero && !allowZero) return;
     var h = episodes().toHistory(current());
     history
       ..ep = h.ep
       ..group = h.group
-      ..page = (position ?? (_playedToEnd ? duration : currentPosition)).inSeconds
-      ..maxPage = duration.inSeconds
+      ..page = target.inSeconds
+      ..maxPage = duration > Duration.zero
+          ? duration.inSeconds
+          : (history.maxPage ?? 0)
       ..time = DateTime.now();
     _saveEpisode(sync);
   }
