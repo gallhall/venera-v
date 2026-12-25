@@ -58,6 +58,11 @@ class BangumiTag {
           : 0,
     );
   }
+
+  Map<String, dynamic> toJson() => {
+    'name': name,
+    'count': count,
+  };
 }
 
 class BangumiSubject {
@@ -159,6 +164,34 @@ class BangumiSubject {
       ],
     );
   }
+
+  /// Serializes in a form [fromJson] reads back losslessly.
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'type': type,
+    'name': name,
+    'name_cn': nameCn,
+    'image': image,
+    'rating': {
+      'score': score,
+      'rank': rank,
+    },
+    'eps': eps,
+    'volumes': volumes,
+    'date': date,
+    'summary': summary,
+    'platform': platform,
+    'tags': [for (final tag in tags) tag.toJson()],
+    if (aliases.isNotEmpty)
+      'infobox': [
+        {
+          'key': '\u522b\u540d',
+          'value': [
+            for (final alias in aliases) {'v': alias},
+          ],
+        },
+      ],
+  };
 }
 
 class BangumiEpisode {

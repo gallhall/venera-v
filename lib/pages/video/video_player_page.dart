@@ -77,6 +77,7 @@ class VideoPlayerPage extends StatefulWidget {
     this.initialGroup,
     this.history,
     this.bangumi,
+    this.displayTitle,
     this.initialPosition,
     this.startFullscreen = false,
   });
@@ -96,6 +97,10 @@ class VideoPlayerPage extends StatefulWidget {
   final History? history;
 
   final BangumiPlaybackContext? bangumi;
+
+  /// Human-readable title override for degraded playback when [bangumi] is
+  /// absent and the source's `details.title` may be a bare numeric ID.
+  final String? displayTitle;
 
   final Duration? initialPosition;
 
@@ -515,9 +520,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       DanmakuTarget(
         key: key,
         episodeKey: '$key:${b?.number ?? episode.id ?? current}',
-        title: b?.subject.displayName ?? details.title,
+        title: pageTitle,
         names: b == null
-            ? [details.title]
+            ? [pageTitle, if (details.title != pageTitle) details.title]
             : [b.subject.displayName, ...b.subject.allNames],
         airDate: DateTime.tryParse(b?.subject.date ?? ''),
         episodeCount: b?.episodes.length ?? episodes.length,
@@ -560,6 +565,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     bangumi: () => bangumi,
     linked: () => linkedVideo,
     initialPosition: () => initialPosition,
+    titleOverride: () => _resolvePageTitle(),
     onSync: showBangumiSyncResult,
     sync:
         ({required sourceKey, required id, required title, required position}) {
@@ -624,7 +630,16 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         : null;
     return BangumiLinkedVideo(
       subjectId: subjectId,
-      title: existing?.title ?? binding?.name ?? details.title,
+      title: resolveDisplayTitle(
+        candidates: [
+          existing?.title,
+          binding?.displayName,
+          BangumiManager().metaCache.peekSubject(subjectId)?.value.displayName,
+          widget.displayTitle,
+          details.title,
+        ],
+        ids: [details.id, '$subjectId'],
+      ),
       cover: existing?.cover ?? details.cover,
       previous: (details.id, ComicType.fromKey(sourceKey)),
       number: (index) {
@@ -737,6 +752,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   /// Skip ranges of the current episode already handled, by index.
   final handledSkips = <int>{};
 
+  bool _initialEpUnmatched = false;
+
   @override
   void initState() {
     super.initState();
@@ -750,6 +767,14 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     int? index;
     if (widget.initialEp != null) {
       index = episodes.fromHistory(widget.initialEp!, widget.initialGroup);
+      if (index == null) {
+        _initialEpUnmatched = true;
+        Log.warning(
+          'Video',
+          'Requested initial episode ${widget.initialEp} '
+              '(group: ${widget.initialGroup}) not found in $sourceKey/${details.id}',
+        );
+      }
     } else if (linkedVideo case var linked?) {
       // The subject's history counts in Bangumi numbers.
       for (var i = 0; i < episodes.length && history.ep >= 1; i++) {
@@ -768,11 +793,25 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
     rate =
         AnimePlaybackMemory.readRate(appdata.implicitData, _animeMemoryKey) ??
         (savedRate is num ? savedRate.toDouble() : 1.0);
+    if (_initialEpUnmatched) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          context.showMessage(
+            message: 'This source has no matching episode. Try switching source.'.tl,
+          );
+        }
+      });
+      return;
+    }
     if (ensureMediaKit() == null) {
       return;
     }
     // An update snapshot is more precise than the seconds stored in history.
-    playback.loadEpisode(current, position: widget.initialPosition);
+    final startPos = widget.initialPosition != null &&
+            widget.initialPosition!.inSeconds > 0
+        ? widget.initialPosition
+        : null;
+    playback.loadEpisode(current, position: startPos);
   }
 
   /// The media_kit player, created on first use.
@@ -1019,6 +1058,9 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   }
 
   void saveHistory({Duration? position, bool sync = false, bool? allowZero}) {
+    if (_initialEpUnmatched) {
+      return;
+    }
     if (position == null && !playback.canSaveCurrentPosition) {
       return;
     }
@@ -1438,15 +1480,36 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
   String get playingSource =>
       playingDownload != null ? 'Local cache'.tl : source?.name ?? sourceKey;
 
+  String _resolvePageTitle({String? historyTitle}) {
+    final binding = BangumiManager().bindingOf(sourceKey, details.id);
+    final subjectId = bangumi?.subject.id ?? binding?.subjectId;
+    final cachedName = subjectId == null
+        ? null
+        : BangumiManager().metaCache.peekSubject(subjectId)?.value.displayName;
+    return resolveDisplayTitle(
+      candidates: [
+        bangumi?.subject.displayName,
+        widget.displayTitle,
+        cachedName,
+        binding?.displayName,
+        historyTitle,
+        details.title,
+      ],
+      ids: [
+        details.id,
+        if (subjectId != null) '$subjectId',
+      ],
+    );
+  }
+
   /// The app bar's title: some sources' details have only an id as title.
-  String get pageTitle => bangumi?.subject.displayName ?? details.title;
+  String get pageTitle => _resolvePageTitle(historyTitle: history.title);
 
   String get playerTitle => bangumi != null
-      ? '${bangumi!.subject.displayName} \u00b7 $bangumiEpisodeTitle'
-            ' \u00b7 $playingSource'
+      ? '$pageTitle \u00b7 $bangumiEpisodeTitle \u00b7 $playingSource'
       : episode.id == null
-      ? details.title
-      : '${details.title} · ${episode.title}';
+      ? pageTitle
+      : '$pageTitle · ${episode.title}';
 
   String get bangumiEpisodeTitle {
     var e = bangumiEpisode;
@@ -1475,7 +1538,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         BangumiPanel(
           sourceKey: sourceKey,
           id: details.id,
-          title: details.title,
+          title: pageTitle,
           isVideo: true,
           history: history,
         ),
@@ -1495,7 +1558,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
       playback = await linkedBangumiContext(
         sourceKey,
         details.id,
-        details.title,
+        pageTitle,
         BangumiEpisodeNumber.of(
               episode.id == null ? '' : episode.title,
               episodes.toHistory(current).ep,
@@ -1865,7 +1928,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
         source: s!,
         comicId: details.id,
         subId: details.subId,
-        title: details.title,
+        title: pageTitle,
       );
     }
     return _sourceComments;
@@ -2265,7 +2328,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
             // With a subject, its names: sources often title their pages
             // with ids or site names.
             Text(
-              bangumi != null ? bangumi!.subject.displayName : details.title,
+              pageTitle,
               style: ts.s18.copyWith(fontWeight: FontWeight.w600),
             ),
             if (bangumi != null || episode.id != null)
@@ -2372,7 +2435,7 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
               ),
             ),
           )
-        else
+        else if (bangumi!.episodes.isNotEmpty)
           buildEpisodesCard(
             bangumi!.episodes.length,
             EpisodeGrid(
@@ -2393,7 +2456,8 @@ class _VideoPlayerPageState extends State<VideoPlayerPage>
             ),
           ),
       ],
-      if (bangumi == null && episodes.length > 1)
+      if ((bangumi == null || (btReleases == null && bangumi!.episodes.isEmpty)) &&
+          episodes.length > 1)
         buildEpisodesCard(
           episodes.length,
           Column(

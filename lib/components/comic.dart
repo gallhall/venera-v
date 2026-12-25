@@ -298,7 +298,8 @@ class ComicTile extends StatelessWidget {
               const SizedBox(width: AppSpacing.md),
               Expanded(
                 child: _ComicDescription(
-                  title: comic.maxPage == null
+                  title: comic.maxPage == null ||
+                          (comic is History && (comic as History).isVideo)
                       ? comic.title.replaceAll("\n", "")
                       : "[${comic.maxPage}P]${comic.title.replaceAll("\n", "")}",
                   subtitle: comic.subtitle ?? '',

@@ -270,11 +270,14 @@ class EpisodePlayback extends ChangeNotifier {
   );
 
   bool get hasPrevious =>
-      _bangumi != null ? bangumiIndex > 0 : _current > 0;
+      _bangumi != null && _bangumi!.episodes.isNotEmpty
+          ? bangumiIndex > 0
+          : _current > 0;
 
-  bool get hasNext => _bangumi != null
-      ? bangumiIndex < _bangumi!.episodes.length - 1
-      : _current < _episodes.length - 1;
+  bool get hasNext =>
+      _bangumi != null && _bangumi!.episodes.isNotEmpty
+          ? bangumiIndex < _bangumi!.episodes.length - 1
+          : _current < _episodes.length - 1;
 
   /// The player showing the episode; none while another one is being found.
   VideoPlayback? get active => _switching ? null : _session?.active;
@@ -443,8 +446,12 @@ class EpisodePlayback extends ChangeNotifier {
     _sessionEvents = next.events.listen(_onSessionEvent);
     _loading = false;
     await next.start(at: start);
-    if (!_disposed && token == _loadToken && next.playInfo != null &&
-        start != null) {
+    if (!_disposed &&
+        token == _loadToken &&
+        next.playInfo != null &&
+        next.error == null &&
+        start != null &&
+        start.inSeconds > 0) {
       _emit(EpisodeMessage("Resumed from @t".tlParams({
         "t": History.formatSeconds(start.inSeconds),
       })));
@@ -555,7 +562,7 @@ class EpisodePlayback extends ChangeNotifier {
   /// Plays the episode [direction] after the one playing.
   Future<void> move(int direction) async {
     var b = _bangumi;
-    if (b == null) {
+    if (b == null || b.episodes.isEmpty) {
       return loadEpisode(_current + direction);
     }
     var target = b.episodes.elementAtOrNull(bangumiIndex + direction);

@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'bangumi_dns.dart';
 export 'bangumi_dns.dart';
@@ -158,21 +161,30 @@ class EchBackoff {
 
   /// [plain] returns only after response headers arrive. A failed fallback
   /// must preserve the useful ECH error and leave the encrypted route enabled.
+  ///
+  /// When [allowBackoff] is false (e.g. a server receive timeout rather than
+  /// an ECH handshake or connection failure), plain fallback does not mutate
+  /// backoff state.
   Future<T> tryPlain<T>(
     String host, {
     required Future<T> Function() plain,
     required Object echError,
     required StackTrace echStack,
     required bool Function(Object error) isCancelled,
+    bool allowBackoff = true,
     void Function(Object error)? onFailure,
   }) async {
     try {
       final response = await plain();
-      recordFallback(host, plainHasResponse: true);
+      if (allowBackoff) {
+        recordFallback(host, plainHasResponse: true);
+      }
       return response;
     } catch (error) {
       if (isCancelled(error)) rethrow;
-      recordFallback(host, plainHasResponse: false);
+      if (allowBackoff) {
+        recordFallback(host, plainHasResponse: false);
+      }
       onFailure?.call(error);
       Error.throwWithStackTrace(echError, echStack);
     }
@@ -184,6 +196,22 @@ class EchBackoff {
   }) => !hasResponse && !cancelled;
 }
 
+/// Classification of Bangumi transport failures used to separate ECH
+/// handshake failures, ordinary connection errors, and server receive timeouts.
+enum BangumiFailureKind {
+  echHandshake,
+  connection,
+  receiveTimeout,
+  other,
+}
+
+/// Only safe idempotent read methods may be automatically retried after a
+/// request may already have been transmitted.
+bool isSafeRetryMethod(String method) {
+  final upper = method.toUpperCase();
+  return upper == 'GET' || upper == 'HEAD';
+}
+
 /// A timeout or a reset without response headers does not prove that a write
 /// was never received. Only the transport's explicit connect failures do.
 bool canReplayEchRequest({
@@ -192,7 +220,48 @@ bool canReplayEchRequest({
   required bool cancelled,
   required bool beforeSend,
 }) =>
-    !hasResponse && !cancelled && (method.toUpperCase() == 'GET' || beforeSend);
+    !hasResponse && !cancelled && (isSafeRetryMethod(method) || beforeSend);
+
+final _bangumiJitterRandom = math.Random();
+
+/// Exponential backoff with ±25% random jitter, capped at [maxDelay].
+Duration bangumiRetryDelay(
+  int retryIndex, {
+  Duration base = const Duration(milliseconds: 250),
+  Duration maxDelay = const Duration(seconds: 2),
+  math.Random? random,
+}) {
+  final exp = base.inMilliseconds * (1 << retryIndex.clamp(0, 4));
+  final capped = math.min(exp, maxDelay.inMilliseconds);
+  final rng = random ?? _bangumiJitterRandom;
+  final factor = 0.75 + rng.nextDouble() * 0.5;
+  return Duration(milliseconds: math.max(0, (capped * factor).round()));
+}
+
+/// Waits for [duration], returning `true` immediately if [cancelFuture] fires.
+Future<bool> waitCancellable(Duration duration, Future<void>? cancelFuture) {
+  if (duration <= Duration.zero) {
+    return Future<bool>.value(false);
+  }
+  if (cancelFuture == null) {
+    return Future<void>.delayed(duration).then((_) => false);
+  }
+  final completer = Completer<bool>();
+  final timer = Timer(duration, () {
+    if (!completer.isCompleted) {
+      completer.complete(false);
+    }
+  });
+  unawaited(
+    cancelFuture.then((_) {
+      timer.cancel();
+      if (!completer.isCompleted) {
+        completer.complete(true);
+      }
+    }),
+  );
+  return completer.future;
+}
 
 const bangumiFallbackIps = ['104.26.8.23', '104.26.9.23', '172.67.73.67'];
 
@@ -284,11 +353,36 @@ class EchHostLimiter {
   EchHostLimiter({this.limit = 2}) : assert(limit > 0);
   final int limit;
   final _hosts = <String, _EchHostQueue>{};
-  Future<EchPermit> acquire(String host) async {
+
+  @visibleForTesting
+  int activeCount(String host) => _hosts[host]?.active ?? 0;
+
+  @visibleForTesting
+  int waiterCount(String host) => _hosts[host]?.waiters.length ?? 0;
+
+  Future<EchPermit> acquire(
+    String host, {
+    Future<void>? cancelFuture,
+    Object Function()? cancelError,
+  }) async {
     final queue = _hosts.putIfAbsent(host, _EchHostQueue.new);
     if (queue.active >= limit) {
       final waiter = Completer<void>();
       queue.waiters.add(waiter);
+      if (cancelFuture != null) {
+        unawaited(
+          cancelFuture.then((_) {
+            if (!waiter.isCompleted && queue.waiters.remove(waiter)) {
+              if (queue.active == 0 && queue.waiters.isEmpty) {
+                _hosts.remove(host);
+              }
+              waiter.completeError(
+                cancelError?.call() ?? StateError('Cancelled while queued'),
+              );
+            }
+          }),
+        );
+      }
       await waiter.future;
     } else {
       queue.active++;

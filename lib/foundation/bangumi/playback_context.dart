@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/bangumi/bangumi.dart';
 import 'package:venera/foundation/bangumi/bangumi_match_cache.dart';
@@ -57,21 +60,115 @@ class PlaybackContextLoader {
   /// The sources matched before, with [opened] first among the candidates.
   final SubjectMatches Function(BangumiSubject subject, Comic opened) matches;
 
+  /// Optional cancellable online loader that shares a single [totalTimeout]
+  /// budget across subject and episode requests.
+  final Future<({BangumiSubject subject, List<BangumiEpisode> episodes})>
+      Function(int id, CancelToken cancelToken, Duration timeout)?
+      loadOnline;
+
+  final Duration totalTimeout;
+
   const PlaybackContextLoader({
     required this.subject,
     required this.episodes,
     required this.offlineEpisodes,
     required this.matches,
+    this.cachedSubject,
+    this.cachedEpisodes,
+    this.refreshMetadata,
+    this.loadOnline,
+    this.totalTimeout = const Duration(seconds: 8),
   });
 
-  /// The loader of the app: Bangumi with an 8 s timeout, the subject's
-  /// downloads, and the match cache.
+  /// Optional cached metadata lookups for instant SWR playback startup.
+  final Future<BangumiCacheEntry<BangumiSubject>?> Function(int id)?
+      cachedSubject;
+  final Future<BangumiCacheEntry<List<BangumiEpisode>>?> Function(int id)?
+      cachedEpisodes;
+
+  /// Optional non-blocking background refresh triggered when cached metadata is
+  /// stale. Errors must be swallowed and must never affect active playback.
+  final Future<void> Function(int id)? refreshMetadata;
+
+  /// The loader of the app: reads [BangumiMetaCache] immediately (SWR), falls
+  /// back to Bangumi with an 8 s shared timeout cancelled via [CancelToken],
+  /// then stale cache / downloads / empty episodes.
   factory PlaybackContextLoader.app() {
     var manager = BangumiManager();
     const timeout = Duration(seconds: 8);
     return PlaybackContextLoader(
-      subject: (id) => manager.api.subject(id).timeout(timeout),
-      episodes: (id) => manager.api.episodes(id).timeout(timeout),
+      cachedSubject: manager.cachedSubject,
+      cachedEpisodes: manager.cachedEpisodes,
+      refreshMetadata: (id) async {
+        final cancelToken = CancelToken();
+        try {
+          await Future.wait([
+            manager.fetchSubject(
+              id,
+              cancelToken: cancelToken,
+              totalTimeout: timeout,
+            ).then<void>((_) {}, onError: (_) {}),
+            manager.fetchEpisodes(
+              id,
+              cancelToken: cancelToken,
+              totalTimeout: timeout,
+            ).then<void>((_) {}, onError: (_) {}),
+          ]);
+        } finally {
+          if (!cancelToken.isCancelled) cancelToken.cancel('done');
+        }
+      },
+      subject: (id) => manager.fetchSubject(id, totalTimeout: timeout),
+      episodes: (id) => manager.fetchEpisodes(id, totalTimeout: timeout),
+      loadOnline: (id, cancelToken, budget) async {
+        final deadline = DateTime.now().add(budget);
+        BangumiSubject? s;
+        Object? subjectError;
+        final cachedS = await manager.cachedSubject(id);
+        if (cachedS != null) {
+          s = cachedS.value;
+          if (cachedS.stale) {
+            unawaited(manager.fetchSubject(id, totalTimeout: budget)
+                .then<void>((_) {}, onError: (_) {}));
+          }
+        } else {
+          try {
+            s = await manager.fetchSubject(
+              id,
+              cancelToken: cancelToken,
+              totalTimeout: budget,
+            );
+          } catch (e) {
+            subjectError = e;
+          }
+        }
+        final remaining = deadline.difference(DateTime.now());
+        List<BangumiEpisode>? list;
+        final cachedE = await manager.cachedEpisodes(id);
+        if (cachedE != null) {
+          list = cachedE.value;
+          if (cachedE.stale) {
+            unawaited(manager.fetchEpisodes(id, totalTimeout: budget)
+                .then<void>((_) {}, onError: (_) {}));
+          }
+        } else if (remaining > Duration.zero && !cancelToken.isCancelled) {
+          try {
+            list = await manager.fetchEpisodes(
+              id,
+              cancelToken: cancelToken,
+              totalTimeout: remaining,
+            );
+          } catch (_) {
+            // Fall through to offline/empty episodes while preserving [s].
+          }
+        }
+        if (s == null) {
+          throw subjectError ??
+              TimeoutException('Playback context timed out', budget);
+        }
+        return (subject: s, episodes: list ?? const <BangumiEpisode>[]);
+      },
+      totalTimeout: timeout,
       offlineEpisodes: offlineSubjectEpisodes,
       matches: (subject, opened) => SubjectSourceMatcher.cached(
         subject: subject,
@@ -81,6 +178,7 @@ class PlaybackContextLoader {
         memory: BangumiManagerMemory(manager),
         cache: BangumiMatchCache(appdata.implicitData),
         showRaw: appShowsRaw,
+        allowStale: true,
       ),
     );
   }
@@ -94,15 +192,70 @@ class PlaybackContextLoader {
     String title = '',
     String cover = '',
   }) async {
+    BangumiCacheEntry<BangumiSubject>? cachedS;
+    BangumiCacheEntry<List<BangumiEpisode>>? cachedE;
+    if (cachedSubject != null) {
+      try {
+        cachedS = await cachedSubject!(subjectId);
+      } catch (_) {}
+    }
+    if (cachedEpisodes != null) {
+      try {
+        cachedE = await cachedEpisodes!(subjectId);
+      } catch (_) {}
+    }
+
     BangumiSubject s;
     List<BangumiEpisode> list;
-    try {
-      s = await subject(subjectId);
-      list = await episodes(subjectId);
-    } catch (_) {
-      s = BangumiSubject(id: subjectId, type: BangumiSubjectType.anime,
-          name: title, image: cover);
-      list = offlineEpisodes(subjectId);
+    if (cachedS != null && cachedE != null) {
+      // SWR: return usable cache immediately; refresh stale entries in the
+      // background without blocking playback.
+      s = cachedS.value;
+      list = cachedE.value;
+      if ((cachedS.stale || cachedE.stale) && refreshMetadata != null) {
+        unawaited(refreshMetadata!(subjectId).then<void>((_) {}, onError: (_) {}));
+      }
+    } else {
+      final cancelToken = CancelToken();
+      final timer = Timer(totalTimeout, () {
+        if (!cancelToken.isCancelled) {
+          cancelToken.cancel(
+            TimeoutException('Playback context timed out', totalTimeout),
+          );
+        }
+      });
+      try {
+        if (loadOnline != null) {
+          final online = await Future.any([
+            loadOnline!(subjectId, cancelToken, totalTimeout),
+            cancelToken.whenCancel.then<
+              ({BangumiSubject subject, List<BangumiEpisode> episodes})
+            >((err) => throw err),
+          ]);
+          s = online.subject;
+          list = online.episodes.isNotEmpty
+              ? online.episodes
+              : (cachedE?.value ?? offlineEpisodes(subjectId));
+        } else {
+          BangumiSubject? fetchedS = cachedS?.value;
+          fetchedS ??= await subject(subjectId);
+          s = fetchedS;
+          list = cachedE?.value ?? await episodes(subjectId);
+        }
+      } catch (_) {
+        if (!cancelToken.isCancelled) {
+          cancelToken.cancel('Playback context failed');
+        }
+        s = cachedS?.value ?? BangumiSubject(
+          id: subjectId,
+          type: BangumiSubjectType.anime,
+          name: title,
+          image: cover,
+        );
+        list = cachedE?.value ?? offlineEpisodes(subjectId);
+      } finally {
+        timer.cancel();
+      }
     }
     SubjectMatches found = (candidates: [?opened], matched: const []);
     try {

@@ -29,6 +29,10 @@ void _showToast({
   required int seconds,
 }) {
   final state = context.findAncestorStateOfType<OverlayWidgetState>();
+  final duration = Duration(seconds: seconds);
+  if (state != null && state._tryDedupeToast(message, duration)) {
+    return;
+  }
   late OverlayEntry entry;
   Timer? timer;
   Timer? fade;
@@ -41,7 +45,7 @@ void _showToast({
     dismissed = true;
     timer?.cancel();
     fade?.cancel();
-    state?.remove(entry);
+    state?.removeToast(entry);
   }
 
   final key = UniqueKey();
@@ -56,16 +60,29 @@ void _showToast({
       trailing: trailingBuilder(dismiss),
     ),
   );
-  state?.addOverlay(entry);
-  final duration = Duration(seconds: seconds);
   final exit = AppDuration.motion(context, AppDuration.dismiss);
-  if (exit > Duration.zero && duration > exit) {
-    fade = Timer(duration - exit, () {
-      visible = false;
-      if (entry.mounted) entry.markNeedsBuild();
-    });
+  void scheduleTimers() {
+    timer?.cancel();
+    fade?.cancel();
+    if (exit > Duration.zero && duration > exit) {
+      fade = Timer(duration - exit, () {
+        visible = false;
+        if (entry.mounted) entry.markNeedsBuild();
+      });
+    }
+    timer = Timer(duration, dismiss);
   }
-  timer = Timer(duration, dismiss);
+  state?.showToastOverlay(
+    entry,
+    message: message,
+    dismiss: dismiss,
+    resetTimer: () {
+      visible = true;
+      if (entry.mounted) entry.markNeedsBuild();
+      scheduleTimers();
+    },
+  );
+  scheduleTimers();
 }
 
 /// A toast with an "Undo" action, for deletions that can be put back.
@@ -269,12 +286,60 @@ class OverlayWidgetState extends State<OverlayWidget> {
   final overlayKey = GlobalKey<OverlayState>();
 
   var entries = <OverlayEntry>[];
+  OverlayEntry? _activeToast;
+  String? _activeToastMessage;
+  VoidCallback? _activeToastDismiss;
+  VoidCallback? _activeToastResetTimer;
 
   void addOverlay(OverlayEntry entry) {
     if (overlayKey.currentState != null) {
       overlayKey.currentState!.insert(entry);
       entries.add(entry);
     }
+  }
+
+  bool _tryDedupeToast(String message, Duration _) {
+    if (_activeToast != null &&
+        _activeToast!.mounted &&
+        _activeToastMessage == message) {
+      _activeToastResetTimer?.call();
+      return true;
+    }
+    return false;
+  }
+
+  /// Shows [entry] as the single active toast, replacing any prior toast so
+  /// messages never overlap at the bottom edge.
+  void showToastOverlay(
+    OverlayEntry entry, {
+    required String message,
+    required VoidCallback dismiss,
+    required VoidCallback resetTimer,
+  }) {
+    final prevDismiss = _activeToastDismiss;
+    _activeToast = null;
+    _activeToastMessage = null;
+    _activeToastDismiss = null;
+    _activeToastResetTimer = null;
+    prevDismiss?.call();
+    if (overlayKey.currentState != null) {
+      overlayKey.currentState!.insert(entry);
+      entries.add(entry);
+      _activeToast = entry;
+      _activeToastMessage = message;
+      _activeToastDismiss = dismiss;
+      _activeToastResetTimer = resetTimer;
+    }
+  }
+
+  void removeToast(OverlayEntry entry) {
+    if (identical(_activeToast, entry)) {
+      _activeToast = null;
+      _activeToastMessage = null;
+      _activeToastDismiss = null;
+      _activeToastResetTimer = null;
+    }
+    remove(entry);
   }
 
   void remove(OverlayEntry entry) {
@@ -284,6 +349,10 @@ class OverlayWidgetState extends State<OverlayWidget> {
   }
 
   void removeAll() {
+    _activeToast = null;
+    _activeToastMessage = null;
+    _activeToastDismiss = null;
+    _activeToastResetTimer = null;
     for (var entry in entries) {
       entry.remove();
     }

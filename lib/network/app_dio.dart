@@ -33,6 +33,17 @@ class MyLogInterceptor implements Interceptor {
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
+    if (err.type == DioExceptionType.cancel) {
+      if (!_source(err.requestOptions) && !_private(err.requestOptions)) {
+        Log.info(
+          "Network",
+          "Cancelled ${err.requestOptions.method} ${err.requestOptions.path}"
+              "${err.error == null ? '' : ' (${err.error})'}",
+        );
+      }
+      handler.next(err);
+      return;
+    }
     if (_source(err.requestOptions) || _private(err.requestOptions)) {
       Log.error("Network", "Request failed (${err.type.name}, HTTP ${err.response?.statusCode})");
     } else {

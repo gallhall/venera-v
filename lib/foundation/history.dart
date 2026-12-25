@@ -269,6 +269,126 @@ class HistoryManager with ChangeNotifier {
     notifyListeners();
     ImageFavoriteManager().init();
     isInitialized = true;
+    repairInvalidTitles();
+  }
+
+  /// Optional test hook overriding Bangumi title lookup without initializing
+  /// global app settings.
+  @visibleForTesting
+  static String? Function(History item)? titleResolverForTest;
+
+  Iterable<String?> _localTitleIds(History item) {
+    final subjectId = bangumiSubjectIdFromHistory(item.id);
+    return [
+      item.id,
+      if (subjectId != null) '$subjectId',
+    ];
+  }
+
+  String? _existingDbTitle(String id, int typeValue) {
+    if (!isInitialized) return null;
+    try {
+      final rows = _db.select(
+        'SELECT title FROM history WHERE id = ? AND type = ? LIMIT 1',
+        [id, typeValue],
+      );
+      if (rows.isEmpty) return null;
+      return rows.first['title'] as String?;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  String? _lookupBangumiTitle(History item) {
+    final hook = titleResolverForTest;
+    if (hook != null) return hook(item);
+    try {
+      final manager = BangumiManager();
+      final bgmId = bangumiSubjectIdFromHistory(item.id);
+      if (bgmId != null) {
+        return manager.metaCache.peekSubject(bgmId)?.value.displayName;
+      }
+      final binding = manager.bindingOf(item.sourceKey, item.id);
+      if (binding != null) {
+        final subjectId = binding.subjectId;
+        return resolveDisplayTitle(
+          candidates: [
+            manager.metaCache.peekSubject(subjectId)?.value.displayName,
+            manager.manualSourceChoice(subjectId, item.sourceKey)?.title,
+            binding.displayName,
+            _existingDbTitle(bangumiHistoryId(subjectId), ComicType.bangumi.value),
+          ],
+          ids: [item.id, '$subjectId', bangumiHistoryId(subjectId)],
+        );
+      }
+    } catch (_) {
+      // Uninitialized settings/cache in tests.
+    }
+    return null;
+  }
+
+  /// Resolves the best valid title for [item] without ever letting an invalid
+  /// title (empty or bare ID) overwrite a valid existing title.
+  String _resolveTitleForPersistence(History item, {String? incomingTitle}) {
+    final candidate = incomingTitle ?? item.title;
+    final ids = _localTitleIds(item);
+    if (!isInvalidWorkTitle(candidate, ids: ids)) {
+      return candidate;
+    }
+    final existing = _existingDbTitle(item.id, item.type.value);
+    final resolved = resolveDisplayTitle(
+      candidates: [
+        existing,
+        _lookupBangumiTitle(item),
+        candidate,
+      ],
+      ids: ids,
+    );
+    return resolved.isNotEmpty ? resolved : candidate;
+  }
+
+  /// Repairs an invalid persisted title on [item] in place, touching ONLY the
+  /// `title` column so id, time, ep, group, page, max_page, and sort order are
+  /// preserved verbatim.
+  bool repairTitleForItem(History item) {
+    if (!isInitialized) return false;
+    final ids = _localTitleIds(item);
+    if (!isInvalidWorkTitle(item.title, ids: ids)) return false;
+    final candidate = _lookupBangumiTitle(item);
+    if (isInvalidWorkTitle(candidate, ids: ids)) return false;
+    final fixed = candidate!.trim();
+    if (fixed == item.title) return false;
+    _db.execute(
+      'UPDATE history SET title = ? WHERE id = ? AND type = ?',
+      [fixed, item.id, item.type.value],
+    );
+    if (_db.updatedRows == 0) return false;
+    item.title = fixed;
+    final cached = cachedHistories[item.id];
+    if (cached != null && cached.type == item.type) {
+      cached.title = fixed;
+    }
+    return true;
+  }
+
+  /// Scans persisted history rows for invalid titles (empty or bare numeric
+  /// IDs) and repairs them when a reliable local Bangumi title is available.
+  int repairInvalidTitles() {
+    if (!isInitialized) return 0;
+    var repaired = 0;
+    try {
+      final rows = _db.select('SELECT * FROM history');
+      for (final row in rows) {
+        final item = History.fromRow(row);
+        if (repairTitleForItem(item)) repaired++;
+      }
+      if (repaired > 0) {
+        notifyListeners();
+      }
+    } catch (e) {
+      Log.warning('History', 'Failed to repair history titles: $e');
+    }
+    return repaired;
   }
 
   static const _insertHistorySql = """
@@ -364,6 +484,10 @@ class HistoryManager with ChangeNotifier {
   /// Writes are queued FIFO with monotonic timestamps so a slow async write
   /// can never overwrite a newer sync or async write.
   Future<void> addHistoryAsync(History newItem) {
+    final resolvedTitle = _resolveTitleForPersistence(newItem);
+    if (resolvedTitle != newItem.title) {
+      newItem.title = resolvedTitle;
+    }
     final snapshot = _copyHistory(newItem);
     _nextWriteTimeMs(snapshot);
     newItem.time = snapshot.time;
@@ -399,6 +523,10 @@ class HistoryManager with ChangeNotifier {
   /// for callers during which widgets cannot rebuild, e.g. a State's
   /// dispose. The history is saved at once either way.
   void addHistory(History newItem, {bool notifyLater = false}) {
+    final resolvedTitle = _resolveTitleForPersistence(newItem);
+    if (resolvedTitle != newItem.title) {
+      newItem.title = resolvedTitle;
+    }
     final timeMs = _nextWriteTimeMs(newItem);
     _writeSeq[newItem.id] = (_writeSeq[newItem.id] ?? 0) + 1;
     _db.execute(_insertHistorySql, [
@@ -506,7 +634,9 @@ void clearUnfavoritedHistory() {
       return null;
     }
     if (cachedHistories.containsKey(id)) {
-      return cachedHistories[id];
+      final hit = cachedHistories[id]!;
+      repairTitleForItem(hit);
+      return hit;
     }
 
     var res = _db.select("""
@@ -516,7 +646,9 @@ void clearUnfavoritedHistory() {
     if (res.isEmpty) {
       return null;
     }
-    return History.fromRow(res.first);
+    final item = History.fromRow(res.first);
+    repairTitleForItem(item);
+    return item;
   }
 
   List<History> getAll() {
@@ -524,7 +656,11 @@ void clearUnfavoritedHistory() {
       select * from history
       order by time DESC;
     """);
-    return res.map((element) => History.fromRow(element)).toList();
+    final items = res.map((element) => History.fromRow(element)).toList();
+    for (final item in items) {
+      repairTitleForItem(item);
+    }
+    return items;
   }
 
   /// 获取最近阅读的漫画
@@ -534,7 +670,11 @@ void clearUnfavoritedHistory() {
       order by time DESC
       limit 20;
     """);
-    return res.map((element) => History.fromRow(element)).toList();
+    final items = res.map((element) => History.fromRow(element)).toList();
+    for (final item in items) {
+      repairTitleForItem(item);
+    }
+    return items;
   }
 
   /// 获取历史记录的数量
@@ -663,10 +803,14 @@ void clearUnfavoritedHistory() {
   // the request was pending. Only change metadata on a still-existing row.
   bool _saveMetadata(History history, String title, String subtitle, String cover) {
     if (!isInitialized) return false;
+    final resolvedTitle = _resolveTitleForPersistence(
+      history,
+      incomingTitle: title,
+    );
     _db.execute(
       "UPDATE history SET title = ?, subtitle = ?, cover = coalesce(nullif(?, ''), cover) "
       "WHERE id = ? AND type = ?",
-      [title, subtitle, cover, history.id, history.type.value],
+      [resolvedTitle, subtitle, cover, history.id, history.type.value],
     );
     if (_db.updatedRows == 0) return false;
     cachedHistories.remove(history.id);
