@@ -288,6 +288,28 @@ void main() {
     expect(uploads, 2);
   });
 
+  test('resume during a failing upload retries only once after completion', () async {
+    appdata.implicitData['webdavAutoSync'] = true;
+    DataSync.instance!.dispose();
+    final first = Completer<Res<bool>>();
+    final sync = DataSync.instance = DataSync.forTest(
+      fingerprint: () async => content,
+      upload: () async => ++uploads == 1 ? await first.future : const Res(true),
+      download: () async => const Res(false),
+    );
+    sync.onDataChanged();
+    final paused = sync.flushPending(trigger: 'paused');
+    await pumpEventQueue();
+    sync.resume();
+    sync.resume();
+    expect(uploads, 1);
+    first.complete(const Res.error('offline'));
+    await paused;
+    await pumpEventQueue();
+    expect(uploads, 2);
+    expect(sync.hasPendingBackup, isFalse);
+  });
+
   test('pause and detach share a failed attempt until resume', () async {
     appdata.implicitData['webdavAutoSync'] = true;
     DataSync.instance!.dispose();

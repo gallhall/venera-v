@@ -249,8 +249,16 @@ class DataSync with ChangeNotifier {
     appdata.implicitData[_lastKey] = {'account': account, 'digest': digest, 'format': 2};
   }
 
+  bool _resumedDuringUpload = false;
+
   void resume() {
-    if (_timer != null || _active != null) return;
+    if (_timer != null) return;
+    if (_active != null) {
+      if (_activeRevision == _revision && hasPendingBackup) {
+        _resumedDuringUpload = true;
+      }
+      return;
+    }
     if (hasPendingBackup) {
       unawaited(flushPending(trigger: 'resume'));
     } else {
@@ -400,6 +408,7 @@ class DataSync with ChangeNotifier {
     _cancelTimer();
     final revision = _revision;
     _activeRevision = revision;
+    var failed = false;
     try {
       var config = _validateConfig();
       if (config == null) {
@@ -482,6 +491,7 @@ class DataSync with ChangeNotifier {
           },
         );
       }
+      failed = !result.success;
       if (result.success &&
           result.data &&
           _account == account &&
@@ -497,16 +507,24 @@ class DataSync with ChangeNotifier {
       }
       return result;
     } catch (e, s) {
+      failed = true;
       Log.error("Upload Data", e, s);
       _lastError = e.toString();
       return Res.error(e.toString());
     } finally {
+      final retry = failed && _resumedDuringUpload &&
+          revision == _revision && generation == _restoreGeneration &&
+          account == _account;
+      _resumedDuringUpload = false;
       _activeRevision = null;
       _active!.complete();
       _active = null;
       if (_isUploading || _lastError != null) {
         _isUploading = false;
         notifyListeners();
+      }
+      if (retry && hasPendingBackup && _timer == null) {
+        unawaited(flushPending(trigger: 'resume after failure'));
       }
     }
   }

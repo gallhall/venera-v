@@ -16,6 +16,7 @@ import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/foundation/res.dart';
 import 'package:venera/utils/backup_restore.dart';
+import 'package:venera/utils/backup_inputs.dart';
 import 'package:venera/utils/backup_fingerprint.dart';
 import 'package:venera/utils/data.dart';
 import 'package:venera/utils/data_sync.dart';
@@ -447,6 +448,16 @@ void main() {
       ]);
     });
   }
+
+  test('a source replacement cannot change the already checked payload', () {
+    final file = dataFile('comic_source/demo.data');
+    file.parent.createSync();
+    file.writeAsStringSync('{"id":1}');
+    final source = backupSources(dir.path).single;
+    file.writeAsStringSync('{"id":2,"_veneraSyncLoginCookies":true}');
+    expect(source.filtered ?? source.file.readAsStringSync(), '{"id":1}');
+    expect(backupSources(dir.path).single.filtered, '{"id":2}');
+  });
 
   test(
     'fingerprints cover settings, database records and exported source data',

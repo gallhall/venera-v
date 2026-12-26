@@ -20,12 +20,13 @@ Iterable<({File file, String name, String? filtered})> backupSources(
         ..sort((a, b) => a.path.compareTo(b.path));
   for (final file in files) {
     final name = p.basename(file.path);
+    // Retain the exact text checked for login fields. A concurrent atomic
+    // save can replace the path before the archive copies it.
+    final text = name.endsWith('.data') ? file.readAsStringSync() : null;
     yield (
       file: file,
       name: name,
-      filtered: name.endsWith('.data')
-          ? legacySourceData(file.readAsStringSync())
-          : null,
+      filtered: text == null ? null : legacySourceData(text) ?? text,
     );
   }
 }
@@ -50,8 +51,8 @@ String backupSettingsJson(Map<String, dynamic> data) => jsonEncode(
 );
 
 List<int> backupSourceBytes(File file, String? filtered) {
-  if (!file.path.endsWith('.data')) return file.readAsBytesSync();
-  final text = filtered ?? file.readAsStringSync();
+  if (filtered == null) return file.readAsBytesSync();
+  final text = filtered;
   try {
     return utf8.encode(jsonEncode(_ordered(jsonDecode(text))));
   } on FormatException {
