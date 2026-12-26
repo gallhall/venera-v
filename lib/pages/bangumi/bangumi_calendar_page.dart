@@ -33,6 +33,7 @@ class BangumiGridCover extends StatefulWidget {
 
   final BangumiSubject subject;
   final bool watching, compact;
+  static const titleHeight = 12 * 1.4 * 2;
 
   @override
   State<BangumiGridCover> createState() => _BangumiGridCoverState();
@@ -109,7 +110,7 @@ class _BangumiGridCoverState extends State<BangumiGridCover> {
             style: ts.s12,
             strutStyle: _coverTitleStrut,
           ).fixHeight(
-            MediaQuery.textScalerOf(context).scale(_coverTitleHeight),
+            MediaQuery.textScalerOf(context).scale(BangumiGridCover.titleHeight),
           ),
         ],
       ),
@@ -277,7 +278,6 @@ final _coverTitleStrut = StrutStyle.fromTextStyle(
   height: 1.4,
   forceStrutHeight: true,
 );
-const _coverTitleHeight = 12 * 1.4 * 2;
 
 /// Today's anime on the home page, for users with video sources.
 class BangumiCalendarWidget extends StatefulWidget {
