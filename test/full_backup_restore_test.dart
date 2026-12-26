@@ -304,6 +304,57 @@ void main() {
     },
   );
 
+  test('upgrade and edits between comparison and ZIP use the exported digest', () async {
+    App.dataPath = App.cachePath = dir.path;
+    final settings = appdata.backupSettingsSnapshot();
+    final implicit = appdata.implicitData;
+    addTearDown(() {
+      appdata.applyBackupSettings(settings);
+      appdata.implicitData = implicit;
+    });
+    appdata.settings['webdav'] = ['https://dav.invalid', 'user', 'password'];
+    appdata.settings['disableSyncFields'] = '';
+    appdata.implicitData = {'webdavAutoSync': true};
+    final client = _BackupDav([]);
+    final sync = DataSync.forTest(client: client, download: () async => const Res(false));
+    addTearDown(sync.dispose);
+    final source = dataFile('comic_source/demo.data');
+    source.parent.createSync();
+    source.writeAsStringSync('{"b":1,"a":2}');
+    appdata.implicitData['fullBackupFingerprint'] = {
+      'account': sync.accountScopeForTest,
+      'digest': await backupFingerprint(legacy: true),
+    };
+    sync.onDataChanged();
+    await sync.flushPending();
+    expect(client.calls, isEmpty);
+    source.writeAsStringSync('{"a":2,"b":1}');
+    sync.onDataChanged();
+    await sync.flushPending();
+    expect(client.calls, isEmpty);
+    appdata.searchHistory.add('before');
+    sync.addListener(() {
+      if (sync.isUploading) {
+        appdata.searchHistory.add('during');
+        sync.onDataChanged();
+      }
+    });
+    sync.onDataChanged();
+    await sync.flushPending();
+    expect(sync.hasPendingBackup, isTrue);
+    final archive = dataFile('sent.venera')..writeAsBytesSync(client.bytes);
+    final stage = Directory(p.join(dir.path, 'check'))..createSync();
+    final sent = unpackFullBackup(archive.path, stage.path)!;
+    expect(sent['searchHistory'], contains('during'));
+    expect(sent['settings'], isNot(contains('webdav')));
+    expect(sent['settings'], isNot(contains('deviceId')));
+    expect(appdata.implicitData['fullBackupFingerprint']['digest'],
+        digestBackupInputs(stage.path, sent));
+    await sync.flushPending();
+    expect(sync.hasPendingBackup, isFalse);
+    expect(client.calls.where((c) => c.startsWith('PUT ')), hasLength(1));
+  });
+
   testWidgets('home sync opens history without uploading or restoring', (tester) async {
     await AppTranslation.init();
     final settings = appdata.backupSettingsSnapshot();
@@ -399,6 +450,7 @@ void main() {
         final original = await backupFingerprint();
         appdata.settings['dataVersion']++;
         appdata.settings['color'] = 123;
+        appdata.settings['deviceId'] = 'other';
         db.execute("INSERT OR REPLACE INTO cookies VALUES ('a','first')");
         expect(await backupFingerprint(), original);
         db.execute("UPDATE cookies SET value='changed' WHERE name='a'");

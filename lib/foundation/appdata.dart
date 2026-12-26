@@ -8,6 +8,7 @@ import 'package:venera/foundation/source_repository.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/log.dart';
 import 'package:venera/foundation/reader_settings.dart';
+import 'package:venera/utils/backup_inputs.dart';
 import 'package:venera/utils/data_sync.dart';
 import 'package:venera/utils/init.dart';
 import 'package:venera/utils/io.dart';
@@ -52,35 +53,44 @@ class Appdata with Init {
     }
   }
 
+  String? _savedBackupSettings;
+
   Future<void> saveData([bool sync = true]) async {
-    await withDataWriteLock(persistCurrentSettings);
-    if (sync) {
-      // Uploads only with automatic backup on.
-      DataSync().onDataChanged();
-    }
+    // A queued background write may see edits made *after* it was requested.
+    // Don't let it consume the notification for a subsequent user save.
+    final silentSettings = sync ? null : backupSettingsJson(dataForWebDav(toJson()));
+    await withDataWriteLock(() async {
+      final previous = _savedBackupSettings;
+      await persistCurrentSettings();
+      if (silentSettings != null) _savedBackupSettings = silentSettings;
+      if (sync && previous != _savedBackupSettings) {
+        DataSync().onDataChanged(source: 'settings');
+      }
+    });
   }
 
   /// Writes settings while the caller holds the data write lock.
   Future<void> persistCurrentSettings() async {
     final data = toJson();
+    final filtered = dataForWebDav(data);
+    final signature = backupSettingsJson(filtered);
     await Future.wait([
       writeStringAtomically(
         File(FilePath.join(App.dataPath, 'appdata.json')),
         jsonEncode(data),
       ),
-      if (dataForWebDav(data) case final filtered?)
-        writeStringAtomically(
-          File(FilePath.join(App.dataPath, 'syncdata.json')),
-          jsonEncode(filtered),
-        ),
+      writeStringAtomically(
+        File(FilePath.join(App.dataPath, 'syncdata.json')),
+        jsonEncode(filtered),
+      ),
     ]);
+    _savedBackupSettings = signature;
   }
 
-  Map<String, dynamic>? dataForWebDav(Map<String, dynamic> data) {
+  Map<String, dynamic> dataForWebDav(Map<String, dynamic> data) {
     final values = Map<String, dynamic>.from(data['settings'] as Map);
     final excluded = values['disableSyncFields'] as String;
-    if (excluded.isEmpty) return null;
-    for (final key in splitField(excluded)) {
+    for (final key in [..._disableSync, ...splitField(excluded)]) {
       values.remove(key);
     }
     return {...data, 'settings': values};
@@ -195,6 +205,7 @@ class Appdata with Init {
     if (!await file.exists()) {
       migrateRssRawFilter(implicitData, (key, value) => settings[key] = value);
       migrateKeptTorrents(implicitData, (key, value) => settings[key] = value);
+      _savedBackupSettings = backupSettingsJson(dataForWebDav(toJson()));
       writeImplicitData();
       return;
     }
@@ -237,6 +248,7 @@ class Appdata with Init {
         implicitData, (key, value) => settings[key] = value);
     var kept = migrateKeptTorrents(
         implicitData, (key, value) => settings[key] = value);
+    _savedBackupSettings = backupSettingsJson(dataForWebDav(toJson()));
     if (needsSave || rss || kept) {
       await saveData(false);
     }

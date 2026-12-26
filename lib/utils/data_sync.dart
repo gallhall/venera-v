@@ -68,11 +68,14 @@ class DataSync with ChangeNotifier {
   final Future<Res<bool>> Function()? _download;
 
   final Future<String> Function() _fingerprint;
-  final _changes = [
-    LocalFavoritesManager().backupChanges,
-    ComicSourceManager().backupChanges,
-    WatchLater(),
-  ];
+  late final _changes = <Listenable, VoidCallback>{
+    LocalFavoritesManager().backupChanges: () => onDataChanged(source: 'favorites'),
+    ComicSourceManager().backupChanges: () => onDataChanged(source: 'sources'),
+    WatchLater().backupChanges: () => onDataChanged(source: 'watch later'),
+  };
+  String _source = 'persisted pending';
+  bool _retryScheduled = false;
+  int? _activeRevision;
   Timer? _timer;
   int _revision = 0;
   static const _pendingKey = 'pendingFullBackup';
@@ -161,17 +164,13 @@ class DataSync with ChangeNotifier {
   static const _lastKey = 'fullBackupFingerprint';
 
   void _listen() {
-    for (final changes in _changes) {
-      changes.addListener(onDataChanged);
-    }
+    _changes.forEach((changes, listener) => changes.addListener(listener));
   }
 
   @override
   void dispose() {
     _cancelTimer();
-    for (final changes in _changes) {
-      changes.removeListener(onDataChanged);
-    }
+    _changes.forEach((changes, listener) => changes.removeListener(listener));
     super.dispose();
   }
 
@@ -192,17 +191,21 @@ class DataSync with ChangeNotifier {
   static void _ignoreWrite() {}
   final VoidCallback _saveState;
 
-  void onDataChanged() {
+  void onDataChanged({String source = 'data'}) {
     if (!isEnabled || SyncService.restoringBackup) return;
     final account = _account;
     if (account == null) return;
     _revision++;
+    _source = source;
+    _retryScheduled = false;
     if (appdata.implicitData[_pendingKey] != account) {
       appdata.implicitData[_pendingKey] = account;
       _saveState();
     }
     // A fixed window avoids indefinitely postponing a busy reader's backup.
-    _timer ??= Timer(const Duration(minutes: 1), flushPending);
+    _timer ??= Timer(
+      const Duration(minutes: 1), () => flushPending(trigger: '60s'),
+    );
   }
 
   void configurationChanged() {
@@ -243,21 +246,21 @@ class DataSync with ChangeNotifier {
   }
 
   void _remember(String account, String digest) {
-    appdata.implicitData[_lastKey] = {'account': account, 'digest': digest};
+    appdata.implicitData[_lastKey] = {'account': account, 'digest': digest, 'format': 2};
   }
 
   void resume() {
     if (_timer != null || _active != null) return;
     if (hasPendingBackup) {
-      unawaited(flushPending());
+      unawaited(flushPending(trigger: 'resume'));
     } else {
       configurationChanged();
     }
   }
 
-  Future<void> flushPending() async {
+  Future<void> flushPending({String trigger = 'flush'}) async {
     _cancelTimer();
-    if (hasPendingBackup) await _runUpload(automatic: true);
+    if (hasPendingBackup) await _runUpload(automatic: true, trigger: trigger);
   }
 
   void resetAfterRestore() {
@@ -290,7 +293,7 @@ class DataSync with ChangeNotifier {
       barrierDismissible: false,
       message: "Uploading full backup to WebDAV...".tl,
     );
-    await flushPending();
+    await flushPending(trigger: 'close');
     while (_active != null) {
       await _active!.future;
     }
@@ -357,14 +360,35 @@ class DataSync with ChangeNotifier {
       ..setReceiveTimeout(timeout.inMilliseconds);
   }
 
-  Future<Res<bool>> uploadData() => _runUpload(automatic: false);
+  Future<Res<bool>> uploadData() =>
+      _runUpload(automatic: false, trigger: 'manual');
 
-  Future<Res<bool>> _runUpload({required bool automatic}) async {
+  // Retry once without a lifecycle event. Persistent failures stay pending
+  // for resume/restart or a new edit, without an endless retry loop.
+  Res<bool> _deferComparison(String trigger) {
+    if (!_retryScheduled && _timer == null && hasPendingBackup) {
+      _retryScheduled = true;
+      _timer = Timer(
+        const Duration(minutes: 1), () => flushPending(trigger: 'retry'),
+      );
+      Log.warning('Full backup', '$trigger: comparison failed, retry pending');
+    }
+    return const Res(false);
+  }
+
+  Future<Res<bool>> _runUpload({
+    required bool automatic,
+    required String trigger,
+  }) async {
     final account = _account;
     final generation = _restoreGeneration;
     if (SyncService.restoringBackup) return const Res(false);
     while (_active != null) {
+      // Pause and detach can arrive together. Share this attempt, including
+      // a failure, unless an edit needs a comparison of its own.
+      final covered = automatic && _activeRevision == _revision;
       await _active!.future;
+      if (covered) return const Res(false);
     }
     if (generation != _restoreGeneration ||
         account != _account ||
@@ -375,6 +399,7 @@ class DataSync with ChangeNotifier {
     _active = Completer<void>();
     _cancelTimer();
     final revision = _revision;
+    _activeRevision = revision;
     try {
       var config = _validateConfig();
       if (config == null) {
@@ -385,12 +410,24 @@ class DataSync with ChangeNotifier {
         return const Res(false);
       }
       if (account == null) return const Res(false);
+      final source = _source;
       String? digest;
-      try {
-        digest = await _fingerprint();
-      } catch (error, stack) {
-        // A failed comparison must not block the backup itself.
-        Log.error('Backup fingerprint', error, stack);
+      var sameLegacyBackup = false;
+      // Real manual uploads only need the final snapshot fingerprint.
+      if (automatic || _upload != null) {
+        try {
+          final saved = appdata.implicitData[_lastKey];
+          if (automatic && _fingerprint == backupFingerprint &&
+              saved is Map && saved['format'] == null &&
+              _lastDigest(account) != null) {
+            // Upgrade only a proven match. Never rebaseline an offline edit.
+            sameLegacyBackup =
+                await backupFingerprint(legacy: true) == _lastDigest(account);
+          }
+          digest = await _fingerprint();
+        } catch (_) {
+          // Recheck the account and restore generation before retrying.
+        }
       }
       if (generation != _restoreGeneration ||
           account != _account ||
@@ -398,7 +435,11 @@ class DataSync with ChangeNotifier {
           (automatic && !hasPendingBackup)) {
         return const Res(false);
       }
-      if (automatic && digest != null && digest == _lastDigest(account)) {
+      if (automatic && digest == null) return _deferComparison(trigger);
+      if (automatic && sameLegacyBackup && revision == _revision) {
+        _remember(account, digest!);
+      }
+      if (automatic && digest == _lastDigest(account)) {
         if (_revision == revision) {
           appdata.implicitData.remove(_pendingKey);
           _saveState();
@@ -409,16 +450,35 @@ class DataSync with ChangeNotifier {
       _isUploading = true;
       _lastError = null;
       notifyListeners();
-      // Changes arriving after export belong to a later batch. They don't
-      // invalidate the digest of the bytes already on their way to WebDAV.
-      void snapshotReady() {
-        if (revision != _revision) digest = null;
+      void logUpload() {
+        final reason = !automatic
+            ? 'manual request'
+            : '$trigger, $source, ${_lastDigest(account) == null ? "no baseline" : "content changed"}';
+        Log.info('Full backup', 'Uploading: $reason');
       }
 
-      snapshotReady();
-      final result =
-          await (_upload?.call() ??
-              _send(config, automatic, generation, snapshotReady, account));
+      final Res<bool> result;
+      if (_upload != null) {
+        logUpload();
+        result = await _upload();
+      } else {
+        result = await _send(config, automatic, generation, account, (snapshot) {
+          digest = snapshot;
+          if (automatic && snapshot == null) {
+            _deferComparison(trigger);
+            return false;
+          }
+          if (automatic && snapshot == _lastDigest(account)) {
+            if (_revision == revision) {
+              appdata.implicitData.remove(_pendingKey);
+              _saveState();
+            }
+            return false;
+          }
+          logUpload();
+          return true;
+        });
+      }
       if (result.success &&
           result.data &&
           _account == account &&
@@ -438,6 +498,7 @@ class DataSync with ChangeNotifier {
       _lastError = e.toString();
       return Res.error(e.toString());
     } finally {
+      _activeRevision = null;
       _active!.complete();
       _active = null;
       if (_isUploading || _lastError != null) {
@@ -451,8 +512,8 @@ class DataSync with ChangeNotifier {
     List<String> config,
     bool automatic,
     int generation,
-    VoidCallback snapshotReady,
     String account,
+    bool Function(String?) shouldSend,
   ) async {
     final client = _testClient ?? _backupClient(config);
     appdata.settings['dataVersion']++;
@@ -460,8 +521,8 @@ class DataSync with ChangeNotifier {
     final backup = WebDavBackupFile.create(
       appdata.settings['dataVersion'] as int,
     );
+    String? snapshot;
     final sent = await exportAppData((data) async {
-      snapshotReady();
       final bytes = await data.readAsBytes();
       if (generation != _restoreGeneration ||
           SyncService.restoringBackup ||
@@ -470,6 +531,7 @@ class DataSync with ChangeNotifier {
           (automatic && !hasPendingBackup)) {
         return false;
       }
+      if (!shouldSend(snapshot)) return false;
       await backup.upload(
         client,
         bytes,
@@ -479,7 +541,7 @@ class DataSync with ChangeNotifier {
         onTempCleared: (temporary) => _recordTempCleared(account, temporary),
       );
       return true;
-    }, sync: appdata.settings['disableSyncFields'].toString().isNotEmpty);
+    }, onSnapshot: (value) => snapshot = value);
     if (!sent) return const Res(false);
     Log.info("Upload Data", "Data uploaded successfully");
     return const Res(true);

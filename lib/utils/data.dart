@@ -17,6 +17,7 @@ import 'package:venera/network/cookie_jar.dart';
 import 'package:venera/utils/ext.dart';
 import 'package:zip_flutter/zip_flutter.dart';
 
+import 'backup_fingerprint.dart';
 import 'backup_inputs.dart';
 import 'backup_restore.dart';
 import 'backup_restore_transaction.dart';
@@ -26,31 +27,34 @@ import 'io.dart';
 Future<T> exportAppData<T>(
   Future<T> Function(File file) use, {
   bool sync = true,
+  void Function(String?)? onSnapshot,
 }) => AppCaches().withTemporaryDirectory((directory) async {
   final cacheFile = directory.joinFile('data.venera');
-  await appdata.withDataWriteLock(
-    () => _writeArchive(App.dataPath, directory.path, cacheFile.path, sync),
+  final digest = await appdata.withDataWriteLock(
+    () => _writeArchive(
+      App.dataPath, directory.path, cacheFile.path, sync, onSnapshot != null,
+    ),
   );
+  onSnapshot?.call(digest);
   return use(cacheFile);
 });
 
 // Keep the upload callback (and its client and pending futures) outside
 // the closure sent to the archive isolate.
-Future<void> _writeArchive(
+Future<String?> _writeArchive(
   String dataPath,
   String cachePath,
   String cacheFilePath,
   bool sync,
+  bool fingerprint,
 ) => Isolate.run(() {
   final zip = ZipFile.open(cacheFilePath);
-  Directory? filtered;
-  Directory? dbSnapshots;
+  final sources = Directory(FilePath.join(cachePath, 'comic_source'));
   try {
     for (final name in backupDatabases.keys) {
       final sourcePath = FilePath.join(dataPath, name);
       if (!File(sourcePath).existsSync()) continue;
-      dbSnapshots ??= Directory(cachePath).createTempSync('db-snapshots-');
-      final snapshotPath = FilePath.join(dbSnapshots.path, name);
+      final snapshotPath = FilePath.join(cachePath, name);
       final db = sqlite3.open(sourcePath, mode: OpenMode.readOnly);
       try {
         db.execute('PRAGMA busy_timeout = 5000');
@@ -60,19 +64,34 @@ Future<void> _writeArchive(
       }
       zip.addFile(name, snapshotPath);
     }
-    zip.addFile(
-      'appdata.json',
-      FilePath.join(dataPath, sync ? 'syncdata.json' : 'appdata.json'),
+    final settingsPath = FilePath.join(
+      dataPath, sync ? 'syncdata.json' : 'appdata.json',
     );
+    zip.addFile('appdata.json', settingsPath);
     zip.addDirectory('comic_source');
     for (final source in backupSources(dataPath)) {
       var sourcePath = source.file.path;
-      if (source.filtered case final legacy?) {
-        filtered ??= Directory(cachePath).createTempSync('legacy-sources-');
-        sourcePath = FilePath.join(filtered.path, source.name);
-        File(sourcePath).writeAsStringSync(legacy);
+      // Hash the same immutable files as the ZIP, even if a source saves
+      // again while SQLite snapshots are being prepared.
+      if (fingerprint || source.filtered != null) {
+        sources.createSync();
+        sourcePath = FilePath.join(sources.path, source.name);
+        if (source.filtered case final legacy?) {
+          File(sourcePath).writeAsStringSync(legacy);
+        } else {
+          source.file.copySync(sourcePath);
+        }
       }
       zip.addFile('comic_source/${source.name}', sourcePath);
+    }
+    if (!fingerprint) return null;
+    try {
+      return digestBackupInputs(
+        cachePath, jsonDecode(File(settingsPath).readAsStringSync()),
+      );
+    } catch (_) {
+      // A manual backup can still publish a valid archive.
+      return null;
     }
   } finally {
     zip.close();
@@ -157,11 +176,9 @@ Future<void> _restoreFullBackup(
     stage
         .joinFile('appdata.json')
         .writeAsStringSync(jsonEncode(newSettings), flush: true);
-    if (appdata.dataForWebDav(newSettings) case final filtered?) {
-      stage
-          .joinFile('syncdata.json')
-          .writeAsStringSync(jsonEncode(filtered), flush: true);
-    }
+    stage.joinFile('syncdata.json').writeAsStringSync(
+      jsonEncode(appdata.dataForWebDav(newSettings)), flush: true,
+    );
   }
 
   await restoreBackupTransaction(

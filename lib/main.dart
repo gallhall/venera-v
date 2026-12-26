@@ -132,7 +132,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
-      unawaited(DataSync().flushPending());
+      unawaited(DataSync().flushPending(trigger: state.name));
     }
     RHttpAdapter.handleAppLifecycleState(state);
     if (state == AppLifecycleState.resumed) {

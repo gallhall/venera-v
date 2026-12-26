@@ -384,7 +384,7 @@ class _ReaderState extends State<Reader>
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     stopVolumeEvent();
     Future.microtask(() {
-      DataSync().onDataChanged();
+      DataSync().onDataChanged(source: 'reader');
     });
     PaintingBinding.instance.imageCache.maximumSizeBytes = 100 << 20;
     disposeReaderWindow();

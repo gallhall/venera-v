@@ -440,7 +440,7 @@ class ComicSource {
     }
     if (shouldSync) {
       // Uploads only with automatic backup on.
-      DataSync().onDataChanged();
+      DataSync().onDataChanged(source: 'source data');
     }
   }
 
