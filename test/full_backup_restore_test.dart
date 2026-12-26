@@ -16,6 +16,7 @@ import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/foundation/res.dart';
 import 'package:venera/utils/backup_restore.dart';
+import 'package:venera/utils/backup_inputs.dart';
 import 'package:venera/utils/backup_fingerprint.dart';
 import 'package:venera/utils/data.dart';
 import 'package:venera/utils/data_sync.dart';
@@ -304,6 +305,71 @@ void main() {
     },
   );
 
+  test('upgrade and edits between comparison and ZIP use the exported digest', () async {
+    App.dataPath = App.cachePath = dir.path;
+    final settings = appdata.backupSettingsSnapshot();
+    final implicit = appdata.implicitData;
+    addTearDown(() {
+      appdata.applyBackupSettings(settings);
+      appdata.implicitData = implicit;
+    });
+    appdata.settings['webdav'] = ['https://dav.invalid', 'user', 'password'];
+    appdata.settings['disableSyncFields'] = '';
+    appdata.implicitData = {'webdavAutoSync': true};
+    final client = _BackupDav([]);
+    final sync = DataSync.forTest(client: client, download: () async => const Res(false));
+    addTearDown(sync.dispose);
+    final source = dataFile('comic_source/demo.data');
+    source.parent.createSync();
+    source.writeAsStringSync('{"b":1,"a":2}');
+    appdata.implicitData['fullBackupFingerprint'] = {
+      'account': sync.accountScopeForTest,
+      'digest': await backupFingerprint(legacy: true),
+    };
+    sync.onDataChanged();
+    final migrating = sync.flushPending();
+    sync.onDataChanged();
+    await migrating;
+    await sync.flushPending();
+    expect(client.calls, isEmpty);
+    source.writeAsStringSync('{"a":2,"b":1}');
+    sync.onDataChanged();
+    await sync.flushPending();
+    expect(client.calls, isEmpty);
+    final version = appdata.settings['dataVersion'];
+    void revertBeforeExport() {
+      if (sync.isUploading) appdata.searchHistory.removeLast();
+    }
+    sync.addListener(revertBeforeExport);
+    appdata.searchHistory.add('reverted');
+    sync.onDataChanged();
+    await sync.flushPending();
+    sync.removeListener(revertBeforeExport);
+    expect(client.calls, isEmpty);
+    expect(appdata.settings['dataVersion'], version);
+    appdata.searchHistory.add('before');
+    sync.addListener(() {
+      if (sync.isUploading) {
+        appdata.searchHistory.add('during');
+        sync.onDataChanged();
+      }
+    });
+    sync.onDataChanged();
+    await sync.flushPending();
+    expect(sync.hasPendingBackup, isTrue);
+    final archive = dataFile('sent.venera')..writeAsBytesSync(client.bytes);
+    final stage = Directory(p.join(dir.path, 'check'))..createSync();
+    final sent = unpackFullBackup(archive.path, stage.path)!;
+    expect(sent['searchHistory'], contains('during'));
+    expect(sent['settings'], isNot(contains('webdav')));
+    expect(sent['settings'], isNot(contains('deviceId')));
+    expect(appdata.implicitData['fullBackupFingerprint']['digest'],
+        digestBackupInputs(stage.path, sent));
+    await sync.flushPending();
+    expect(sync.hasPendingBackup, isFalse);
+    expect(client.calls.where((c) => c.startsWith('PUT ')), hasLength(1));
+  });
+
   testWidgets('home sync opens history without uploading or restoring', (tester) async {
     await AppTranslation.init();
     final settings = appdata.backupSettingsSnapshot();
@@ -383,6 +449,16 @@ void main() {
     });
   }
 
+  test('a source replacement cannot change the already checked payload', () {
+    final file = dataFile('comic_source/demo.data');
+    file.parent.createSync();
+    file.writeAsStringSync('{"id":1}');
+    final source = backupSources(dir.path).single;
+    file.writeAsStringSync('{"id":2,"_veneraSyncLoginCookies":true}');
+    expect(source.filtered ?? source.file.readAsStringSync(), '{"id":1}');
+    expect(backupSources(dir.path).single.filtered, '{"id":2}');
+  });
+
   test(
     'fingerprints cover settings, database records and exported source data',
     () async {
@@ -399,6 +475,8 @@ void main() {
         final original = await backupFingerprint();
         appdata.settings['dataVersion']++;
         appdata.settings['color'] = 123;
+        appdata.settings['deviceId'] = 'other';
+        appdata.settings['followUpdatesFolder'] = 'local folder';
         db.execute("INSERT OR REPLACE INTO cookies VALUES ('a','first')");
         expect(await backupFingerprint(), original);
         db.execute("UPDATE cookies SET value='changed' WHERE name='a'");

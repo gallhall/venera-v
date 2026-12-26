@@ -130,7 +130,7 @@ class WatchLater with ChangeNotifier {
   /// Called by the history with the database it opened.
   void attach(Database db) {
     _open(db);
-    _changed();
+    reload();
   }
 
   /// Copies [items], the list as it was kept in `local_favorite.db`, into
@@ -298,10 +298,16 @@ class WatchLater with ChangeNotifier {
     _changed();
   }
 
-  /// The list changed in its file, e.g. by [adoptLegacy].
-  void reload() => _changed();
+  final _backupRevision = ValueNotifier(0);
+  Listenable get backupChanges => _backupRevision;
 
   void _changed() {
+    reload();
+    _backupRevision.value++;
+  }
+
+  /// Refresh after sync, attach or migration without queuing a local edit.
+  void reload() {
     _count = null;
     notifyListeners();
   }

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -19,12 +20,42 @@ Iterable<({File file, String name, String? filtered})> backupSources(
         ..sort((a, b) => a.path.compareTo(b.path));
   for (final file in files) {
     final name = p.basename(file.path);
+    // Retain the exact text checked for login fields. A concurrent atomic
+    // save can replace the path before the archive copies it.
+    final text = name.endsWith('.data') ? file.readAsStringSync() : null;
     yield (
       file: file,
       name: name,
-      filtered: name.endsWith('.data')
-          ? legacySourceData(file.readAsStringSync())
-          : null,
+      filtered: text == null ? null : legacySourceData(text) ?? text,
     );
+  }
+}
+
+// Object key order is incidental. List order (including search history) is data.
+Object? _ordered(Object? value) {
+  if (value is Map) {
+    return {
+      for (final key in value.keys.cast<String>().toList()..sort())
+        key: _ordered(value[key]),
+    };
+  }
+  if (value is List) return value.map(_ordered).toList();
+  return value;
+}
+
+String backupSettingsJson(Map<String, dynamic> data) => jsonEncode(
+  _ordered({
+    ...data,
+    'settings': Map.of(data['settings'] as Map)..remove('dataVersion'),
+  }),
+);
+
+List<int> backupSourceBytes(File file, String? filtered) {
+  if (filtered == null) return file.readAsBytesSync();
+  final text = filtered;
+  try {
+    return utf8.encode(jsonEncode(_ordered(jsonDecode(text))));
+  } on FormatException {
+    return utf8.encode(text);
   }
 }
