@@ -326,12 +326,26 @@ void main() {
       'digest': await backupFingerprint(legacy: true),
     };
     sync.onDataChanged();
+    final migrating = sync.flushPending();
+    sync.onDataChanged();
+    await migrating;
     await sync.flushPending();
     expect(client.calls, isEmpty);
     source.writeAsStringSync('{"a":2,"b":1}');
     sync.onDataChanged();
     await sync.flushPending();
     expect(client.calls, isEmpty);
+    final version = appdata.settings['dataVersion'];
+    void revertBeforeExport() {
+      if (sync.isUploading) appdata.searchHistory.removeLast();
+    }
+    sync.addListener(revertBeforeExport);
+    appdata.searchHistory.add('reverted');
+    sync.onDataChanged();
+    await sync.flushPending();
+    sync.removeListener(revertBeforeExport);
+    expect(client.calls, isEmpty);
+    expect(appdata.settings['dataVersion'], version);
     appdata.searchHistory.add('before');
     sync.addListener(() {
       if (sync.isUploading) {
@@ -451,6 +465,7 @@ void main() {
         appdata.settings['dataVersion']++;
         appdata.settings['color'] = 123;
         appdata.settings['deviceId'] = 'other';
+        appdata.settings['followUpdatesFolder'] = 'local folder';
         db.execute("INSERT OR REPLACE INTO cookies VALUES ('a','first')");
         expect(await backupFingerprint(), original);
         db.execute("UPDATE cookies SET value='changed' WHERE name='a'");

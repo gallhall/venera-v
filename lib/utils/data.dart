@@ -27,14 +27,28 @@ import 'io.dart';
 Future<T> exportAppData<T>(
   Future<T> Function(File file) use, {
   bool sync = true,
+  int? backupVersion,
   void Function(String?)? onSnapshot,
 }) => AppCaches().withTemporaryDirectory((directory) async {
   final cacheFile = directory.joinFile('data.venera');
-  final digest = await appdata.withDataWriteLock(
-    () => _writeArchive(
-      App.dataPath, directory.path, cacheFile.path, sync, onSnapshot != null,
-    ),
-  );
+  final digest = await appdata.withDataWriteLock(() async {
+    var settingsPath = FilePath.join(
+      App.dataPath, sync ? 'syncdata.json' : 'appdata.json',
+    );
+    if (backupVersion != null) {
+      final data = appdata.dataForWebDav(appdata.backupSettingsSnapshot());
+      final settings = data['settings'] as Map;
+      if (settings.containsKey('dataVersion')) {
+        settings['dataVersion'] = backupVersion;
+      }
+      final staged = directory.joinFile('appdata.json');
+      await staged.writeAsString(jsonEncode(data));
+      settingsPath = staged.path;
+    }
+    return _writeArchive(
+      App.dataPath, directory.path, cacheFile.path, settingsPath, onSnapshot != null,
+    );
+  });
   onSnapshot?.call(digest);
   return use(cacheFile);
 });
@@ -45,7 +59,7 @@ Future<String?> _writeArchive(
   String dataPath,
   String cachePath,
   String cacheFilePath,
-  bool sync,
+  String settingsPath,
   bool fingerprint,
 ) => Isolate.run(() {
   final zip = ZipFile.open(cacheFilePath);
@@ -64,9 +78,6 @@ Future<String?> _writeArchive(
       }
       zip.addFile(name, snapshotPath);
     }
-    final settingsPath = FilePath.join(
-      dataPath, sync ? 'syncdata.json' : 'appdata.json',
-    );
     zip.addFile('appdata.json', settingsPath);
     zip.addDirectory('comic_source');
     for (final source in backupSources(dataPath)) {

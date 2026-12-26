@@ -211,6 +211,20 @@ void main() {
     expect(DataSync().hasPendingBackup, isFalse);
   });
 
+  test('a queued no-op save cannot promote a later silent write', () async {
+    await appdata.saveData(false);
+    appdata.implicitData['webdavAutoSync'] = true;
+    final lock = Completer<void>();
+    final held = appdata.withDataWriteLock(() => lock.future);
+    final unchanged = appdata.saveData();
+    appdata.settings['language'] = 'zh-CN';
+    final silent = appdata.saveData(false);
+    lock.complete();
+    await Future.wait([held, unchanged, silent]);
+    await DataSync().flushPending();
+    expect(uploads, 0);
+  });
+
   test('a queued background save cannot swallow a later edit', () async {
     await appdata.saveData(false);
     appdata.implicitData['webdavAutoSync'] = true;

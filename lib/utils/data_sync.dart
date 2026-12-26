@@ -436,14 +436,22 @@ class DataSync with ChangeNotifier {
         return const Res(false);
       }
       if (automatic && digest == null) return _deferComparison(trigger);
-      if (automatic && sameLegacyBackup && revision == _revision) {
+      if (automatic && sameLegacyBackup) {
+        // A notification during migration invalidates the comparison pair.
+        // Let the next window compare again against the original baseline.
+        if (revision != _revision) return const Res(false);
         _remember(account, digest!);
       }
-      if (automatic && digest == _lastDigest(account)) {
+      bool unchanged(String? value) {
+        if (!automatic || value != _lastDigest(account)) return false;
         if (_revision == revision) {
           appdata.implicitData.remove(_pendingKey);
           _saveState();
         }
+        return true;
+      }
+
+      if (unchanged(digest)) {
         return const Res(false);
       }
 
@@ -462,22 +470,17 @@ class DataSync with ChangeNotifier {
         logUpload();
         result = await _upload();
       } else {
-        result = await _send(config, automatic, generation, account, (snapshot) {
-          digest = snapshot;
-          if (automatic && snapshot == null) {
-            _deferComparison(trigger);
-            return false;
-          }
-          if (automatic && snapshot == _lastDigest(account)) {
-            if (_revision == revision) {
-              appdata.implicitData.remove(_pendingKey);
-              _saveState();
+        result = await _send(
+          config, automatic, generation, account, logUpload,
+          (snapshot) {
+            digest = snapshot;
+            if (automatic && snapshot == null) {
+              _deferComparison(trigger);
+              return false;
             }
-            return false;
-          }
-          logUpload();
-          return true;
-        });
+            return !unchanged(snapshot);
+          },
+        );
       }
       if (result.success &&
           result.data &&
@@ -513,25 +516,34 @@ class DataSync with ChangeNotifier {
     bool automatic,
     int generation,
     String account,
+    VoidCallback logUpload,
     bool Function(String?) shouldSend,
   ) async {
     final client = _testClient ?? _backupClient(config);
-    appdata.settings['dataVersion']++;
-    await appdata.saveData(false);
-    final backup = WebDavBackupFile.create(
-      appdata.settings['dataVersion'] as int,
-    );
+    final version = (appdata.settings['dataVersion'] as int) + 1;
+    bool valid() =>
+        generation == _restoreGeneration &&
+        !SyncService.restoringBackup &&
+        account == _account &&
+        config[2] == _validateConfig()?[2] &&
+        (!automatic || hasPendingBackup);
+
     String? snapshot;
     final sent = await exportAppData((data) async {
+      if (!valid() || !shouldSend(snapshot)) return false;
       final bytes = await data.readAsBytes();
-      if (generation != _restoreGeneration ||
-          SyncService.restoringBackup ||
-          account != _account ||
-          config[2] != _validateConfig()?[2] ||
-          (automatic && !hasPendingBackup)) {
-        return false;
-      }
-      if (!shouldSend(snapshot)) return false;
+      // Reserve a version only for a snapshot that passed both comparisons.
+      final reserved = await appdata.withDataWriteLock(() async {
+        if (!valid() || appdata.settings['dataVersion'] != version - 1) {
+          return false;
+        }
+        appdata.settings['dataVersion'] = version;
+        await appdata.persistCurrentSettings();
+        return true;
+      });
+      if (!reserved || !valid()) return false;
+      final backup = WebDavBackupFile.create(version);
+      logUpload();
       await backup.upload(
         client,
         bytes,
@@ -541,7 +553,7 @@ class DataSync with ChangeNotifier {
         onTempCleared: (temporary) => _recordTempCleared(account, temporary),
       );
       return true;
-    }, onSnapshot: (value) => snapshot = value);
+    }, backupVersion: version, onSnapshot: (value) => snapshot = value);
     if (!sent) return const Res(false);
     Log.info("Upload Data", "Data uploaded successfully");
     return const Res(true);

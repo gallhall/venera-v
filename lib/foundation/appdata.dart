@@ -53,17 +53,17 @@ class Appdata with Init {
     }
   }
 
-  String? _savedBackupSettings;
+  String? _backupNotificationBaseline;
 
   Future<void> saveData([bool sync = true]) async {
-    // A queued background write may see edits made *after* it was requested.
-    // Don't let it consume the notification for a subsequent user save.
-    final silentSettings = sync ? null : backupSettingsJson(dataForWebDav(toJson()));
+    // Compare requests in order. A queued write may already include changes
+    // from a later caller with a different notification policy.
+    final requested = backupSettingsJson(dataForWebDav(toJson()));
     await withDataWriteLock(() async {
-      final previous = _savedBackupSettings;
       await persistCurrentSettings();
-      if (silentSettings != null) _savedBackupSettings = silentSettings;
-      if (sync && previous != _savedBackupSettings) {
+      final changed = requested != _backupNotificationBaseline;
+      _backupNotificationBaseline = requested;
+      if (sync && changed) {
         DataSync().onDataChanged(source: 'settings');
       }
     });
@@ -73,7 +73,6 @@ class Appdata with Init {
   Future<void> persistCurrentSettings() async {
     final data = toJson();
     final filtered = dataForWebDav(data);
-    final signature = backupSettingsJson(filtered);
     await Future.wait([
       writeStringAtomically(
         File(FilePath.join(App.dataPath, 'appdata.json')),
@@ -84,7 +83,6 @@ class Appdata with Init {
         jsonEncode(filtered),
       ),
     ]);
-    _savedBackupSettings = signature;
   }
 
   Map<String, dynamic> dataForWebDav(Map<String, dynamic> data) {
@@ -137,6 +135,7 @@ class Appdata with Init {
     "webdav",
     "disableSyncFields",
     "deviceId",
+    "followUpdatesFolder",
     "readingStatisticsEnabled",
     "syncedVideoSearchMigrated",
     "startupUpdateCheckMigrated",
@@ -177,6 +176,7 @@ class Appdata with Init {
       ..clear()
       ..addAll(snapshot['settings'] as Map<String, dynamic>);
     searchHistory = snapshot['searchHistory'] as List<String>;
+    _backupNotificationBaseline = backupSettingsJson(dataForWebDav(toJson()));
   }
 
   void notifyBackupSettingsChanged() => settings._backupRestored();
@@ -205,7 +205,7 @@ class Appdata with Init {
     if (!await file.exists()) {
       migrateRssRawFilter(implicitData, (key, value) => settings[key] = value);
       migrateKeptTorrents(implicitData, (key, value) => settings[key] = value);
-      _savedBackupSettings = backupSettingsJson(dataForWebDav(toJson()));
+      _backupNotificationBaseline = backupSettingsJson(dataForWebDav(toJson()));
       writeImplicitData();
       return;
     }
@@ -248,7 +248,7 @@ class Appdata with Init {
         implicitData, (key, value) => settings[key] = value);
     var kept = migrateKeptTorrents(
         implicitData, (key, value) => settings[key] = value);
-    _savedBackupSettings = backupSettingsJson(dataForWebDav(toJson()));
+    _backupNotificationBaseline = backupSettingsJson(dataForWebDav(toJson()));
     if (needsSave || rss || kept) {
       await saveData(false);
     }

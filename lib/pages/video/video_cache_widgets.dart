@@ -330,6 +330,9 @@ class VideoCacheSettingsPage extends StatefulWidget {
 }
 
 class _VideoCacheSettingsPageState extends State<VideoCacheSettingsPage> {
+  // Keep drag previews out of unrelated background settings saves.
+  int? _previewLimit;
+
   @override
   Widget build(BuildContext context) => SubPage(title: 'Download settings'.tl,
     body: ListView(children: [
@@ -343,13 +346,18 @@ class _VideoCacheSettingsPageState extends State<VideoCacheSettingsPage> {
       AppCard(padding: const EdgeInsets.all(AppSpacing.md), child: Column(
         crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('Concurrent downloads'.tl, style: ts.s14),
-          Slider(value: (appdata.settings['btConcurrentDownloads'] as num? ?? 2).toDouble().clamp(1, 8).toDouble(),
+          Slider(value: (_previewLimit ?? appdata.settings['btConcurrentDownloads'] as num? ?? 2).toDouble().clamp(1, 8).toDouble(),
             min: 1, max: 8, divisions: 7,
-            label: '${appdata.settings['btConcurrentDownloads'] ?? 2}',
+            label: '${_previewLimit ?? appdata.settings['btConcurrentDownloads'] ?? 2}',
             onChanged: (value) {
-              setState(() => appdata.settings['btConcurrentDownloads'] = value.round());
+              setState(() => _previewLimit = value.round());
               TorrentDownloader.instance.queue.limit = value.round();
-            }, onChangeEnd: (_) => appdata.saveData()),
+            },
+            onChangeEnd: (value) {
+              appdata.settings['btConcurrentDownloads'] = value.round();
+              setState(() => _previewLimit = null);
+              appdata.saveData();
+            }),
         ])),
     ]));
 }
