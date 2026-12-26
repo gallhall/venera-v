@@ -84,7 +84,7 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
   Widget build(BuildContext context) {
     super.build(context);
     final empty = _feed.subjects.isEmpty;
-    final skeletons = _feed.loading && !_feed.refreshing;
+    final skeletons = _feed.showSkeletons;
     final progress = _feed.refreshing || _pullProgress != null;
     return RefreshIndicator.noSpinner(
       onRefresh: refresh,
@@ -122,9 +122,12 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
       controller: scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
-        if (_feed.refreshFailed)
+        if (_feed.refreshError != null)
           SliverToBoxAdapter(
-            child: AppErrorView.inline(message: _feed.error!, retry: refresh),
+            child: AppErrorView.inline(
+              message: _feed.refreshError!,
+              retry: refresh,
+            ),
           ),
         if (!empty || _feed.loading)
           SliverPadding(
@@ -138,7 +141,7 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
                 ? AppErrorView(message: _feed.error!, retry: _feed.load)
                 : AppEmptyView(text: 'No results'.tl),
           )
-        else if (!empty && !_feed.loading && !_feed.refreshFailed)
+        else if (!empty && !_feed.loading)
           if (_feed.error != null)
             SliverListFooter.error(message: _feed.error!, retry: _feed.load)
           else if (_feed.more)
@@ -165,7 +168,7 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
   Widget _buildGrid(BuildContext context, SliverConstraints constraints) {
     final count = _feed.subjects.length;
     var slots = count;
-    if (_feed.loading && !_feed.refreshing) {
+    if (_feed.showSkeletons) {
       final layout =
           _grid.getLayout(constraints) as SliverGridRegularTileLayout;
       final rows = count == 0
@@ -228,7 +231,9 @@ class _TrendingPlaceholder extends StatelessWidget {
 class _TrendingFeed extends ChangeNotifier {
   final subjects = <BangumiSubject>[];
   bool loading = false, more = true;
-  bool refreshing = false, refreshFailed = false;
+  bool refreshing = false;
+  bool get showSkeletons => loading && !refreshing;
+  String? refreshError;
   int offset = 0, generation = 0;
   String? error;
   Future<void>? _refresh;
@@ -254,7 +259,7 @@ class _TrendingFeed extends ChangeNotifier {
     final token = ++generation;
     final start = replace ? 0 : offset;
     refreshing = replace && subjects.isNotEmpty;
-    refreshFailed = false;
+    if (replace) refreshError = null;
     loading = true;
     error = null;
     notifyListeners();
@@ -271,8 +276,11 @@ class _TrendingFeed extends ChangeNotifier {
       more = page.count == 20 && (page.total == null || offset < page.total!);
     } catch (e) {
       if (token == generation) {
-        refreshFailed = refreshing;
-        error = '$e';
+        if (refreshing) {
+          refreshError = '$e';
+        } else {
+          error = '$e';
+        }
       }
     } finally {
       if (token == generation) {

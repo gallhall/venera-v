@@ -186,6 +186,25 @@ void main() {
       );
       expect(find.text('Anime 1'), findsNothing);
       expect(find.byType(AppErrorView), findsNothing);
+
+      state.refresh();
+      await tester.pump(tick);
+      pending.last.reject(
+        DioException(requestOptions: requests.last, message: 'offline'),
+      );
+      await tester.pumpAndSettle();
+      state.scrollController.jumpTo(
+        state.scrollController.position.maxScrollExtent,
+      );
+      await tester.pump(tick);
+      expect(requests, hasLength(6));
+      expect(requests.last.queryParameters['offset'], 20);
+      reply(5, 121);
+      await tester.pumpAndSettle();
+      expect(state.scrollController.position.extentAfter, greaterThan(0));
+      state.scrollController.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(find.byType(AppErrorView), findsOneWidget);
     },
   );
 }
