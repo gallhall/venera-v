@@ -57,6 +57,10 @@ void main() {
       expect(requests, hasLength(1));
       expect(find.byType(SkeletonLine), findsWidgets);
       expect(find.bySubtype<CircularProgressIndicator>(), findsNothing);
+      final initialBar = tester.widget<LinearProgressIndicator>(
+        find.byType(LinearProgressIndicator),
+      );
+      expect(initialBar.value, isNull);
       final slot = tester.getRect(find.byType(SkeletonReveal).first);
       if (!pending) {
         finish();
@@ -207,4 +211,105 @@ void main() {
       expect(find.byType(AppErrorView), findsOneWidget);
     },
   );
+
+  testWidgets('initial load hides top progress bar when animations disabled', (
+    tester,
+  ) async {
+    final handlers = <RequestInterceptorHandler>[];
+    final interceptor = InterceptorsWrapper(
+      onRequest: (options, handler) => handlers.add(handler),
+    );
+    final interceptors = BangumiManager().api.dio.interceptors;
+    interceptors.insert(0, interceptor);
+    addTearDown(() => interceptors.remove(interceptor));
+
+    await tester.pumpWidget(
+      const MediaQuery(
+        data: MediaQueryData(disableAnimations: true),
+        child: MaterialApp(home: Scaffold(body: BangumiTrendingPage())),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 10));
+    expect(find.byType(SkeletonLine), findsWidgets);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets('pull progress tracks drag continuously and fades out on cancel', (
+    tester,
+  ) async {
+    final handlers = <RequestInterceptorHandler>[];
+    final requests = <RequestOptions>[];
+    final interceptor = InterceptorsWrapper(
+      onRequest: (options, handler) {
+        requests.add(options);
+        handlers.add(handler);
+      },
+    );
+    final interceptors = BangumiManager().api.dio.interceptors;
+    interceptors.insert(0, interceptor);
+    addTearDown(() => interceptors.remove(interceptor));
+
+    await tester.pumpWidget(
+      const MaterialApp(home: Scaffold(body: BangumiTrendingPage())),
+    );
+    await tester.pump(const Duration(milliseconds: 10));
+    handlers.last.resolve(
+      Response(
+        requestOptions: requests.last,
+        statusCode: 200,
+        data: {
+          'data': List.generate(20, (i) => {'id': i + 1, 'name': 'Anime $i'}),
+          'total': 20,
+        },
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(CustomScrollView)),
+    );
+    // Pull incrementally below RefreshIndicator's arm distance (600 / 6 = 100).
+    await gesture.moveBy(const Offset(0, 30));
+    await tester.pump();
+    final first = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(first.value, closeTo(0.3, 0.01));
+    expect(
+      tester.getRect(find.byType(LinearProgressIndicator)).width,
+      tester.getRect(find.byType(BangumiTrendingPage)).width,
+    );
+
+    await gesture.moveBy(const Offset(0, 30));
+    await tester.pump();
+    final second = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(second.value, greaterThan(first.value!));
+    expect(second.value, closeTo(0.6, 0.01));
+
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(1));
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+
+    // Overscrolling past top from mid-list must not show the pull bar because
+    // RefreshIndicator(onEdge) ignores gestures that didn't start at offset 0.
+    final state = tester.state<BangumiTrendingPageState>(
+      find.byType(BangumiTrendingPage),
+    );
+    state.scrollController.jumpTo(120);
+    await tester.pumpAndSettle();
+    final midList = await tester.startGesture(
+      tester.getCenter(find.byType(CustomScrollView)),
+    );
+    await midList.moveBy(const Offset(0, 220));
+    await tester.pump();
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    await midList.up();
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(1));
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
 }

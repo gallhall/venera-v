@@ -69,15 +69,107 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
     mainAxisSpacing: 12,
   );
 
-  double? _pullProgress;
+  double _dragOffset = 0;
+  // Matches RefreshIndicator's arm distance: 0.25 / 1.5 of viewport height.
+  double _pullThreshold = 100;
+  double _pullProgress = 0;
+  RefreshIndicatorStatus? _pullStatus;
 
   void _onPull(RefreshIndicatorStatus? status) {
-    final progress = switch (status) {
-      RefreshIndicatorStatus.drag => 0.35,
-      RefreshIndicatorStatus.armed || RefreshIndicatorStatus.snap => 1.0,
-      _ => null,
-    };
-    if (_pullProgress != progress) setState(() => _pullProgress = progress);
+    final prevStatus = _pullStatus;
+    final prevProgress = _pullProgress;
+    _pullStatus = status;
+    switch (status) {
+      case RefreshIndicatorStatus.drag:
+        break;
+      case RefreshIndicatorStatus.armed:
+      case RefreshIndicatorStatus.snap:
+        _pullProgress = 1;
+      case RefreshIndicatorStatus.refresh:
+        _dragOffset = 0;
+        _pullProgress = 1;
+      case RefreshIndicatorStatus.done:
+      case RefreshIndicatorStatus.canceled:
+      case null:
+        _dragOffset = 0;
+        _pullProgress = 0;
+    }
+    if (prevStatus != _pullStatus || prevProgress != _pullProgress) {
+      setState(() {});
+    }
+  }
+
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification.depth != 0 ||
+        notification.metrics.axis != Axis.vertical ||
+        _feed.refreshing) {
+      return false;
+    }
+    final metrics = notification.metrics;
+    if (notification is ScrollStartNotification) {
+      if (metrics.extentBefore == 0 &&
+          _pullStatus != RefreshIndicatorStatus.armed &&
+          _pullStatus != RefreshIndicatorStatus.snap) {
+        _dragOffset = 0;
+      }
+      return false;
+    }
+    if (notification is ScrollEndNotification) {
+      if (_pullStatus != RefreshIndicatorStatus.armed &&
+          _pullStatus != RefreshIndicatorStatus.snap &&
+          (_dragOffset != 0 || _pullProgress != 0)) {
+        setState(() {
+          _dragOffset = 0;
+          _pullProgress = 0;
+        });
+      }
+      return false;
+    }
+    if (metrics.viewportDimension > 0) {
+      _pullThreshold = metrics.viewportDimension * (0.25 / 1.5);
+    }
+    if (_pullStatus != RefreshIndicatorStatus.drag &&
+        _pullStatus != RefreshIndicatorStatus.armed) {
+      return false;
+    }
+    double delta = 0;
+    if (notification is OverscrollNotification) {
+      if (notification.overscroll < 0 && notification.dragDetails != null) {
+        delta = -notification.overscroll;
+      } else if (_dragOffset > 0 && notification.overscroll > 0) {
+        delta = -notification.overscroll;
+      }
+    } else if (notification is ScrollUpdateNotification &&
+        notification.scrollDelta != null) {
+      if (metrics.pixels < metrics.minScrollExtent &&
+          notification.dragDetails != null) {
+        delta = -notification.scrollDelta!;
+      } else if (_dragOffset > 0 && notification.scrollDelta! > 0) {
+        delta = -notification.scrollDelta!;
+      }
+    }
+    if (delta == 0) {
+      if (metrics.pixels > metrics.minScrollExtent &&
+          (_dragOffset != 0 || _pullProgress != 0)) {
+        setState(() {
+          _dragOffset = 0;
+          _pullProgress = 0;
+        });
+      }
+      return false;
+    }
+    _dragOffset = (_dragOffset + delta).clamp(0.0, _pullThreshold * 1.5);
+    final next =
+        _pullStatus == RefreshIndicatorStatus.armed ||
+            _pullStatus == RefreshIndicatorStatus.snap
+        ? 1.0
+        : (_dragOffset / _pullThreshold).clamp(0.0, 1.0);
+    if ((next - _pullProgress).abs() > 0.001 ||
+        (next == 0 && _pullProgress != 0) ||
+        (next == 1 && _pullProgress != 1)) {
+      setState(() => _pullProgress = next);
+    }
+    return false;
   }
 
   @override
@@ -85,30 +177,54 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
     super.build(context);
     final empty = _feed.subjects.isEmpty;
     final skeletons = _feed.showSkeletons;
-    final progress = _feed.refreshing || _pullProgress != null;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final initialLoading = _feed.loading && empty;
+    final indeterminate =
+        (_feed.refreshing && !reduced) || (initialLoading && !reduced);
+    final showProgress =
+        _feed.refreshing ||
+        _pullProgress > 0 ||
+        (initialLoading && !reduced);
+    final dragging =
+        !_feed.refreshing &&
+        _pullStatus != RefreshIndicatorStatus.armed &&
+        _pullStatus != RefreshIndicatorStatus.snap;
     return RefreshIndicator.noSpinner(
       onRefresh: refresh,
       onStatusChange: _onPull,
-      child: AppContentWidth(
-        child: SkeletonScope(
-          active: skeletons,
-          child: Stack(
-            children: [
-              _buildList(context),
-              if (progress && !empty)
+      child: NotificationListener<ScrollNotification>(
+        onNotification: _onScrollNotification,
+        child: AppContentWidth(
+          child: SkeletonScope(
+            active: skeletons,
+            child: Stack(
+              children: [
+                _buildList(context),
                 Positioned(
                   top: 0,
                   left: 0,
                   right: 0,
-                  child: LinearProgressIndicator(
-                    minHeight: 2,
-                    semanticsLabel: 'Loading'.tl,
-                    value: _feed.refreshing
-                        ? (MediaQuery.disableAnimationsOf(context) ? 1 : null)
-                        : _pullProgress,
+                  child: IgnorePointer(
+                    child: AnimatedSwitcher(
+                      duration: AppDuration.motion(
+                        context,
+                        AppDuration.feedback,
+                      ),
+                      switchInCurve: AppCurves.fade,
+                      switchOutCurve: AppCurves.fade,
+                      child: showProgress
+                          ? _TrendingProgressBar(
+                              key: const ValueKey('trending-progress'),
+                              indeterminate: indeterminate,
+                              value: _feed.refreshing ? 1.0 : _pullProgress,
+                              dragging: dragging,
+                            )
+                          : const SizedBox.shrink(),
+                    ),
                   ),
                 ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -187,6 +303,85 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
           child: loading
               ? const SizedBox.shrink()
               : BangumiGridCover(subject: _feed.subjects[index]),
+        );
+      },
+    );
+  }
+}
+
+class _TrendingProgressBar extends StatefulWidget {
+  const _TrendingProgressBar({
+    super.key,
+    required this.indeterminate,
+    required this.value,
+    required this.dragging,
+  });
+
+  final bool indeterminate;
+  final double value;
+  final bool dragging;
+
+  @override
+  State<_TrendingProgressBar> createState() => _TrendingProgressBarState();
+}
+
+class _TrendingProgressBarState extends State<_TrendingProgressBar> {
+  double _animFrom = 0;
+  double _current = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _animFrom = widget.value;
+    _current = widget.value;
+  }
+
+  @override
+  void didUpdateWidget(covariant _TrendingProgressBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.dragging) {
+      _animFrom = widget.value;
+      _current = widget.value;
+    } else if (oldWidget.dragging || oldWidget.value != widget.value) {
+      _animFrom = _current;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.indeterminate) {
+      return LinearProgressIndicator(
+        minHeight: 2,
+        semanticsLabel: 'Loading'.tl,
+      );
+    }
+    if (widget.dragging) {
+      _current = widget.value;
+      return LinearProgressIndicator(
+        minHeight: 2,
+        semanticsLabel: 'Loading'.tl,
+        value: widget.value,
+      );
+    }
+    final duration = AppDuration.motion(context, AppDuration.fast);
+    if (duration == Duration.zero) {
+      _current = widget.value;
+      return LinearProgressIndicator(
+        minHeight: 2,
+        semanticsLabel: 'Loading'.tl,
+        value: widget.value,
+      );
+    }
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: _animFrom, end: widget.value),
+      duration: duration,
+      curve: AppCurves.panel,
+      builder: (_, v, _) {
+        _current = v;
+        return LinearProgressIndicator(
+          minHeight: 2,
+          semanticsLabel: 'Loading'.tl,
+          value: v,
         );
       },
     );
