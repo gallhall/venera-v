@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart'
+    show SliverConstraints, SliverGridRegularTileLayout;
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/bangumi/bangumi.dart';
 import 'package:venera/utils/translations.dart';
@@ -60,65 +62,165 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
 
   void _onFeedChanged() => setState(() {});
 
+  static const _grid = SliverGridDelegateWithMaxCrossAxisExtent(
+    maxCrossAxisExtent: 180,
+    childAspectRatio: 0.58,
+    crossAxisSpacing: 12,
+    mainAxisSpacing: 12,
+  );
+
+  double? _pullProgress;
+
+  void _onPull(RefreshIndicatorStatus? status) {
+    final progress = switch (status) {
+      RefreshIndicatorStatus.drag => 0.35,
+      RefreshIndicatorStatus.armed || RefreshIndicatorStatus.snap => 1.0,
+      _ => null,
+    };
+    if (_pullProgress != progress) setState(() => _pullProgress = progress);
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return RefreshIndicator(
+    final empty = _feed.subjects.isEmpty;
+    final skeletons = _feed.loading && !_feed.refreshing;
+    final progress = _feed.refreshing || _pullProgress != null;
+    return RefreshIndicator.noSpinner(
       onRefresh: refresh,
+      onStatusChange: _onPull,
       child: AppContentWidth(
-        child: CustomScrollView(
-          key: const PageStorageKey('bangumi-trending-scroll'),
-          controller: scrollController,
-          physics: const AlwaysScrollableScrollPhysics(),
-          slivers: [
-            SliverPadding(
-              padding: const EdgeInsets.all(16),
-              sliver: SliverGrid(
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 180,
-                  childAspectRatio: 0.58,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
+        child: SkeletonScope(
+          active: skeletons,
+          child: Stack(
+            children: [
+              _buildList(context),
+              if (progress && !empty)
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: LinearProgressIndicator(
+                    minHeight: 2,
+                    semanticsLabel: 'Loading'.tl,
+                    value: _feed.refreshing
+                        ? (MediaQuery.disableAnimationsOf(context) ? 1 : null)
+                        : _pullProgress,
+                  ),
                 ),
-                delegate: SliverChildBuilderDelegate((context, index) {
-                  var subject = _feed.subjects[index];
-                  return BangumiGridCover(subject: subject);
-                }, childCount: _feed.subjects.length),
-              ),
-            ),
-            if (_feed.subjects.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _feed.loading
-                    ? const AppLoadingView()
-                    : _feed.error != null
-                    ? AppErrorView(message: _feed.error!, retry: _feed.load)
-                    : AppEmptyView(text: 'No results'.tl),
-              )
-            else if (_feed.loading)
-              const SliverListFooter.loading()
-            else if (_feed.error != null)
-              SliverListFooter.error(message: _feed.error!, retry: _feed.load)
-            else if (_feed.more)
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Center(
-                    child: TextButton(
-                      onPressed: _feed.load,
-                      child: Text('Load more'.tl),
-                    ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildList(BuildContext context) {
+    final empty = _feed.subjects.isEmpty;
+    return CustomScrollView(
+      key: const PageStorageKey('bangumi-trending-scroll'),
+      controller: scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        if (_feed.refreshFailed)
+          SliverToBoxAdapter(
+            child: AppErrorView.inline(message: _feed.error!, retry: refresh),
+          ),
+        if (!empty || _feed.loading)
+          SliverPadding(
+            padding: const EdgeInsets.all(16),
+            sliver: SliverLayoutBuilder(builder: _buildGrid),
+          ),
+        if (empty && !_feed.loading)
+          SliverFillRemaining(
+            hasScrollBody: false,
+            child: _feed.error != null
+                ? AppErrorView(message: _feed.error!, retry: _feed.load)
+                : AppEmptyView(text: 'No results'.tl),
+          )
+        else if (!empty && !_feed.loading && !_feed.refreshFailed)
+          if (_feed.error != null)
+            SliverListFooter.error(message: _feed.error!, retry: _feed.load)
+          else if (_feed.more)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Center(
+                  child: TextButton(
+                    onPressed: _feed.load,
+                    child: Text('Load more'.tl),
                   ),
                 ),
               ),
-            SliverPadding(
-              padding: EdgeInsets.only(
-                bottom: MediaQuery.paddingOf(context).bottom,
-              ),
             ),
-          ],
+        SliverPadding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.paddingOf(context).bottom,
+          ),
         ),
-      ),
+      ],
+    );
+  }
+
+  Widget _buildGrid(BuildContext context, SliverConstraints constraints) {
+    final count = _feed.subjects.length;
+    var slots = count;
+    if (_feed.loading && !_feed.refreshing) {
+      final layout =
+          _grid.getLayout(constraints) as SliverGridRegularTileLayout;
+      final rows = count == 0
+          ? (constraints.viewportMainAxisExtent / layout.mainAxisStride).ceil()
+          : 1;
+      slots += rows * layout.crossAxisCount;
+    }
+    return SliverGrid.builder(
+      gridDelegate: _grid,
+      itemCount: slots,
+      itemBuilder: (context, index) {
+        final loading = index >= count;
+        return SkeletonReveal(
+          loading: loading,
+          placeholder: _TrendingPlaceholder(index),
+          child: loading
+              ? const SizedBox.shrink()
+              : BangumiGridCover(subject: _feed.subjects[index]),
+        );
+      },
+    );
+  }
+}
+
+class _TrendingPlaceholder extends StatelessWidget {
+  const _TrendingPlaceholder(this.index);
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final titleHeight = MediaQuery.textScalerOf(
+      context,
+    ).scale(BangumiGridCover.titleHeight);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: SkeletonBox(radius: AppRadius.md)),
+        const SizedBox(height: 6),
+        SizedBox(
+          height: titleHeight,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              SkeletonLine(
+                widthFactor: index.isEven ? 0.9 : 0.78,
+                height: titleHeight * 0.3,
+              ),
+              SkeletonLine(
+                widthFactor: index % 3 == 0 ? 0.62 : 0.45,
+                height: titleHeight * 0.3,
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -126,42 +228,55 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
 class _TrendingFeed extends ChangeNotifier {
   final subjects = <BangumiSubject>[];
   bool loading = false, more = true;
+  bool refreshing = false, refreshFailed = false;
   int offset = 0, generation = 0;
   String? error;
+  Future<void>? _refresh;
 
   Future<void> refresh() {
-    generation++;
-    subjects.clear();
-    offset = 0;
-    more = true;
-    loading = false;
-    return load();
+    if (_refresh != null) return _refresh!;
+    if (loading && subjects.isEmpty) return Future.value();
+    return _refresh = _request(replace: true).whenComplete(() {
+      _refresh = null;
+    });
   }
 
   Future<void> load() async {
     if (loading || !more) {
       return;
     }
-    var token = generation;
+    await _request(replace: false);
+  }
+
+  Future<void> _request({required bool replace}) async {
+    // Refresh supersedes any in-flight pagination. Commit the new first
+    // page and cursor together only after the request succeeds.
+    final token = ++generation;
+    final start = replace ? 0 : offset;
+    refreshing = replace && subjects.isNotEmpty;
+    refreshFailed = false;
     loading = true;
     error = null;
     notifyListeners();
     try {
-      var page = await BangumiManager().api.trending(offset: offset);
+      var page = await BangumiManager().api.trending(offset: start);
       if (token != generation) {
         return;
       }
-      offset += page.count;
+      if (replace) subjects.clear();
+      offset = start + page.count;
       subjects.addAll(
         page.subjects.where((s) => !subjects.any((old) => old.id == s.id)),
       );
       more = page.count == 20 && (page.total == null || offset < page.total!);
     } catch (e) {
       if (token == generation) {
+        refreshFailed = refreshing;
         error = '$e';
       }
     } finally {
       if (token == generation) {
+        refreshing = false;
         loading = false;
         notifyListeners();
       }

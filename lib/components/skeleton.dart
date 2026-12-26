@@ -373,40 +373,33 @@ class SkeletonReveal extends StatefulWidget {
 
 class _SkeletonRevealState extends State<SkeletonReveal>
     with SingleTickerProviderStateMixin {
-  late bool _wasLoading = widget.loading;
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: widget.duration,
-    value: widget.loading ? 0.0 : 1.0,
-  );
-  late final Animation<double> _opacity = CurvedAnimation(
-    parent: _controller,
-    curve: AppCurves.fade,
-  );
+  // A grid cell can leave the viewport before its first transition. Never
+  // create a ticker during disposal, when TickerMode is no longer available.
+  AnimationController? _controller;
+  Animation<double>? _opacity;
 
   @override
   void didUpdateWidget(covariant SkeletonReveal oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.loading && !widget.loading) {
-      _wasLoading = true;
       final duration = AppDuration.fade(context, widget.duration);
       if (duration == Duration.zero) {
-        _controller.value = 1.0;
-      } else {
-        _controller.duration = duration;
-        _controller.forward(from: 0.0);
+        _controller?.value = 1;
+        return;
       }
+      final controller = _controller ??= AnimationController(vsync: this);
+      _opacity ??= controller.drive(CurveTween(curve: AppCurves.fade));
+      controller
+        ..duration = duration
+        ..forward(from: 0);
     } else if (!oldWidget.loading && widget.loading) {
-      _wasLoading = true;
-      _controller.value = 0.0;
+      _controller?.stop();
     }
   }
 
   @override
   void dispose() {
-    _controller
-      ..stop(canceled: true)
-      ..dispose();
+    _controller?.dispose();
     super.dispose();
   }
 
@@ -419,8 +412,9 @@ class _SkeletonRevealState extends State<SkeletonReveal>
         child: widget.placeholder,
       );
     }
-    if (!_wasLoading) return widget.child;
-    return FadeTransition(opacity: _opacity, child: widget.child);
+    final opacity = _opacity;
+    if (opacity == null) return widget.child;
+    return FadeTransition(opacity: opacity, child: widget.child);
   }
 }
 
