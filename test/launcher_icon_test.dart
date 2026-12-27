@@ -84,4 +84,100 @@ void main() {
     },
     skip: !App.isDesktop,
   );
+  test('iOS persists selection and restores it when native reports dawn', () async {
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      calls.add(call);
+      if (call.method == 'current') return 'dawn';
+      return null;
+    });
+    final icons = LauncherIcons(isMobile: true, isIOS: true);
+    await icons.initialize();
+    expect(icons.current, LauncherIcon.dawn);
+
+    for (final icon in [
+      LauncherIcon.polar,
+      LauncherIcon.wovenDawn,
+      LauncherIcon.wovenPolar,
+      LauncherIcon.classic,
+      LauncherIcon.dawn,
+    ]) {
+      await icons.select(icon);
+      expect(
+        File('${dir.path}/launcher-icon.txt').readAsStringSync(),
+        icon.name.toLowerCase(),
+      );
+      final restored = LauncherIcons(isMobile: true, isIOS: true);
+      await restored.initialize();
+      expect(restored.current, icon);
+    }
+  });
+  test('iOS restores saved icon when native query throws or returns null', () async {
+    File('${dir.path}/launcher-icon.txt').writeAsStringSync('wovenpolar');
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      if (call.method == 'current') throw PlatformException(code: 'failed');
+      return null;
+    });
+    final fromError = LauncherIcons(isMobile: true, isIOS: true);
+    await fromError.initialize();
+    expect(fromError.current, LauncherIcon.wovenPolar);
+
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      if (call.method == 'current') return null;
+      return null;
+    });
+    final fromNull = LauncherIcons(isMobile: true, isIOS: true);
+    await fromNull.initialize();
+    expect(fromNull.current, LauncherIcon.wovenPolar);
+  });
+  test('iOS backfills local file from non-default native icon', () async {
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      if (call.method == 'current') return 'polar';
+      return null;
+    });
+    final icons = LauncherIcons(isMobile: true, isIOS: true);
+    await icons.initialize();
+    expect(icons.current, LauncherIcon.polar);
+    expect(
+      File('${dir.path}/launcher-icon.txt').readAsStringSync(),
+      'polar',
+    );
+  });
+  test('iOS failed select keeps previous state without rollback call', () async {
+    final icons = LauncherIcons(isMobile: true, isIOS: true);
+    await icons.select(LauncherIcon.classic);
+    calls.clear();
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      calls.add(call);
+      throw PlatformException(code: 'launcher_icon');
+    });
+    await expectLater(
+      icons.select(LauncherIcon.polar),
+      throwsA(isA<PlatformException>()),
+    );
+    expect(calls.length, 1);
+    expect(calls.single.method, 'select');
+    expect(calls.single.arguments, 'polar');
+    expect(icons.current, LauncherIcon.classic);
+    expect(icons.busy, isFalse);
+    expect(
+      File('${dir.path}/launcher-icon.txt').readAsStringSync(),
+      'classic',
+    );
+  });
+  test('Android still relies on native current without local file', () async {
+    File('${dir.path}/launcher-icon.txt').writeAsStringSync('polar');
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      calls.add(call);
+      if (call.method == 'current') return 'classic';
+      return null;
+    });
+    final icons = LauncherIcons(isMobile: true, isIOS: false);
+    await icons.initialize();
+    expect(icons.current, LauncherIcon.classic);
+    await icons.select(LauncherIcon.dawn);
+    expect(
+      File('${dir.path}/launcher-icon.txt').readAsStringSync(),
+      'polar',
+    );
+  });
 }
