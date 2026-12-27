@@ -25,10 +25,23 @@ enum LauncherIcon {
 
 final launcherIcons = LauncherIcons();
 
-/// Mobile launchers own the preference. Desktop windows need to reapply it
-/// each time, so keep it local and outside the backup settings.
+/// Keep a local preference outside backup settings. Desktop windows need to
+/// reapply it each launch, and iOS alternateIconName can report nil on cold
+/// launch even when the home screen icon stays changed.
 class LauncherIcons extends ChangeNotifier {
+  LauncherIcons({bool? isMobile, bool? isIOS})
+    : _isMobile = isMobile ?? (isIOS == true ? true : null),
+      _isIOS = isIOS;
+
   static const _channel = MethodChannel('venera/launcher_icon');
+  final bool? _isMobile;
+  final bool? _isIOS;
+
+  bool get _mobile => _isMobile ?? App.isMobile;
+  bool get _ios => _isIOS ?? App.isIOS;
+  bool get _desktop => !_mobile;
+  bool get _persistsLocally => _desktop || _ios;
+
   LauncherIcon _current = LauncherIcon.dawn;
   LauncherIcon get current => _current;
   bool _busy = false;
@@ -36,19 +49,77 @@ class LauncherIcons extends ChangeNotifier {
 
   File get _file => File('${App.dataPath}/launcher-icon.txt');
 
-  Future<void> initialize() async {
+  LauncherIcon? _parse(String? name) {
+    final normalized = name?.trim().toLowerCase();
+    return LauncherIcon.values
+        .where((i) => i.name.toLowerCase() == normalized)
+        .firstOrNull;
+  }
+
+  Future<LauncherIcon?> _readSaved() async {
     try {
-      final name = App.isMobile
-          ? await _channel.invokeMethod<String>('current')
-          : await _file.exists()
-          ? (await _file.readAsString()).trim()
-          : null;
-      final icon =
-          LauncherIcon.values
-              .where((i) => i.name.toLowerCase() == name)
-              .firstOrNull ??
-          LauncherIcon.dawn;
-      if (App.isDesktop) await _apply(icon);
+      if (!await _file.exists()) return null;
+      return _parse(await _file.readAsString());
+    } catch (e) {
+      Log.warning('Launcher icon', 'Could not read saved icon: $e');
+      return null;
+    }
+  }
+
+  Future<void> _writeSaved(LauncherIcon icon) =>
+      writeStringAtomically(_file, icon.name.toLowerCase());
+
+  Future<void> _tryWriteSaved(LauncherIcon icon) async {
+    try {
+      await _writeSaved(icon);
+    } catch (e) {
+      Log.warning('Launcher icon', 'Could not save icon preference: $e');
+    }
+  }
+
+  Future<void> initialize() async {
+    final saved = _persistsLocally ? await _readSaved() : null;
+    try {
+      LauncherIcon icon;
+      if (_desktop) {
+        icon = saved ?? LauncherIcon.dawn;
+        await _apply(icon);
+      } else {
+        String? raw;
+        Object? nativeError;
+        try {
+          raw = await _channel.invokeMethod<String>('current');
+        } catch (e) {
+          nativeError = e;
+          Log.warning('Launcher icon', 'Could not query native icon: $e');
+        }
+        final native = _parse(raw);
+        if (_ios) {
+          if (native != null && native != LauncherIcon.dawn) {
+            icon = native;
+            if (saved != native) await _tryWriteSaved(native);
+          } else if (saved != null) {
+            icon = saved;
+            if (nativeError == null && saved != LauncherIcon.dawn) {
+              Log.info(
+                'Launcher icon',
+                'Native icon returned "$raw"; restoring saved "${saved.name}"',
+              );
+            }
+          } else {
+            icon = LauncherIcon.dawn;
+            if (nativeError == null && raw != null && native == null) {
+              Log.warning(
+                'Launcher icon',
+                'Unrecognized native icon "$raw"; defaulting to Dawn',
+              );
+            }
+          }
+        } else {
+          if (nativeError != null) return;
+          icon = native ?? LauncherIcon.dawn;
+        }
+      }
       _current = icon;
       notifyListeners();
     } catch (e) {
@@ -57,7 +128,7 @@ class LauncherIcons extends ChangeNotifier {
   }
 
   Future<void> _apply(LauncherIcon icon) async {
-    if (App.isMobile) {
+    if (_mobile) {
       await _channel.invokeMethod<void>('select', icon.name.toLowerCase());
     } else if (App.isMacOS) {
       final data = await rootBundle.load(icon.preview);
@@ -75,12 +146,16 @@ class LauncherIcons extends ChangeNotifier {
     notifyListeners();
     try {
       await _apply(icon);
-      if (App.isDesktop) {
-        await writeStringAtomically(_file, icon.name.toLowerCase());
+      if (_desktop) {
+        await _writeSaved(icon);
+      } else if (_ios) {
+        // Avoid rolling back the native icon (and re-triggering the iOS alert)
+        // if writing the local mirror fails after the OS already switched it.
+        await _tryWriteSaved(icon);
       }
       _current = icon;
     } catch (_) {
-      if (App.isDesktop) await _apply(_current);
+      if (_desktop) await _apply(_current);
       rethrow;
     } finally {
       _busy = false;
