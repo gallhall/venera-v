@@ -312,19 +312,23 @@ def manifest(body, tag):
             f"venera-v-{version}-{build}-x86_64.pkg.tar.zst",
             *(f"venera-v-{version}{suffix}.apk" for suffix in ("", "-arm64-v8a", "-armeabi-v7a", "-x86_64")),
         }
+        optional = {
+            f"Venera-V-{version}-windows-arm64.zip",
+            f"Venera-V-{version}-windows-arm64-installer.exe",
+        }
         assets = {}
         for item in data["assets"]:
             if item["name"] == "update.json":
                 continue
             name = item["name"]
-            if (name not in expected or name in assets
+            if (name not in (expected | optional) or name in assets
                     or not isinstance(item["browser_download_url"], str)
                     or unquote(item["browser_download_url"]) != f"https://github.com/gallhall/venera-v/releases/download/{tag}/{name}"
                     or item["state"] != "uploaded" or type(item["size"]) is not int
                     or item["size"] <= 0 or not re.fullmatch(r"sha256:[a-fA-F0-9]{64}", item["digest"])):
                 return None
             assets[item["name"]] = (item["size"], item["digest"], item["browser_download_url"])
-        return assets if assets.keys() == expected else None
+        return assets if expected <= assets.keys() else None
     except (ValueError, TypeError, KeyError):
         return None
 

@@ -177,7 +177,6 @@ class _HomePageState extends State<HomePage> with MainPageScroll<HomePage> {
         key: const PageStorageKey('home'),
         controller: scrollController,
         slivers: [
-          SliverPadding(padding: EdgeInsets.only(top: context.padding.top)),
           const HomeSearchBar(),
           const SliverToBoxAdapter(child:UpdateTaskCard()),
           if (sections.isEmpty)
@@ -213,12 +212,16 @@ class _HomePageState extends State<HomePage> with MainPageScroll<HomePage> {
         ],
       ),
     );
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1200),
-        child: context.width > changePoint
-            ? widget.paddingHorizontal(8)
-            : widget,
+    return SafeArea(
+      top: true,
+      bottom: false,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: context.width > changePoint
+              ? widget.paddingHorizontal(8)
+              : widget,
+        ),
       ),
     );
   }

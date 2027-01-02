@@ -273,7 +273,7 @@ class SubjectSourceMatcher extends ChangeNotifier {
     }
     if (row != null) {
       await (row._recovery ?? _searchRow(row));
-      if (!_stopped && row._matched != null) {
+      if (!_stopped && !row._fromCache && row._matched != null) {
         select(row._matched!);
         return row._matched;
       }
@@ -397,10 +397,8 @@ class SubjectSourceMatcher extends ChangeNotifier {
       row._exactIds.clear();
       row._titleMatches.clear();
       row._matched = null;
-      if (staleCached != null) {
-        _applyCachedEntry(row, staleCached);
-      }
-      row._chosen = _rememberedCandidate(row) ?? row._matched;
+      // Only use stale data on error. Seeding _matched skips keyword search.
+      row._chosen = _rememberedCandidate(row);
       _updateCandidates();
     });
     var names = allNames;
@@ -600,7 +598,8 @@ class SubjectSourceMatcher extends ChangeNotifier {
           row._loading = false;
           _updateCandidates();
         });
-        _refreshCurrent();
+        // A fallback must not recursively trigger another detail rematch.
+        if (cached != null || !row._fromCache) _refreshCurrent();
       }
     }
   }

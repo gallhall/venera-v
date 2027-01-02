@@ -148,12 +148,15 @@ class Appdata with Init {
     'searchHistory': List<String>.of(searchHistory),
   };
 
+  static const _retiredSettings = {'smartSortSearchSources', 'showSearchSourceSpeed'};
+
   /// Applies the existing per-device exclusions to the incoming settings.
   /// Retain the local version counter when deliberately restoring an older copy.
   Map<String, dynamic> prepareBackupSettings(Map<String, dynamic> data) {
     final values = Map<String, dynamic>.of(settings._data);
     final excluded = {
       ..._disableSync,
+      ..._retiredSettings,
       ...splitField(settings['disableSyncFields'] as String),
     };
     if (data['settings'] case final Map incoming) {
@@ -221,7 +224,7 @@ class Appdata with Init {
         needsSave = true;
       }
       for (var key in saved.keys) {
-        if (saved[key] != null) {
+        if (saved[key] != null && !_retiredSettings.contains(key)) {
           settings[key] = saved[key];
         }
       }
@@ -320,9 +323,7 @@ class Settings with ChangeNotifier {
     'favorites': [],
     'favoritePageOrder': [],
     'searchSourceOrder': [],
-    'showSearchSourceSpeed': false,
     'searchSources': null,
-    'smartSortSearchSources': false,
     'syncedVideoSearchMigrated': false,
     'showFavoriteStatusOnTile': true,
     'showHistoryStatusOnTile': false,

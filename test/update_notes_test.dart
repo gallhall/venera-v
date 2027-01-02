@@ -50,6 +50,14 @@ class _Update extends Fake implements AppUpdate {
   }
 }
 
+class _UnavailableUpdate extends _Update {
+  @override
+  String get version => '99.0.2';
+
+  @override
+  Future<List<String>> devicePackages() async => [];
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(AppTranslation.init);
@@ -91,6 +99,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(dividers, findsNWidgets(idleCount));
     checkSpacing();
+  });
+
+  test('an incompatible newer release still checks pending files', () async {
+    final temp = Directory.systemTemp.createTempSync('update-recovery-');
+    final old = App.isInitialized;
+    addTearDown(() {
+      App.isInitialized = old;
+      temp.deleteSync(recursive: true);
+    });
+    App.cachePath = temp.path;
+    App.isInitialized = true;
+    final pending = File('${temp.path}/pending-update.json');
+    pending.writeAsStringSync(jsonEncode({'version': '99.0.1+1'}));
+    // Missing packages must be pruned even if the latest release lacks
+    // an asset for this device.
+    await updateTask.recover(latest: _UnavailableUpdate());
+    expect(pending.existsSync(), isFalse);
+    expect(updateTask.ready, isFalse);
+  });
+
+  test('a new transfer replaces the verified task only on success', () async {
+    final root = Directory.systemTemp.createTempSync('update-replace-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final task = AppUpdateController();
+    addTearDown(task.dispose);
+    final old = _Update();
+    old.package = File('${root.path}/old')..createSync();
+    await task.start(old, ['old']);
+    final newer = _UnavailableUpdate();
+    await task.start(newer, ['new']);
+    expect(task.update, old);
+    expect(task.file, old.package);
+    expect(task.digest, 'digest');
+    expect(task.message, contains('v99.0.2'));
+    expect(task.message, contains('v3.4.7'));
+    newer.transfer = Completer<File?>();
+    final download = task.start(newer, ['new']);
+    task.clear();
+    newer.transfer!.complete(null);
+    await download;
+    expect(task.update, old);
+    expect(task.message, isNull);
+    expect(task.packages, ['old']);
+    newer.transfer = null;
+    newer.package = File('${root.path}/new')..createSync();
+    await task.start(newer, ['new']);
+    expect(task.update, newer);
+    expect(task.file, newer.package);
   });
 
   test('manual clearing respects transfers and resets a ready task', () async {

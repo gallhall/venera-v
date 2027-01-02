@@ -13,9 +13,8 @@ extension SourceSpeedLabel on SourceSpeedSample {
       ok ? "$elapsedMs${compact ? '' : ' '}ms" : 'Failed'.tl;
 }
 
-/// Tracks measured search/browse latencies per source and orders search sources
-/// by responsiveness when smart sorting is enabled.
-class SourceSpeedRegistry extends ChangeNotifier {
+/// Tracks measured search/browse latencies per source for diagnostics.
+class SourceSpeedRegistry {
   SourceSpeedRegistry._();
 
   static final instance = SourceSpeedRegistry._();
@@ -54,11 +53,6 @@ class SourceSpeedRegistry extends ChangeNotifier {
     return _samples[key];
   }
 
-  Map<String, SourceSpeedSample> get all {
-    _ensureLoaded();
-    return Map.unmodifiable(_samples);
-  }
-
   void record(String key, {required int elapsedMs, required bool ok}) {
     _ensureLoaded();
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -77,7 +71,6 @@ class SourceSpeedRegistry extends ChangeNotifier {
     } catch (_) {
       // Tests without App.dataPath still exercise in-memory state.
     }
-    notifyListeners();
   }
 
   @visibleForTesting
@@ -85,27 +78,6 @@ class SourceSpeedRegistry extends ChangeNotifier {
     _samples.clear();
     _loaded = true;
     appdata.implicitData.remove(_storageKey);
-    notifyListeners();
-  }
-
-  /// Sorts items: succeeded (fastest first) -> untested -> failed (fastest first).
-  /// Relative order is preserved on ties.
-  List<T> sortBySpeed<T>(Iterable<T> items, String Function(T) keyOf) {
-    _ensureLoaded();
-    final indexed = items.indexed.toList();
-    indexed.sort((a, b) {
-      final sa = _samples[keyOf(a.$2)];
-      final sb = _samples[keyOf(b.$2)];
-      int tier(SourceSpeedSample? s) => s == null ? 1 : (s.ok ? 0 : 2);
-      final byTier = tier(sa).compareTo(tier(sb));
-      if (byTier != 0) return byTier;
-      if (sa != null && sb != null) {
-        final bySpeed = sa.elapsedMs.compareTo(sb.elapsedMs);
-        if (bySpeed != 0) return bySpeed;
-      }
-      return a.$1.compareTo(b.$1);
-    });
-    return [for (final entry in indexed) entry.$2];
   }
 }
 
@@ -151,7 +123,7 @@ Future<SourceCheck> checkSourceSearch(
 }
 
 /// Probes [sources]' search endpoints concurrently and records their latency.
-Future<Map<String, SourceSpeedSample>> measureSearchSources(
+Future<void> measureSearchSources(
   Iterable<ComicSource> sources, {
   String query = 'a',
   Duration timeout = const Duration(seconds: 10),
@@ -167,7 +139,6 @@ Future<Map<String, SourceSpeedSample>> measureSearchSources(
                 s.searchPageData?.loadNext != null),
       )
       .toList();
-  final results = <String, SourceSpeedSample>{};
   final iterator = targets.iterator;
 
   Future<void> worker() async {
@@ -181,9 +152,7 @@ Future<Map<String, SourceSpeedSample>> measureSearchSources(
         elapsedMs: check.elapsed,
         ok: check.error == null,
       );
-      final sample = SourceSpeedRegistry()[source.key]!;
-      results[source.key] = sample;
-      onResult?.call(source.key, sample);
+      onResult?.call(source.key, SourceSpeedRegistry()[source.key]!);
     }
   }
 
@@ -191,7 +160,6 @@ Future<Map<String, SourceSpeedSample>> measureSearchSources(
       ? 0
       : concurrency.clamp(1, targets.length);
   await Future.wait(List.generate(workerCount, (_) => worker()));
-  return results;
 }
 
 /// Probes an explore page when a source does not expose general search.

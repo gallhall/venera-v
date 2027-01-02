@@ -2,9 +2,9 @@ import subprocess
 import os
 import re
 import sys
-import urllib.request
 from pathlib import Path
-from portable_package import package_portable
+
+from installer import package_windows
 
 # Build-time credentials, written by CI from repository secrets.
 DEFINES = (["--dart-define-from-file=dart_defines.json"]
@@ -47,26 +47,4 @@ else:
     subprocess.run(command, shell=True, check=True)
 
 version = str.split(str.split(content, 'version: ')[1], '+')[0]
-package_portable(Path("build/windows"), version)
-
-issContent = ""
-file = open('windows/build.iss', 'r')
-issContent = file.read()
-newContent = issContent
-newContent = newContent.replace("{{version}}", version)
-newContent = newContent.replace("{{root_path}}", os.getcwd())
-file.close()
-file = open('windows/build.iss', 'w')
-file.write(newContent)
-file.close()
-
-if not os.path.exists("windows/ChineseSimplified.isl"):
-    # download ChineseSimplified.isl
-    url = "https://cdn.jsdelivr.net/gh/kira-96/Inno-Setup-Chinese-Simplified-Translation@latest/ChineseSimplified.isl"
-    urllib.request.urlretrieve(url, 'windows/ChineseSimplified.isl')
-
-try:
-    subprocess.run(["iscc", "windows/build.iss"], shell=True, check=True)
-finally:
-    with open('windows/build.iss', 'w') as file:
-        file.write(issContent)
+package_windows(version)

@@ -64,6 +64,16 @@ class MetadataVerificationTest(unittest.TestCase):
         entry["name"] = "other.zip"
         self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
 
+    def test_optional_windows_arm64_is_still_validated(self):
+        item = next(a for a in self.release["assets"] if a["name"].endswith("-windows.zip"))
+        extra = dict(item)
+        for key in ("name", "browser_download_url"):
+            extra[key] = extra[key].replace("-windows.zip", "-windows-arm64.zip")
+        self.release["assets"].append(extra)
+        self.assertIn(extra["name"], refresh.manifest(json.dumps(self.release), self.tag))
+        extra["digest"] = None
+        self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
+
     def test_release_attachment_is_not_an_installer(self):
         self.release["assets"].append({"name": "update.json"})
         self.assertEqual(refresh.manifest(json.dumps(self.release), self.tag), self.expected)

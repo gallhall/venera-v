@@ -119,7 +119,9 @@ class _KazumiRulesPageState extends State<KazumiRulesPage> {
     final installed = ComicSource.find(item.key);
     if (installed != null) {
       if (!fromCache) {
-        await SourceInstallation.update(installed);
+        if (!await SourceInstallation.update(installed, expectedVersion: item.version)) {
+          throw const SourceUnchanged();
+        }
         App.forceRebuild();
       }
       return;

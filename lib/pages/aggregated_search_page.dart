@@ -91,9 +91,6 @@ class _AggregatedSearchPageState extends State<AggregatedSearchPage>
     if (sources.any((e) => e.isVideoSource)) {
       sources.removeWhere((e) => !e.isVideoSource);
     }
-    if (appdata.settings['smartSortSearchSources'] == true) {
-      sources = SourceSpeedRegistry().sortBySpeed(sources, (s) => s.key);
-    }
   }
 
   void onSourcesChanged() {

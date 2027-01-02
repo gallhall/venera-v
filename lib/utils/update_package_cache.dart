@@ -17,7 +17,7 @@ class UpdatePackageCache {
   static final _name = RegExp(
     r'^(?:venera-v-@(?:-arm64-v8a|-armeabi-v7a|-x86_64)?\.apk|'
             r'venera-v-ios-@\+\d+\.ipa|venera-v-@\+\d+\.dmg|'
-            r'Venera-V-@-windows(?:\.zip|-installer\.exe)|'
+            r'Venera-V-@-windows(?:-arm64)?(?:\.zip|-installer\.exe)|'
             r'venera-v-@-\d+-x86_64\.pkg\.tar\.zst|'
             r'venera-v_@_(?:amd64|arm64)\.deb)$'
         .replaceAll('@', _version.pattern),

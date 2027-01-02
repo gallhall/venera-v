@@ -162,6 +162,13 @@ class Fixture extends ComicSource {
       expect(await file.readAsString(), js('1.0.0'));
       expect(manager.availableUpdates[source.key], '2.0.0');
 
+      for (final version in ['0.9.0', '1.0.0', '1.5.0']) {
+        resources['/fixture.js'] = () => js(version);
+        await expectLater(SourceInstallation.update(source), throwsA(contains(version)));
+        expect(manager.find(source.key), same(source));
+        expect(await file.readAsString(), js('1.0.0'));
+      }
+
       final requested = Completer<void>();
       final response = Completer<String>();
       resources['/fixture.js'] = () {
@@ -186,6 +193,8 @@ class Fixture extends ComicSource {
         '2.0.0',
       );
       expect(manager.availableUpdates, isEmpty);
+      await expectLater(SourceInstallation.update(source), throwsA(isA<String>()));
+      expect(await SourceInstallation.update(manager.find('fixture')!), isFalse);
     },
     skip: !_jsAvailable(),
   );
@@ -205,7 +214,8 @@ class Fixture extends ComicSource {
     resources['/catalog/fixture.js'] = () => js('2.3.9');
 
     expect(await SourceInstallation.checkUpdates(), 1);
-    expect(await SourceInstallation.update(source), isFalse);
+    await expectLater(SourceInstallation.update(source), throwsA(contains('2.3.9')));
+    expect(await SourceUpdateBatch().updateAll([source], (_) {}), [source.name]);
     expect(manager.find('fixture'), same(source));
     expect(manager.availableUpdates['fixture'], '2.4.1');
 
@@ -242,6 +252,8 @@ class Fixture extends ComicSource {
     expect(progress, [0.5, 1.0]);
     expect(manager.find(second.key)!.version, next.version);
     final current = manager.find(second.key)!;
+    expect(await SourceUpdateBatch().updateAll([current], (_) {}), isEmpty);
+    expect(manager.find(second.key), same(current));
     final original = await File(current.filePath).readAsString();
     await SourceInstallation.saveEditedSource(current, original.replaceFirst('New', 'Edited'));
     expect(manager.find(second.key)!.animekoSource!.name, 'Edited');

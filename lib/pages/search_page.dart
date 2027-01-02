@@ -51,6 +51,7 @@ class _SearchPageState extends State<SearchPage> implements SessionParticipant {
 
   bool aggregatedSearch = false;
   bool testingSpeed = false;
+  final _sessionSpeeds = <String, SourceSpeedSample>{};
 
   var focusNode = FocusNode();
 
@@ -189,7 +190,6 @@ class _SearchPageState extends State<SearchPage> implements SessionParticipant {
       onSearch: search,
     );
     appdata.settings.addListener(updateSearchSourcesIfNeeded);
-    SourceSpeedRegistry().addListener(updateSearchSourcesIfNeeded);
     super.initState();
   }
 
@@ -197,7 +197,6 @@ class _SearchPageState extends State<SearchPage> implements SessionParticipant {
   void dispose() {
     focusNode.dispose();
     appdata.settings.removeListener(updateSearchSourcesIfNeeded);
-    SourceSpeedRegistry().removeListener(updateSearchSourcesIfNeeded);
     super.dispose();
   }
 
@@ -235,14 +234,10 @@ class _SearchPageState extends State<SearchPage> implements SessionParticipant {
       await measureSearchSources(
         targets,
         cancelled: () => !mounted,
-        onResult: (_, _) {
-          if (mounted) setState(() {});
+        onResult: (key, sample) {
+          if (mounted) setState(() => _sessionSpeeds[key] = sample);
         },
       );
-      if (mounted && appdata.settings['smartSortSearchSources'] != true) {
-        appdata.settings['smartSortSearchSources'] = true;
-        appdata.saveData();
-      }
     } finally {
       if (mounted) setState(() => testingSpeed = false);
     }
@@ -388,9 +383,7 @@ class _SearchPageState extends State<SearchPage> implements SessionParticipant {
               spacing: AppSpacing.sm,
               runSpacing: AppSpacing.xs,
               children: sources.map((e) {
-                final speed = appdata.settings['showSearchSourceSpeed'] != true
-                    ? null
-                    : SourceSpeedRegistry()[e.key];
+                final speed = _sessionSpeeds[e.key];
                 final suffix = speed == null
                     ? ''
                     : ' · ${speed.label(compact: true)}';
@@ -415,26 +408,6 @@ class _SearchPageState extends State<SearchPage> implements SessionParticipant {
               title: Text("Aggregated Search".tl),
               value: aggregatedSearch,
               onChanged: (value) => setState(() => aggregatedSearch = value),
-            ),
-            AppSwitchTile(
-              compact: true,
-              title: Text("Smart sort by speed".tl),
-              value: appdata.settings['smartSortSearchSources'] == true,
-              onChanged: (value) {
-                setState(() {
-                  appdata.settings['smartSortSearchSources'] = value;
-                });
-                appdata.saveData();
-              },
-            ),
-            AppSwitchTile(
-              compact: true,
-              title: Text('Show speed test results'.tl),
-              value: appdata.settings['showSearchSourceSpeed'] == true,
-              onChanged: (value) {
-                appdata.settings['showSearchSourceSpeed'] = value;
-                appdata.saveData();
-              },
             ),
           ],
         ),

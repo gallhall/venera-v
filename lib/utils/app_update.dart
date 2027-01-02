@@ -60,7 +60,12 @@ class AppUpdate {
       _checks.putIfAbsent(manual, () async {
         final client = _client();
         try {
-          return await checkSources(client, App.version, manual: manual);
+          return await checkSources(
+            client,
+            App.version,
+            manual: manual,
+            timeout: Duration(seconds: manual ? 6 : 4),
+          );
         } finally {
           client.close(force: true);
           _checks.remove(manual);
@@ -77,7 +82,9 @@ class AppUpdate {
     final version = tag.substring(1);
     final update = AppUpdate._(version, version.replaceAll('.', ''));
     final names = {
-      for (final abi in Abi.values) ...update.packageNames(abi),
+      // ARM64 Windows artifacts are optional in existing releases.
+      for (final abi in Abi.values)
+        if (abi != Abi.windowsArm64) ...update.packageNames(abi),
       ...update.packageNames(Abi.windowsX64, portable: true),
       ...update.packageNames(Abi.linuxX64, arch: true),
     };
@@ -135,23 +142,49 @@ class AppUpdate {
       }
     }
 
-    final results = await Future.wait([
-      if (validMirror(mirror)) probe('$mirror/update.json'),
+    // Each parallel request has the same deadline. A fast, valid release
+    // may still be stale, even when two mirrors agree.
+    final endpoints = [
+      if (validMirror(mirror)) '$mirror/update.json',
       if (validMirror(metadataOrigin) && metadataOrigin != mirror)
-        probe('$metadataOrigin/update.json'),
-      probe(_githubLatest),
-      probe(_releaseManifest),
-    ]);
+        '$metadataOrigin/update.json',
+      _githubLatest,
+      _releaseManifest,
+    ];
+    final results = await Future.wait(endpoints.map(probe));
     AppUpdate? best;
-    for (final candidate in results.whereType<AppUpdate>()) {
-      if (best == null || compareVersion(candidate.version, best.version)) {
+    for (final candidate in results) {
+      if (candidate != null &&
+          (best == null || compareVersion(candidate.version, best.version))) {
         best = candidate;
       }
     }
     if (best == null || compareVersion(current, best.version)) {
       throw const FormatException('No current, complete release metadata');
     }
-    return best.version == current ? null : best;
+    if (best.version == current) return null;
+    // A mirror may publish the required assets before the optional ARM64
+    // builds arrive. Keep its notes and fill only verified same-tag gaps.
+    final release = best._githubRelease ?? best._cdnRelease!;
+    for (final portable in [false, true]) {
+      final names = best.packageNames(Abi.windowsArm64, portable: portable);
+      if (best.selectAsset(release, names) != null) continue;
+      for (final candidate in results.whereType<AppUpdate>()) {
+        if (candidate.version != best.version) continue;
+        final other = candidate._githubRelease ?? candidate._cdnRelease!;
+        final asset = best.selectAsset(other, names);
+        if (asset == null) continue;
+        (release['assets'] as List).add({
+          'name': asset.name,
+          'size': asset.size,
+          'state': 'uploaded',
+          'digest': 'sha256:${asset._sha256}',
+          'browser_download_url': asset.url.toString(),
+        });
+        break;
+      }
+    }
+    return best;
   }
 
   /// Matches the installer names checked by CI before publishing a release.
@@ -168,6 +201,11 @@ class AppUpdate {
       Abi.androidIA32 || Abi.androidRiscv64 => ['$android.apk'],
       Abi.iosArm64 => ['venera-v-ios-$version+$buildNumber.ipa'],
       Abi.macosArm64 || Abi.macosX64 => ['venera-v-$version+$buildNumber.dmg'],
+      Abi.windowsArm64 => [
+        portable
+            ? 'Venera-V-$version-windows-arm64.zip'
+            : 'Venera-V-$version-windows-arm64-installer.exe',
+      ],
       Abi.windowsX64 => [
         portable
             ? 'Venera-V-$version-windows.zip'
@@ -186,7 +224,13 @@ class AppUpdate {
     final abi = Abi.current();
     if (Platform.isWindows) {
       final installed = await isWindowsInstallerBuild();
-      return packageNames(abi, portable: !installed);
+      final names = packageNames(abi, portable: !installed);
+      final snapshot = _githubRelease ?? _cdnRelease;
+      if (abi == Abi.windowsArm64 && snapshot != null &&
+          selectAsset(snapshot, names) == null) {
+        return [];
+      }
+      return names;
     }
     if (Platform.isLinux) {
       final osRelease = File('/etc/os-release');
@@ -353,16 +397,58 @@ class AppUpdate {
     }
   }
 
+  // Recovery only has a version on disk. Race exact-version metadata
+  // under one deadline instead of paying a separate timeout per source.
   Future<({File file, String digest})?> verifiedCache(
     List<String> names,
   ) async {
     final client = _client();
+    final token = CancelToken();
     try {
-      final release = await releaseFor(
-        client,
-        CancelToken(),
-        packageNames: names,
-      );
+      var release = _githubRelease ?? _cdnRelease;
+      if (release == null) {
+        final urls = {
+          'https://api.github.com/repos/$_repository/releases/tags/v$version',
+          if (validMirror(mirrorBaseUrl)) '$mirrorBaseUrl/update.json',
+          if (validMirror(_metadataOrigin)) '$_metadataOrigin/update.json',
+          _releaseManifest,
+        };
+        final found = Completer<Map<String, dynamic>?>();
+        var remaining = urls.length;
+        Future<void> lookup(String url) async {
+          try {
+            final response = await client.get<String>(
+              url,
+              cancelToken: token,
+              options: Options(responseType: ResponseType.plain),
+            );
+            final data = jsonDecode(response.data ?? '');
+            if (data is Map<String, dynamic> && !found.isCompleted &&
+                selectAsset(data, names) != null) {
+              if (url.startsWith('https://api.github.com/')) {
+                _githubRelease = data;
+              } else {
+                _cdnRelease = data;
+              }
+              found.complete(data);
+            }
+          } on DioException {
+            // Other sources can still validate the package.
+          } on FormatException {
+            // Ignore a non-JSON mirror response.
+          } finally {
+            if (--remaining == 0 && !found.isCompleted) found.complete(null);
+          }
+        }
+        for (final url in urls) {
+          unawaited(lookup(url));
+        }
+        release = await found.future.timeout(
+          const Duration(seconds: 4), onTimeout: () => null,
+        );
+        token.cancel();
+        if (release == null) return null;
+      }
       final asset = selectAsset(release, names);
       if (asset == null) return null;
       final cached = File(

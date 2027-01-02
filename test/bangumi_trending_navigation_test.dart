@@ -269,13 +269,13 @@ void main() {
     final gesture = await tester.startGesture(
       tester.getCenter(find.byType(CustomScrollView)),
     );
-    // Pull incrementally below RefreshIndicator's arm distance (600 / 6 = 100).
+    // Pull incrementally toward the clamped release distance (600 / 4 = 150).
     await gesture.moveBy(const Offset(0, 30));
     await tester.pump();
     final first = tester.widget<LinearProgressIndicator>(
       find.byType(LinearProgressIndicator),
     );
-    expect(first.value, closeTo(0.3, 0.01));
+    expect(first.value, closeTo(0.2, 0.01));
     expect(
       tester.getRect(find.byType(LinearProgressIndicator)).width,
       tester.getRect(find.byType(BangumiTrendingPage)).width,
@@ -287,7 +287,12 @@ void main() {
       find.byType(LinearProgressIndicator),
     );
     expect(second.value, greaterThan(first.value!));
-    expect(second.value, closeTo(0.6, 0.01));
+    expect(second.value, closeTo(0.4, 0.01));
+    await gesture.moveBy(const Offset(0, 60));
+    await tester.pump();
+    expect(tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    ).value, closeTo(0.8, 0.01));
 
     await gesture.up();
     await tester.pumpAndSettle();

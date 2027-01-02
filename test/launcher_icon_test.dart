@@ -129,6 +129,35 @@ void main() {
     await fromNull.initialize();
     expect(fromNull.current, LauncherIcon.wovenPolar);
   });
+  test('iOS picker checks actual selection without triggering a change', () async {
+    File('${dir.path}/launcher-icon.txt').writeAsStringSync('polar');
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      calls.add(call);
+      return 'dawn';
+    });
+    final icons = LauncherIcons(isIOS: true);
+    await icons.initialize();
+    expect(icons.current, LauncherIcon.polar);
+    await icons.confirmSelection();
+    expect(File('${dir.path}/launcher-icon.txt').readAsStringSync(), 'dawn');
+    expect(icons.current, LauncherIcon.dawn);
+    expect(calls.map((call) => call.method), ['current', 'current']);
+  });
+
+  test('iOS can reapply an unconfirmed saved icon once', () async {
+    File('${dir.path}/launcher-icon.txt').writeAsStringSync('polar');
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      calls.add(call);
+      return call.method == 'current' ? 'dawn' : null;
+    });
+    final icons = LauncherIcons(isIOS: true);
+    await icons.initialize();
+    await icons.select(LauncherIcon.polar);
+    await icons.select(LauncherIcon.polar);
+    expect(calls.map((c) => c.method), ['current', 'select']);
+    expect(calls.last.arguments, 'polar');
+  });
+
   test('iOS backfills local file from non-default native icon', () async {
     messenger.setMockMethodCallHandler(launcher, (call) async {
       if (call.method == 'current') return 'polar';

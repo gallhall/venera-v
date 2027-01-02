@@ -53,12 +53,6 @@ class _ExploreSettingsState extends State<ExploreSettings> {
                 builder: setSearchSourcesWidget,
               ),
               _SwitchSetting(
-                item: _Item.smartSortSearchSources,
-                subtitle:
-                    'Automatically order search sources by measured speed'.tl,
-                settingKey: 'smartSortSearchSources',
-              ),
-              _SwitchSetting(
                 item: _Item.showFavoriteStatusOnComicTile,
                 settingKey: "showFavoriteStatusOnTile",
               ),

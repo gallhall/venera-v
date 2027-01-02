@@ -658,7 +658,7 @@ packages:
     source: hosted
     version: "2.9.2"
   image:
-    dependency: transitive
+    dependency: "direct main"
     description:
       name: image
       sha256: f9881ff4998044947ec38d098bc7c8316ae1186fa786eddffdb867b9bc94dfce
@@ -798,15 +798,6 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "0.1.6"
-  lodepng_flutter:
-    dependency: "direct main"
-    description:
-      path: "."
-      ref: ac7d05dde32e8d728102a9ff66e6b55f05d94ba1
-      resolved-ref: ac7d05dde32e8d728102a9ff66e6b55f05d94ba1
-      url: "https://github.com/venera-app/lodepng_flutter"
-    source: git
-    version: "0.0.1"
   logging:
     dependency: transitive
     description:

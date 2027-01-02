@@ -304,7 +304,19 @@ jobs:
           path: build/app/outputs/apk/release
   Build_Windows:
     if: github.event_name == 'push' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'windows'))
-    runs-on: windows-latest
+    # Keep manual smoke runs strict. A failed ARM job publishes neither package.
+    continue-on-error: ${{ github.event_name == 'release' && matrix.arch == 'arm64' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            arch: x64
+            script: windows/build.py
+          - runner: windows-11-arm
+            arch: arm64
+            script: windows/build_arm64.py
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@v6
       - name: Set version from the release tag
@@ -317,19 +329,45 @@ jobs:
           DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
           DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
         run: python3 .github/scripts/dart_defines.py || python .github/scripts/dart_defines.py
-      - name: Install Inno Setup
-        run: choco install innosetup --no-progress
+      - name: Install Inno Setup 7.1.1
+        shell: pwsh
+        run: |
+          $file = Join-Path $env:RUNNER_TEMP 'innosetup-7.1.1-x64.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile $file
+          if ((Get-FileHash $file -Algorithm SHA256).Hash -ne '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0') { throw 'Unexpected Inno Setup digest' }
+          $dir = Join-Path $env:RUNNER_TEMP 'InnoSetup'
+          $setup = Start-Process -FilePath $file -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dir`"" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Inno Setup failed ($($setup.ExitCode))" }
+          "ISCC=$dir\ISCC.exe" >> $env:GITHUB_ENV
       - uses: ./.github/actions/rhttp-cache
       - uses: subosito/flutter-action@v2
+        if: matrix.arch == 'x64'
         with:
           channel: "stable"
           flutter-version-file: pubspec.yaml
           architecture: x64
+      - name: Bootstrap Flutter with native ARM64 Dart
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          # The shared 3.41.4 engine lacks Windows ARM64 Dart and AOT artifacts.
+          $version = '3.44.0'
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter-arm64'
+          git clone --depth 1 --branch $version https://github.com/flutter/flutter.git $sdk
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$sdk\bin\flutter.bat" --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "$sdk\bin" >> $env:GITHUB_PATH
       - name: build
         env:
           CL: /MP2
-        run: python windows/build.py
+        run: python ${{ matrix.script }}
+      - name: Smoke test installed and portable Flutter apps
+        shell: pwsh
+        timeout-minutes: 6
+        run: ./.github/scripts/windows_smoke.ps1 -Arch ${{ matrix.arch }}
       - uses: actions/upload-artifact@v7
+        if: matrix.arch == 'x64'
         with:
           name: windows_warnings
           path: ${{ runner.temp }}/windows-warnings.txt
@@ -337,8 +375,11 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           compression-level: 0
-          name: windows_build
-          path: build/windows/Venera-*
+          name: windows_build_${{ matrix.arch }}
+          path: |
+            build/windows/Venera-V-*-windows*-installer.exe
+            build/windows/Venera-V-*-windows*.zip
+          if-no-files-found: error
   Build_Linux:
     if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'release' || inputs.targets == 'all' || inputs.targets == 'linux'
     runs-on: ubuntu-22.04
@@ -479,7 +520,8 @@ jobs:
           path: outputs
       - uses: actions/download-artifact@v4
         with:
-          name: windows_build
+          pattern: windows_build_*
+          merge-multiple: true
           path: outputs
       - uses: actions/download-artifact@v4
         with:

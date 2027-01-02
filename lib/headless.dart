@@ -107,24 +107,12 @@ Future<void> runHeadlessMode(List<String> args) async {
                 }
               };
               try {
-                if (await batch.update(source)) {
-                  updated++;
-                  cliPrint({
-                    'status': 'running',
-                    'message': 'Progress',
-                    'data': data,
-                  });
-                } else {
-                  errors++;
-                  cliPrint({
-                    'status': 'running',
-                    'message': 'ProgressError',
-                    'data': {
-                      ...data,
-                      'error': 'Source update skipped or failed.',
-                    },
-                  });
-                }
+                if (await batch.update(source)) updated++;
+                cliPrint({
+                  'status': 'running',
+                  'message': 'Progress',
+                  'data': data,
+                });
               } catch (e) {
                 errors++;
                 cliPrint({
@@ -138,15 +126,16 @@ Future<void> runHeadlessMode(List<String> args) async {
               }
             }
           }
-          final success = errors == 0 && check.failed.isEmpty;
+          final success = errors == 0 && check.failed.isEmpty && current == total;
           cliPrint({
             'status': success ? 'success' : 'error',
             'message': success
-                ? 'All scripts updated.'
+                ? (updated == total ? 'All scripts updated.' : 'Some scripts were already current.')
                 : 'Some source checks or updates failed.',
             'data': {
               'total': total,
               'updated': updated,
+              'unchanged': current - updated - errors,
               'errors': errors,
             }
           });

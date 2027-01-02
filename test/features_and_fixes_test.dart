@@ -130,7 +130,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(AppTranslation.init);
 
-  test('source speed registry sorts succeeded fastest first and supports smart sort', () async {
+  test('source speed measurements preserve configured order', () async {
     final dir = Directory.systemTemp.createTempSync('speed-registry-');
     App.dataPath = App.cachePath = dir.path;
     final snapshot = appdata.backupSettingsSnapshot();
@@ -163,7 +163,6 @@ void main() {
     });
 
     appdata.settings['searchSources'] = ['slow', 'broken', 'untested', 'fast'];
-    appdata.settings['smartSortSearchSources'] = false;
     expect(
       ComicSource.configuredSearchSources().map((s) => s.key),
       ['slow', 'broken', 'untested', 'fast'],
@@ -174,10 +173,10 @@ void main() {
       ..record('fast', elapsedMs: 120, ok: true)
       ..record('broken', elapsedMs: 50, ok: false);
 
-    appdata.settings['smartSortSearchSources'] = true;
+    // Search source order stays configured even after speed samples are recorded.
     expect(
       ComicSource.configuredSearchSources().map((s) => s.key),
-      ['fast', 'slow', 'untested', 'broken'],
+      ['slow', 'broken', 'untested', 'fast'],
     );
   });
 

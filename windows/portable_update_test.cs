@@ -86,6 +86,9 @@ class PortableTests {
             TestInstall("locked", true, false, true);
             Directory.CreateDirectory(@"conflict\Venera-V-3.6.6-windows");
             Directory.CreateDirectory(@"conflict\Venera-V-3.6.7-windows");
+            var arm = Directory.CreateDirectory(@"arm\Venera-V-3.6.6-windows-arm64");
+            Assert(PortableUpdate.Destination(arm.FullName, "3.6.7") ==
+                   Path.Combine(arm.Parent.FullName, "Venera-V-3.6.7-windows-arm64"), "ARM64 folder");
             ExpectFailure(() => PortableUpdate.Destination(Path.GetFullPath(@"conflict\Venera-V-3.6.6-windows"), "3.6.7"));
             var links = Directory.CreateDirectory("links").FullName;
             var linkFile = Path.Combine(Directory.CreateDirectory(Path.Combine(links, "Venera")).FullName, "test.lnk");

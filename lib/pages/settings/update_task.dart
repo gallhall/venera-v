@@ -89,10 +89,16 @@ class AppUpdateController extends ChangeNotifier {
     }
   }
 
+  int _recoveryGeneration = 0;
+
+  void invalidateRecovery() => _recoveryGeneration++;
+
   /// Never execute a path or digest read from local task preferences.
   /// Resolve the device package again and verify against release metadata.
-  Future<void> recover() async {
-    if (!App.isInitialized || update != null) return;
+  Future<void> recover({AppUpdate? latest, bool Function()? obsolete}) async {
+    final generation = ++_recoveryGeneration;
+    bool stale() => generation != _recoveryGeneration || obsolete?.call() == true;
+    if (!App.isInitialized || update != null || stale()) return;
     try {
       if (!_pending.existsSync()) return;
       final data = jsonDecode(_pending.readAsStringSync());
@@ -101,12 +107,18 @@ class AppUpdateController extends ChangeNotifier {
           !RegExp(r'^\d+\.\d+\.\d+\+\d+$').hasMatch(value)) {
         return;
       }
-      final release = AppUpdate.fromPubspec('version: $value', App.version);
-      if (release == null) {
+      final pending = AppUpdate.fromPubspec('version: $value', App.version);
+      if (pending == null) {
         _remember();
         return;
       }
+      final superseded = latest != null &&
+          compareVersion(latest.version, pending.version) &&
+          (await latest.devicePackages()).isNotEmpty;
+      if (stale() || update != null) return;
+      final release = latest?.version == pending.version ? latest! : pending;
       final names = await release.devicePackages();
+      if (stale() || update != null) return;
       if (!names.any(
         (name) => File('${App.cachePath}/app_updates/$name').existsSync(),
       )) {
@@ -114,7 +126,8 @@ class AppUpdateController extends ChangeNotifier {
         return;
       }
       final cached = await release.verifiedCache(names);
-      if (_clearingPackages ||
+      if (stale() ||
+          _clearingPackages ||
           update != null ||
           cached == null ||
           !cached.file.existsSync()) {
@@ -124,7 +137,7 @@ class AppUpdateController extends ChangeNotifier {
       packages = names;
       file = cached.file;
       digest = cached.digest;
-      _needsOffer = data['needsOffer'] == true;
+      _needsOffer = !superseded && data['needsOffer'] == true;
       notifyListeners();
       if (_needsOffer) unawaited(_offerInstall(release));
     } catch (e, s) {
@@ -174,7 +187,26 @@ class AppUpdateController extends ChangeNotifier {
     unawaited(_notifyAndroid());
   }
 
+  // Keep the previously verified task on disk until its replacement succeeds.
+  ({AppUpdate release, List<String> names, File file, String? digest})? _fallback;
+
+  void _restoreFallback() {
+    final old = _fallback;
+    _fallback = null;
+    if (old == null || !old.file.existsSync()) return;
+    final failedVersion = update?.version;
+    update = old.release;
+    packages = old.names;
+    file = old.file;
+    digest = old.digest;
+    if (message != null && failedVersion != null) {
+      message = 'Could not download v@new. The verified v@old package is still available.'
+          .tlParams({'new': failedVersion, 'old': old.release.version});
+    }
+  }
+
   void clear() {
+    invalidateRecovery();
     if (installing) return;
     if (identical(this, updateTask)) {
       UpdateSession.pendingOffer = null;
@@ -187,13 +219,22 @@ class AppUpdateController extends ChangeNotifier {
     digest = null;
     message = null;
     update = null;
+    _restoreFallback();
     _remember();
     unawaited(_notifyAndroid());
     notifyListeners();
   }
 
   Future<void> start(AppUpdate release, List<String> names) async {
-    if (_clearingPackages || running || installing || ready) return;
+    invalidateRecovery();
+    if (_clearingPackages || running || installing) return;
+    if (ready) {
+      if (names.isEmpty || !compareVersion(release.version, update!.version)) {
+        return;
+      }
+      _fallback = (release: update!, names: packages, file: file!, digest: digest);
+      file = null;
+    }
     update = release;
     packages = names;
     final token = _download = CancelToken();
@@ -217,6 +258,10 @@ class AppUpdateController extends ChangeNotifier {
         },
       );
       if (!current()) return;
+      if (_fallback != null && result != null &&
+          (digest == null || !result.existsSync())) {
+        throw StateError('Missing verified replacement package');
+      }
       file = result;
       if (result == null) {
         message = 'An update package is unavailable for this device.'.tl;
@@ -229,6 +274,11 @@ class AppUpdateController extends ChangeNotifier {
       if (current()) {
         _download = null;
         _needsOffer = ready && !_showingUpdateDialog;
+        if (ready) {
+          _fallback = null;
+        } else {
+          _restoreFallback();
+        }
         _remember();
         unawaited(_notifyAndroid());
         notifyListeners();

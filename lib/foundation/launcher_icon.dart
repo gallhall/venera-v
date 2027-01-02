@@ -45,6 +45,7 @@ class LauncherIcons extends ChangeNotifier {
   LauncherIcon _current = LauncherIcon.dawn;
   LauncherIcon get current => _current;
   bool _busy = false;
+  bool _unconfirmed = false;
   bool get busy => _busy;
 
   File get _file => File('${App.dataPath}/launcher-icon.txt');
@@ -95,6 +96,8 @@ class LauncherIcons extends ChangeNotifier {
         }
         final native = _parse(raw);
         if (_ios) {
+          _unconfirmed = native == null ||
+              (native == LauncherIcon.dawn && saved != null && saved != native);
           if (native != null && native != LauncherIcon.dawn) {
             icon = native;
             if (saved != native) await _tryWriteSaved(native);
@@ -127,6 +130,28 @@ class LauncherIcons extends ChangeNotifier {
     }
   }
 
+  // Query again after cold launch, when the picker is actually opened.
+  // Never invoke the system icon change dialog just to reconcile state.
+  Future<void> confirmSelection() async {
+    if (!_ios || !_unconfirmed || _busy) return;
+    try {
+      final native = _parse(await _channel.invokeMethod<String>('current'));
+      if (native == null || !_unconfirmed || _busy) return;
+      _unconfirmed = false;
+      _current = native;
+      _busy = true;
+      notifyListeners();
+      try {
+        await _tryWriteSaved(native);
+      } finally {
+        _busy = false;
+        notifyListeners();
+      }
+    } catch (error) {
+      Log.warning('Launcher icon', 'Could not confirm icon: $error');
+    }
+  }
+
   Future<void> _apply(LauncherIcon icon) async {
     if (_mobile) {
       await _channel.invokeMethod<void>('select', icon.name.toLowerCase());
@@ -141,11 +166,12 @@ class LauncherIcons extends ChangeNotifier {
   }
 
   Future<void> select(LauncherIcon icon) async {
-    if (_busy || icon == _current) return;
+    if (_busy || (icon == _current && !_unconfirmed)) return;
     _busy = true;
     notifyListeners();
     try {
       await _apply(icon);
+      _unconfirmed = false;
       if (_desktop) {
         await _writeSaved(icon);
       } else if (_ios) {

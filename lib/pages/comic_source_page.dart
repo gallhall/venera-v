@@ -346,7 +346,12 @@ class _BodyState extends State<_Body> {
       barrierDismissible: false,
     );
     try {
-      await SourceInstallation.update(source, cancelToken: token);
+      if (!await SourceInstallation.update(source, cancelToken: token)) {
+        if (mounted && !token.isCancelled) {
+          context.showMessage(message: 'No updates found'.tl);
+        }
+        return;
+      }
       if (mounted) App.forceRebuild();
     } catch (error) {
       if (mounted && !token.isCancelled) {
@@ -609,11 +614,13 @@ class _ComicSourceListState extends State<_ComicSourceList> {
     final installed = ComicSource.find(item['key'] as String);
     final url = SourceInstallation.repositorySourceUrl(repoUrl, item);
     if (installed != null) {
-      await SourceInstallation.update(
+      if (!await SourceInstallation.update(
         installed,
         repositoryUrl: repoUrl,
         repositoryEntry: item,
-      );
+      )) {
+        throw const SourceUnchanged();
+      }
       App.forceRebuild();
       return;
     }

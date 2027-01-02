@@ -151,13 +151,19 @@ class _AboutSettingsState extends State<AboutSettings> {
 }
 
 bool _showingUpdateDialog = false;
+int _checkGeneration = 0;
 
 Future<void> checkUpdateUi([
   bool showMessageIfNoUpdate = true,
   bool delay = false,
 ]) async {
-  final cached = updateTask.update;
+  final generation = ++_checkGeneration;
+  updateTask.invalidateRecovery();
+  bool obsolete() => generation != _checkGeneration;
+  if (showMessageIfNoUpdate) UpdateSession.pendingOffer = null;
+  var cached = updateTask.update;
   bool changed() =>
+      obsolete() ||
       updateTask.update != cached ||
       updateTask.installing ||
       updateTask.running ||
@@ -167,7 +173,16 @@ Future<void> checkUpdateUi([
       if (showMessageIfNoUpdate) await showUpdateStatus();
       return;
     }
+    final pause = delay
+        ? Future<void>.delayed(const Duration(seconds: 2))
+        : null;
     final update = await AppUpdate.check(manual: showMessageIfNoUpdate);
+    if (changed()) return;
+    if (cached == null) {
+      await updateTask.recover(latest: update, obsolete: obsolete);
+      if (obsolete()) return;
+      if (updateTask.ready) cached = updateTask.update;
+    }
     if (changed()) return;
     if (cached != null &&
         (update == null || !compareVersion(update.version, cached.version))) {
@@ -180,17 +195,31 @@ Future<void> checkUpdateUi([
       }
       return;
     }
-    if (delay) await Future<void>.delayed(const Duration(seconds: 2));
+    if (pause != null) await pause;
     if (_showingUpdateDialog || changed()) return;
     final packages = await update.devicePackages();
     if (_showingUpdateDialog || changed()) return;
     if (cached != null) {
-      if (packages.isEmpty) return;
-      updateTask.clear();
+      if (packages.isEmpty) {
+        App.rootNavigatorKey.currentContext?.showMessage(
+          message: 'An update package is unavailable for this device.'.tl,
+        );
+        return;
+      }
+      if (!updateTask.ready) updateTask.clear();
     }
     await _presentRelease(update, packages, automatic: !showMessageIfNoUpdate);
   } catch (e, s) {
+    if (obsolete()) return;
     Log.error('Check Update', e, s);
+    if (cached == null) {
+      await updateTask.recover(obsolete: obsolete);
+      if (obsolete()) return;
+      if (showMessageIfNoUpdate && updateTask.ready) {
+        await showUpdateStatus();
+        return;
+      }
+    }
     if (showMessageIfNoUpdate && cached != null && !changed()) {
       await showUpdateStatus();
     }
@@ -207,7 +236,12 @@ Future<void> _presentRelease(
   List<String> packages, {
   required bool automatic,
 }) async {
-  if (_showingUpdateDialog || updateTask.update != null) return;
+  final current = updateTask.update;
+  if (_showingUpdateDialog || updateTask.installing || updateTask.running ||
+      (current != null &&
+          (!updateTask.ready || !compareVersion(update.version, current.version)))) {
+    return;
+  }
   if (automatic && !UpdateSession.canPrompt) {
     UpdateSession.pendingOffer = () =>
         _presentRelease(update, packages, automatic: true);
@@ -273,7 +307,11 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
       return;
     }
     setState(() => _busy = true);
-    updateTask._change(() => updateTask.installing = true);
+    updateTask._change(() {
+      updateTask.installing = true;
+      updateTask.message = null;
+    });
+    _message = null;
     try {
       final digest = updateTask.digest;
       if (digest == null ||

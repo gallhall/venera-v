@@ -1,10 +1,9 @@
-import 'dart:ffi';
 import 'dart:isolate';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:flutter_qjs/flutter_qjs.dart';
-import 'package:lodepng_flutter/lodepng_flutter.dart' as lodepng;
+import 'package:image/image.dart' as img;
 
 class Image {
   final Uint32List _data;
@@ -166,13 +165,15 @@ class Image {
   }
 
   Uint8List encodePng() {
-    var data = lodepng.encodePngToPointer(lodepng.Image(
-      _data.buffer.asUint8List(),
-      width,
-      height,
-    ));
-    return Pointer<Uint8>.fromAddress(data.address).asTypedList(data.length,
-        finalizer: lodepng.ByteBuffer.finalizer);
+    final pixels = img.Image.fromBytes(
+      width: width,
+      height: height,
+      bytes: _data.buffer,
+      bytesOffset: _data.offsetInBytes,
+      numChannels: 4,
+      order: img.ChannelOrder.rgba,
+    );
+    return img.encodePng(pixels, level: 3);
   }
 }
 
@@ -315,8 +316,7 @@ Future<Uint8List> modifyImageWithScript(Uint8List data, String script) async {
         func();
       ''');
       var newImage = jsEngine.images[res];
-      var data = newImage!.encodePng();
-      return Uint8List.fromList(data);
+      return newImage!.encodePng();
     });
   } finally {
     _tasksCount--;

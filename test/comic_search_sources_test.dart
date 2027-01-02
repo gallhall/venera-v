@@ -68,7 +68,14 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     await AppTranslation.init();
-    expect(appdata.settings['showSearchSourceSpeed'], isFalse);
+  });
+
+  test('restoring an older backup ignores retired speed preferences', () {
+    final restored = appdata.prepareBackupSettings({
+      'settings': {'smartSortSearchSources': true, 'showSearchSourceSpeed': true},
+    });
+    expect(restored['settings'], isNot(contains('smartSortSearchSources')));
+    expect(restored['settings'], isNot(contains('showSearchSourceSpeed')));
   });
 
   const configured = [
@@ -89,8 +96,6 @@ void main() {
     );
     appdata.settings['language'] = 'en-US';
     appdata.settings['searchSourceOrder'] = [];
-    appdata.settings['showSearchSourceSpeed'] = true;
-    appdata.settings['smartSortSearchSources'] = false;
     SourceSpeedRegistry().clear();
     appdata.settings['searchSources'] = [...configured];
     appdata.settings['disabledComicSources'] = ['disabled-comic'];
@@ -222,7 +227,7 @@ void main() {
     ]);
   });
 
-  testWidgets('hidden latency leaves sorting and management results intact', (
+  testWidgets('search speed test shows latency only for the current session', (
     tester,
   ) async {
     await tester.runAsync(() async {
@@ -230,27 +235,51 @@ void main() {
       SourceSpeedRegistry().record('comic-b', elapsedMs: 10, ok: false);
       await appdata.pendingImplicitWrites;
     });
-    appdata.settings['smartSortSearchSources'] = true;
-    await tester.pumpWidget(const MaterialApp(home: SearchPage()));
-    expect(find.text('comic-a · 123ms'), findsOneWidget);
-    expect(find.text('comic-b · Failed'), findsOneWidget);
-    final toggle = find.text('Show speed test results');
-    await tester.ensureVisible(toggle);
-    await tester.runAsync(() async {
-      await tester.tap(toggle);
-      await appdata.withDataWriteLock(() async {});
-    });
-    await tester.pumpAndSettle();
-    expect(find.text('comic-a'), findsOneWidget);
-    expect(find.text('comic-b'), findsOneWidget);
-    expect(appdata.settings['smartSortSearchSources'], isTrue);
-    expect(ComicSource.configuredSearchSources().first.key, 'comic-a');
     await tester.pumpWidget(MaterialApp(home: setSearchSourcesWidget()));
     expect(find.text('123 ms'), findsOneWidget);
     expect(find.text('Failed'), findsOneWidget);
     expect(find.text('anime-a'), findsOneWidget);
     await tester.pumpWidget(const MaterialApp(home: SearchPage()));
+    expect(find.text('Smart sort by speed'), findsNothing);
+    expect(find.text('Show speed test results'), findsNothing);
+    // Persisted results do not show up when entering search.
     expect(find.text('comic-a'), findsOneWidget);
+    expect(find.text('comic-b'), findsOneWidget);
+    expect(find.text('comic-a · 123ms'), findsNothing);
+    expect(find.text('comic-b · Failed'), findsNothing);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.byType(AppSpeedTestButton));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await appdata.pendingImplicitWrites;
+    });
+    await tester.pumpAndSettle();
+    // Measured latencies show inline during this session without reordering.
+    final chips = tester
+        .widgetList<ChoiceChip>(find.byType(ChoiceChip))
+        .toList();
+    expect(chips.map((c) => (c.label as Text).data), [
+      startsWith('comic-b · '),
+      startsWith('comic-a · '),
+    ]);
+    expect(ComicSource.configuredSearchSources().map((s) => s.key), [
+      'comic-b',
+      'comic-a',
+    ]);
+
+    // Management page keeps showing recorded latencies and uses "Speed test".
+    await tester.pumpWidget(MaterialApp(home: setSearchSourcesWidget()));
+    expect(find.byType(AppSpeedTestButton), findsOneWidget);
+    expect(find.text('Speed test'), findsOneWidget);
+    expect(find.text('Speed test & sort'), findsNothing);
+    expect(find.byTooltip('Speed test & sort'), findsNothing);
+
+    // Re-entering search clears the displayed session latencies.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const MaterialApp(home: SearchPage()));
+    expect(find.text('comic-a'), findsOneWidget);
+    expect(find.text('comic-b'), findsOneWidget);
+    expect(find.textContaining(' · '), findsNothing);
   });
 
   testWidgets('network favorites keep hidden positions and use switch rows', (
@@ -259,7 +288,7 @@ void main() {
     appdata.settings['favorites'] = ['comic-b', 'comic-a'];
     await tester.pumpWidget(MaterialApp(home: setFavoritesPagesWidget()));
     expect(find.byType(AppLayoutEditor), findsOneWidget);
-    expect(find.byTooltip('Speed test & sort'), findsNothing);
+    expect(find.byTooltip('Speed test'), findsNothing);
     await tester.runAsync(() async {
       await tester.tap(find.text('comic-b'));
       await appdata.withDataWriteLock(() async {});

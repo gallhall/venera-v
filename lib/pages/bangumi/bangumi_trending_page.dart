@@ -70,7 +70,7 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
   );
 
   double _dragOffset = 0;
-  // Matches RefreshIndicator's arm distance: 0.25 / 1.5 of viewport height.
+  // On clamping platforms, armed alone does not guarantee a refresh.
   double _pullThreshold = 100;
   double _pullProgress = 0;
   RefreshIndicatorStatus? _pullStatus;
@@ -83,6 +83,7 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
       case RefreshIndicatorStatus.drag:
         break;
       case RefreshIndicatorStatus.armed:
+        break;
       case RefreshIndicatorStatus.snap:
         _pullProgress = 1;
       case RefreshIndicatorStatus.refresh:
@@ -126,7 +127,7 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
       return false;
     }
     if (metrics.viewportDimension > 0) {
-      _pullThreshold = metrics.viewportDimension * (0.25 / 1.5);
+      _pullThreshold = metrics.viewportDimension * 0.25;
     }
     if (_pullStatus != RefreshIndicatorStatus.drag &&
         _pullStatus != RefreshIndicatorStatus.armed) {
@@ -158,12 +159,9 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
       }
       return false;
     }
-    _dragOffset = (_dragOffset + delta).clamp(0.0, _pullThreshold * 1.5);
+    _dragOffset = (_dragOffset + delta).clamp(0.0, _pullThreshold);
     final next =
-        _pullStatus == RefreshIndicatorStatus.armed ||
-            _pullStatus == RefreshIndicatorStatus.snap
-        ? 1.0
-        : (_dragOffset / _pullThreshold).clamp(0.0, 1.0);
+        (_dragOffset / _pullThreshold).clamp(0.0, 1.0);
     if ((next - _pullProgress).abs() > 0.001 ||
         (next == 0 && _pullProgress != 0) ||
         (next == 1 && _pullProgress != 1)) {
@@ -187,7 +185,6 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
         (initialLoading && !reduced);
     final dragging =
         !_feed.refreshing &&
-        _pullStatus != RefreshIndicatorStatus.armed &&
         _pullStatus != RefreshIndicatorStatus.snap;
     return RefreshIndicator.noSpinner(
       onRefresh: refresh,

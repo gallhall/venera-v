@@ -300,9 +300,9 @@ int? _mapReadKey(
     }
     return (mappedNumber: candidate, label: label);
   }
-  // Chapters not loaded yet: only trust direct mapping when the source uses a
-  // simple flat episode numbering (no group) or matches a known Bangumi episode
-  // number after applying offset.
+  // Grouped history uses an index local to its group. Even a valid
+  // Bangumi number cannot prove which group an episode belongs to.
+  if (group != null) return (mappedNumber: null, label: null);
   final candidate = ep + offset;
   if (candidate < 1) return (mappedNumber: null, label: null);
   if (bangumiEpisodes.isNotEmpty &&

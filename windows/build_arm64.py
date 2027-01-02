@@ -1,43 +1,19 @@
-import platform
 import subprocess
-import os
-import httpx
+from pathlib import Path
 
-file = open('pubspec.yaml', 'r')
-content = file.read()
-file.close()
+from installer import package_windows
 
-subprocess.run(["flutter", "build", "windows"], shell=True)
+# Flutter chooses the target from Dart's ABI, not the Python process.
+sdk = subprocess.check_output(["dart", "--version"], shell=True, text=True,
+                              stderr=subprocess.STDOUT)
+if "windows_arm64" not in sdk.lower():
+    raise SystemExit("Build on Windows ARM64 with the native ARM64 Flutter SDK.")
 
-if os.path.exists("build/app-windows.zip"):
-    os.remove("build/app-windows.zip")
+command = ["flutter", "build", "windows"]
+if Path("dart_defines.json").is_file():
+    command.append("--dart-define-from-file=dart_defines.json")
+subprocess.run(command, shell=True, check=True)
 
-version = str.split(str.split(content, 'version: ')[1], '+')[0]
+version = Path("pubspec.yaml").read_text(encoding="utf8").split("version: ")[1].split("+")[0]
 
-subprocess.run(["tar", "-a", "-c", "-f", f"build/windows/Venera-V-{version}-windows-arm64.zip", "-C", "build/windows/x64/runner/Release", "*"]
-               , shell=True)
-
-issPath = "windows/build_arm64.iss"
-
-issContent = ""
-file = open(issPath, 'r')
-issContent = file.read()
-newContent = issContent
-newContent = newContent.replace("{{version}}", version)
-newContent = newContent.replace("{{root_path}}", os.getcwd())
-file.close()
-file = open(issPath, 'w')
-file.write(newContent)
-file.close()
-
-if not os.path.exists("windows/ChineseSimplified.isl"):
-    # download ChineseSimplified.isl
-    url = "https://cdn.jsdelivr.net/gh/kira-96/Inno-Setup-Chinese-Simplified-Translation@latest/ChineseSimplified.isl"
-    response = httpx.get(url)
-    with open('windows/ChineseSimplified.isl', 'wb') as file:
-        file.write(response.content)
-
-subprocess.run(["iscc", issPath], shell=True)
-
-with open(issPath, 'w') as file:
-    file.write(issContent)
+package_windows(version, "arm64")

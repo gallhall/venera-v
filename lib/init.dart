@@ -158,11 +158,8 @@ void _checkOldConfigs() {
 void checkUpdates() {
   final now = DateTime.now().millisecondsSinceEpoch;
   final checks = startupUpdateChecks(now);
-  unawaited(
-    updateTask.recover().then((_) {
-      if (checks.app) return checkUpdateUi(false, true);
-    }),
-  );
+  // Resolve the latest snapshot once and share it with pending recovery.
+  unawaited(checks.app ? checkUpdateUi(false, true) : updateTask.recover());
   if (checks.sources) {
     appdata.implicitData['lastCheckUpdate'] = now;
     appdata.writeImplicitData();

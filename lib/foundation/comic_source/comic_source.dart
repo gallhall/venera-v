@@ -12,7 +12,6 @@ import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'source_enablement.dart';
 import 'source_script.dart';
-import 'source_speed.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/foundation/res.dart';
@@ -248,9 +247,6 @@ class ComicSource {
       for (final key in configured)
         if (searchable[key] case final source?) source,
     ];
-    if (appdata.settings['smartSortSearchSources'] == true) {
-      return SourceSpeedRegistry().sortBySpeed(list, (s) => s.key);
-    }
     return list;
   }
 

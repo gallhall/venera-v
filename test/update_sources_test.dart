@@ -13,7 +13,8 @@ Map<String, dynamic> release(String version, [String body = 'notes']) {
   final build = version.replaceAll('.', '');
   final app = AppUpdate.fromPubspec('version: $version+$build', '0.0.0')!;
   final names = {
-    for (final abi in Abi.values) ...app.packageNames(abi),
+    for (final abi in Abi.values)
+      if (abi != Abi.windowsArm64) ...app.packageNames(abi),
     ...app.packageNames(Abi.windowsX64, portable: true),
     ...app.packageNames(Abi.linuxX64, arch: true),
   };
@@ -100,6 +101,23 @@ void main() {
     },
   );
 
+  test('validated same-version ARM64 assets fill mirror gaps', () async {
+    final origin = release('3.7.0');
+    const file = 'Venera-V-3.7.0-windows-arm64-installer.exe';
+    origin['assets'].add({
+      ...origin['assets'][0] as Map<String, dynamic>,
+      'name': file,
+      'browser_download_url':
+          'https://github.com/gallhall/venera-v/releases/download/v3.7.0/$file',
+    });
+    responses = {'mirror.example': release('3.7.0', 'mirror'), github: origin};
+    final result = (await check())!;
+    final snapshot = await result.releaseFor(client, CancelToken());
+    expect(result.releaseNotes(snapshot), 'mirror');
+    expect(result.selectAsset(snapshot, [file])?.name, file);
+    expect(requests, hasLength(3));
+  });
+
   test(
     'mirror wins ties and an unresponsive endpoint cannot block it',
     () async {
@@ -173,4 +191,76 @@ void main() {
       }
     },
   );
+
+  for (final manual in [false, true]) {
+    for (final fast in ['3.6.9', '3.7.0']) {
+      test(
+        'slow API beats agreeing caches at $fast (manual=$manual)',
+        () async {
+          final delayed = Dio();
+          addTearDown(() => delayed.close(force: true));
+          delayed.interceptors.add(
+            InterceptorsWrapper(
+              onRequest: (req, handler) async {
+                final api = req.uri.host == github;
+                if (api) {
+                  await Future<void>.delayed(Duration(milliseconds: fast == '3.7.0' ? 1700 : 100));
+                }
+                handler.resolve(
+                  Response(
+                    requestOptions: req,
+                    data: jsonEncode(release(api ? '3.7.1' : fast)),
+                    statusCode: 200,
+                  ),
+                );
+              },
+            ),
+          );
+          final result = await AppUpdate.checkSources(
+            delayed,
+            '3.6.9',
+            mirror: mirror,
+            manual: manual,
+          );
+          expect(result?.version, '3.7.1');
+        },
+      );
+    }
+  }
+
+  test('confirmed upgrade cancels stalled secondary sources at deadline', () async {
+    responses = {
+      github: release('3.7.1'),
+      releaseHost: 'timeout',
+      'mirror.example': 'timeout',
+    };
+    final result = await AppUpdate.checkSources(
+      client, '3.6.9', mirror: mirror, timeout: const Duration(milliseconds: 400),
+    ).timeout(const Duration(seconds: 2));
+    expect(result?.version, '3.7.1');
+    expect(requests.where((r) => r.cancelToken!.isCancelled), hasLength(2));
+  });
+
+  test('a verified mirror upgrade bounds the wait for both GitHub hosts', () async {
+    responses = {
+      github: 'timeout',
+      releaseHost: 'timeout',
+      'mirror.example': release('3.7.1'),
+    };
+    final result = await AppUpdate.checkSources(
+      client, '3.6.9', mirror: mirror, timeout: const Duration(milliseconds: 400),
+    ).timeout(const Duration(seconds: 3));
+    expect(result?.version, '3.7.1');
+    expect(requests.where((r) => r.cancelToken!.isCancelled), hasLength(2));
+  });
+
+  test('a lone current mirror is usable after both origins time out', () async {
+    responses = {
+      'mirror.example': release('3.6.9'),
+      github: 'timeout',
+      releaseHost: 'timeout',
+    };
+    expect(await check(), isNull);
+    expect(requests.where((r) => r.cancelToken!.isCancelled), hasLength(2));
+  });
 }
