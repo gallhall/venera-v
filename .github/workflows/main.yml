@@ -47,6 +47,8 @@ on:
         default: true
   pull_request:
     paths:
+      - 'windows/**'
+      - '.github/scripts/windows_smoke.ps1'
       - '.github/workflows/main.yml'
       - '.github/actions/rhttp-cache/**'
       - '.github/scripts/macos_rhttp.dart'
@@ -303,7 +305,7 @@ jobs:
           name: apks
           path: build/app/outputs/apk/release
   Build_Windows:
-    if: github.event_name == 'push' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'windows'))
+    if: github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'windows'
     # Keep manual smoke runs strict. A failed ARM job publishes neither package.
     continue-on-error: ${{ github.event_name == 'release' && matrix.arch == 'arm64' }}
     strategy:
@@ -324,6 +326,7 @@ jobs:
         shell: bash
         run: bash .github/scripts/set_version.sh "${{ github.ref_name }}"
       - name: Write build-time credentials
+        if: github.event_name != 'pull_request'
         shell: bash
         env:
           DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
