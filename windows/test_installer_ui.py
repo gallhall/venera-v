@@ -86,8 +86,10 @@ def exercise(case, installer):
     initial.mkdir()
     case.root = case.root / case.name
     for cancel in (True, False):
+        # A task override opens Inno's native task page before installation.
+        tasks = ["/MERGETASKS=!desktopicon"] if cancel else []
         proc = subprocess.Popen([installer, "/CURRENTUSER", "/LANG=english", "/NORESTART",
-                                 "/NOCLOSEAPPLICATIONS", "/DIR=" + str(initial / case.name)],
+                                 "/NOCLOSEAPPLICATIONS", "/DIR=" + str(initial / case.name), *tasks],
                                 env=case.env)
         try:
             wizard = wait(visible, "test wizard")
@@ -97,6 +99,15 @@ def exercise(case, installer):
             wait(lambda: height() > compact, "drawer expansion")
             browse()
             if cancel:
+                case.assertIn(("TNewButton", "Hide options"), controls(wizard))
+                click(button("&Next"))
+                click(button("&Back"))
+                wait(lambda: height() == compact and ("TNewButton", "Browse...") not in controls(wizard),
+                     "compact wizard after Back")
+                case.assertIn(("TNewButton", "Custom options"), controls(wizard))
+                click(button("Custom options"))
+                wait(lambda: ("TNewPathEdit", str(case.root)) in controls(wizard),
+                     "reopened drawer with selected folder")
                 post(wizard, 0x10, 0, 0)  # WM_CLOSE
                 case.assertEqual(proc.wait(timeout=10), 2)
                 case.assertFalse(case.root.exists())

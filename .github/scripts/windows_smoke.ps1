@@ -11,8 +11,11 @@ $baseline = 'build/upgrade-fixture/Venera-V-3.8.1-windows'
 if ($Arch -eq 'arm64') { $baseline += '-arm64' }
 $installed = Join-Path $root 'Installed'
 $portable = Join-Path $root 'Portable'
-$key = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\{CF527932-D0D5-4323-A7A9-5759CA5E2898}_is1'
-if ((Test-Path $root) -or (Test-Path $key)) { throw 'Expected a clean runner' }
+$uninstall = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall'
+$x64Key = "$uninstall\{CF527932-D0D5-4323-A7A9-5759CA5E2898}_is1"
+$armKey = "$uninstall\{A4E77F15-8658-4099-BEBC-91890D26EA23}_is1"
+$key = if ($Arch -eq 'arm64') { $armKey } else { $x64Key }
+if ((Test-Path $root) -or (Test-Path $x64Key) -or (Test-Path $armKey)) { throw 'Expected a clean runner' }
 
 function Test-FlutterStartup([string] $Directory, [string] $Expected = $Arch) {
     $exe = [IO.File]::ReadAllBytes("$Directory\venera-v.exe")
@@ -45,8 +48,9 @@ function Test-FlutterStartup([string] $Directory, [string] $Expected = $Arch) {
 }
 
 $flags = '/VERYSILENT /CURRENTUSER /SUPPRESSMSGBOXES /NORESTART'
-$shortcuts = 'DesktopDirectory','Programs' | ForEach-Object {
-    Join-Path ([Environment]::GetFolderPath($_)) 'Venera-V.lnk'
+function Get-TestShortcuts {
+    $name = if ($key -eq $armKey) { 'Venera-V ARM64 Test.lnk' } else { 'Venera-V.lnk' }
+    'DesktopDirectory','Programs' | ForEach-Object { Join-Path ([Environment]::GetFolderPath($_)) $name }
 }
 function Install-TestPackage([string] $Installer, [string] $Release, [string] $Cpu, [switch] $First) {
     # Only the first installation specifies /DIR. Upgrades must find the old directory.
@@ -74,14 +78,25 @@ function Uninstall-TestPackage {
     $remove = Start-Process -FilePath "$installed\unins000.exe" -ArgumentList $flags -PassThru -Wait
     if ($remove.ExitCode -ne 0 -or (Test-Path $key) -or (Test-Path "$installed\venera-v.exe") -or
         (Get-Content "$installed\user.txt") -ne 'keep') { throw 'Uninstall or user file check failed' }
-    foreach ($link in $shortcuts) {
+    foreach ($link in Get-TestShortcuts) {
         if (Test-Path -LiteralPath $link) { throw "Orphaned shortcut: $link" }
     }
     Write-Host 'PASS uninstall, registration, both shortcuts and user file retention'
 }
 
+if ($Arch -eq 'arm64') {
+    # Simulate a same-version pending update before either ARM64 app starts.
+    $cache = "$env:LOCALAPPDATA\com.github.gallhall\venera-v"
+    $data = "$env:APPDATA\com.github.gallhall\venera-v"
+    if ((Test-Path $cache) -or (Test-Path $data)) { throw 'Expected a clean profile' }
+    New-Item -ItemType Directory -Path "$cache\app_updates" -Force | Out-Null
+    $markers = @("$cache\pending-update.json", "$cache\pending-update-session.json",
+                 "$cache\app_updates\Venera-V-$version-windows.zip",
+                 "$cache\app_updates\Venera-V-$version-windows-installer.exe")
+    Set-Content -LiteralPath $markers -Value 'keep'
+}
 Install-TestPackage "$stem-installer.exe" $version $Arch -First
-foreach ($link in $shortcuts) {
+foreach ($link in Get-TestShortcuts) {
     if (!(Test-Path -LiteralPath $link)) { throw "Missing default shortcut: $link" }
 }
 $installedExe = (Get-FileHash "$installed\venera-v.exe").Hash
@@ -93,6 +108,16 @@ if (!(Test-Path "$portable\portable-update.exe") -or (Test-Path "$portable\unins
 if ($installedExe -ne (Get-FileHash "$portable\venera-v.exe").Hash -or
     $installedAot -ne (Get-FileHash "$portable\data\app.so").Hash) { throw 'Installed version differs from portable payload' }
 Test-FlutterStartup $portable
+if ($Arch -eq 'arm64') {
+    foreach ($marker in $markers) {
+        if ((Get-Content -LiteralPath $marker) -ne 'keep') { throw "Changed x64 state: $marker" }
+    }
+    if ((Test-Path $data) -or !(Test-Path "${data}-arm64-test") -or !(Test-Path "${cache}-arm64-test")) {
+        throw 'Unexpected Windows application data paths'
+    }
+    Remove-Item -LiteralPath $markers
+    Write-Host 'PASS installed and portable ARM64 apps isolated from x64 data, downloads and session'
+}
 
 if ($upgrade) {
     # Pinned from the published v3.8.1 update.json, independent of future releases.
@@ -107,31 +132,42 @@ if ($upgrade) {
         if ((Get-FileHash "$legacy$suffix").Hash -ne $hashes[$suffix]) { throw "Bad 3.8.1 $suffix" }
     }
     $installed = Join-Path $root 'Previous install'
+    $key = $x64Key
     Install-TestPackage "$legacy-installer.exe" '3.8.1' x64 -First
-    $oldExe = (Get-FileHash "$installed\venera-v.exe").Hash
-    $oldAot = (Get-FileHash "$installed\data\app.so").Hash
-    Install-TestPackage "$stem-installer.exe" $version $Arch
-    if ($installedExe -ne (Get-FileHash "$installed\venera-v.exe").Hash -or
-        $installedAot -ne (Get-FileHash "$installed\data\app.so").Hash) { throw 'Upgrade payload mismatch' }
-    Write-Host "PASS official x64 3.8.1 -> $Arch $version, directory, registry, hashes and user file"
     if ($Arch -eq 'arm64') {
-        Install-TestPackage "$legacy-installer.exe" '3.8.1' x64
-        if ($oldExe -ne (Get-FileHash "$installed\venera-v.exe").Hash -or
-            $oldAot -ne (Get-FileHash "$installed\data\app.so").Hash) { throw 'x64 restore mismatch' }
-        Write-Host "PASS ARM64 $version -> official x64 3.8.1"
-        Uninstall-TestPackage
-        $installed = Join-Path $root 'Native ARM upgrade'
-        Install-TestPackage "$baseline-installer.exe" '3.8.1' arm64 -First
-        Install-TestPackage "$stem-installer.exe" $version arm64
-        Write-Host "PASS native ARM64 3.8.1 fixture -> $version"
+        $originalFiles = @("$installed\venera-v.exe", "$installed\data\app.so") +
+            @(Get-TestShortcuts | Where-Object { Test-Path -LiteralPath $_ })
+        $saved = Get-FileHash -LiteralPath $originalFiles
+        # Scope the ARM64 installation separately while the real x64 app remains installed.
+        & {
+            $key = $armKey
+            $installed = Join-Path $root 'Native ARM upgrade'
+            Install-TestPackage "$baseline-installer.exe" '3.8.1' arm64 -First
+            Install-TestPackage "$stem-installer.exe" $version arm64
+            if ($installedExe -ne (Get-FileHash "$installed\venera-v.exe").Hash -or
+                $installedAot -ne (Get-FileHash "$installed\data\app.so").Hash) { throw 'ARM64 upgrade payload mismatch' }
+            Uninstall-TestPackage
+        }
+        foreach ($file in $saved) {
+            if ((Get-FileHash -LiteralPath $file.Path).Hash -ne $file.Hash) { throw "Changed x64 file: $($file.Path)" }
+        }
+        if ((Get-ItemPropertyValue $key DisplayVersion) -ne '3.8.1') { throw 'Changed x64 registration' }
+        Test-FlutterStartup $installed x64
+        Write-Host "PASS native ARM64 3.8.1 fixture -> $version, independent of installed official x64 3.8.1"
+    } else {
+        Install-TestPackage "$stem-installer.exe" $version x64
+        if ($installedExe -ne (Get-FileHash "$installed\venera-v.exe").Hash -or
+            $installedAot -ne (Get-FileHash "$installed\data\app.so").Hash) { throw 'Upgrade payload mismatch' }
+        Write-Host "PASS official x64 3.8.1 -> x64 $version, directory, registry, hashes and user file"
     }
     Uninstall-TestPackage
 
     $original = Join-Path $root 'Official portable'
     Expand-Archive -LiteralPath "$legacy.zip" -DestinationPath $original
     Test-FlutterStartup $original x64
-    $before = Join-Path $root (Split-Path $baseline -Leaf)
-    $after = Join-Path $root (Split-Path $stem -Leaf)
+    # Exercise the unmodified 3.8.1 helper's standard directory on both CPUs.
+    $before = Join-Path $root 'Venera-V-3.8.1-windows'
+    $after = Join-Path $root "Venera-V-$version-windows"
     Expand-Archive -LiteralPath "$baseline.zip" -DestinationPath $before
     if ($Arch -eq 'x64') {
         # Invoke the actual released updater from the instrumented Flutter fixture.
@@ -156,7 +192,7 @@ if ($upgrade) {
         if ([DateTime]::UtcNow -gt $deadline) { throw 'No confirmed automatic restart after portable update' }
     } while ($true)
     try {
-        if ((Test-Path $before) -or (Test-Path $key) -or (Get-Content "$after\user.txt") -ne 'keep') {
+        if ((Test-Path $before) -or (Test-Path $x64Key) -or (Test-Path $armKey) -or (Get-Content "$after\user.txt") -ne 'keep') {
             throw 'Unexpected portable directory, registration or user data'
         }
         foreach ($name in 'venera-v.exe','data\app.so','portable-update.exe') {

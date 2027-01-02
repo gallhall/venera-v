@@ -59,25 +59,13 @@ class SourceUpdateCheck {
 
 /// Prepares source files before publishing them to the installed source list.
 abstract final class SourceInstallation {
-  // The historical comparator stops at the first difference. Validate the
-  // entire incoming version even on a major bump. Keep legacy .hotfix / -rc.
-  static final _scriptVersion = RegExp(
-    r'^(\d+)\.(\d+)\.(\d+)(?:[.-][a-zA-Z0-9_-]+)*$',
-  );
-
   static bool isNewer(ComicSource source, String version, {String? than}) {
     final local = than ?? source.version;
     if (source.isAnimeko) return version != local;
     if (source.isKazumi) return KazumiRule.isNewer(version, local);
-    final match = _scriptVersion.firstMatch(version);
-    if (match == null || [1, 2, 3].any((i) => int.tryParse(match[i]!) == null)) {
-      return false;
-    }
     try {
       return compareSemVer(version, local);
     } on FormatException {
-      return false;
-    } on RangeError {
       return false;
     }
   }
@@ -102,6 +90,7 @@ abstract final class SourceInstallation {
     String contents,
     String filename, {
     String? expectedKey,
+    String? expectedVersion,
   }) async {
     await appdata.withDataWriteLock(() async {
       if (KazumiSource.isRule(contents)) {
@@ -120,7 +109,12 @@ abstract final class SourceInstallation {
         for (var index = 0; file.existsSync(); index++) {
           file = dir.joinFile('$stem($index).js');
         }
-        await _saveScript(contents, file.path, expectedKey: expectedKey);
+        await _saveScript(
+          contents,
+          file.path,
+          expectedKey: expectedKey,
+          expectedVersion: expectedVersion,
+        );
       }
     });
     await appdata.saveData();
@@ -137,6 +131,10 @@ abstract final class SourceInstallation {
     if (installed) await appdata.saveData();
   }
 
+  static String _versionMismatch(String actual, String expected) =>
+      'Downloaded source version @actual does not match the expected version @expected.'
+          .tlParams({'actual': actual, 'expected': expected});
+
   // A stale mirror must not be reported as "up to date". Animeko versions
   // are content identifiers, so they can only be compared for equality.
   static bool _checkVersion(ComicSource source, String actual, String? expected) {
@@ -144,8 +142,7 @@ abstract final class SourceInstallation {
     if (actual == source.version && !advertised) return false;
     if (!isNewer(source, actual) ||
         (advertised && isNewer(source, expected, than: actual))) {
-      throw 'Downloaded source version @actual does not match the expected version @expected.'
-          .tlParams({'actual': actual, 'expected': advertised ? expected : source.version});
+      throw _versionMismatch(actual, advertised ? expected : source.version);
     }
     return true;
   }
@@ -313,9 +310,16 @@ abstract final class SourceInstallation {
       expectedKey: expectedKey,
     );
     try {
-      if (requireNewer &&
-          replacing != null &&
-          !_checkVersion(replacing, prepared.source.version, expectedVersion)) {
+      if (!requireNewer || replacing == null) {
+        parseScriptVersion(prepared.source.version);
+        if (expectedVersion != null && isNewer(prepared.source, expectedVersion)) {
+          throw _versionMismatch(prepared.source.version, expectedVersion);
+        }
+      } else if (!_checkVersion(
+        replacing,
+        prepared.source.version,
+        expectedVersion,
+      )) {
         return false;
       }
       await _save(
@@ -355,7 +359,11 @@ abstract final class SourceInstallation {
         manager.add(source);
       } else {
         source.data = replacing.data;
-        final available = manager.availableVersion(source.key);
+        // An Animeko hash from an earlier check cannot be ordered against
+        // a different entry installed directly from a refreshed subscription.
+        final available = source.isAnimeko
+            ? null
+            : manager.availableVersion(source.key);
         manager.replaceInstalledSource(
           source,
           remainingUpdate: available != null && isNewer(source, available)

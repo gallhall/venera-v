@@ -92,10 +92,7 @@ void main() {
         requests.every((r) => r.headers['Cache-Control'] == 'no-cache'),
         isTrue,
       );
-      expect(
-        result.releaseNotes(await result.releaseFor(client, CancelToken())),
-        'origin',
-      );
+      expect(result.notes, 'origin');
       expect(requests, hasLength(3));
     },
   );
@@ -109,10 +106,7 @@ void main() {
         releaseHost: 'timeout',
       };
       final result = (await check())!;
-      expect(
-        result.releaseNotes(await result.releaseFor(client, CancelToken())),
-        'mirror',
-      );
+      expect(result.notes, 'mirror');
       expect(requests, hasLength(3));
     },
   );

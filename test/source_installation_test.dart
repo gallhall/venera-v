@@ -69,6 +69,72 @@ class Fixture extends ComicSource {
 }
 ''';
 
+  test('script versions order complete prereleases and legacy hotfixes', () {
+    expect(compareSemVer('1.0.1-rc.2', '1.0.1-rc.1'), isTrue);
+    expect(compareSemVer('1.0.1-rc.10', '1.0.1.rc.2'), isTrue);
+    expect(compareSemVer('1.0.1-rc.2', '1.0.1-rc.10'), isFalse);
+    expect(compareSemVer('1.0.1', '1.0.1-rc.10'), isTrue);
+    expect(compareSemVer('1.0.1.hotfix', '1.0.1'), isTrue);
+    expect(compareSemVer('1.0.1', '1.0.1-hotfix'), isFalse);
+    expect(compareSemVer('1.0.1-hotfix', '1.0.1.hotfix'), isFalse);
+    expect(compareSemVer('1.0.1+2', '1.0.1+1'), isFalse);
+  });
+
+  test('invalid script versions cannot be imported or saved', () async {
+    JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());
+    await JsEngine().init();
+    await expectLater(
+      SourceInstallation.installFile(js('2.bad.0'), 'fixture.js'),
+      throwsFormatException,
+    );
+    expect(manager.find('fixture'), isNull);
+    expect(File('${directory.path}/comic_source/fixture.js').existsSync(), isFalse);
+    await SourceInstallation.installFile(js('1.0.0'), 'fixture.js');
+    final source = manager.find('fixture')!;
+    await expectLater(
+      SourceInstallation.saveEditedScript(source, js('1.0.0-rc..2')),
+      throwsFormatException,
+    );
+    expect(manager.find('fixture'), same(source));
+    expect(await File(source.filePath).readAsString(), js('1.0.0'));
+    expect(JsEngine().runCode('ComicSource.sources.fixture.version'), '1.0.0');
+  }, skip: !_jsAvailable());
+
+  test('a stale prerelease cannot satisfy a checked script update', () async {
+    JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());
+    await JsEngine().init();
+    await SourceInstallation.installFile(js('1.0.0'), 'fixture.js');
+    final source = manager.find('fixture')!;
+    manager.updateAvailableUpdates({'fixture': '1.0.1-rc.2'});
+    resources['/fixture.js'] = () => js('1.0.1-rc.1');
+    await expectLater(
+      SourceInstallation.update(source),
+      throwsA(contains('1.0.1-rc.2')),
+    );
+    expect(manager.find('fixture'), same(source));
+    expect(await File(source.filePath).readAsString(), js('1.0.0'));
+    expect(manager.availableVersion('fixture'), '1.0.1-rc.2');
+    resources['/fixture.js'] = () => js('1.0.1-rc.2');
+    expect(await SourceUpdateBatch().update(source), isTrue);
+    expect(manager.find('fixture')!.version, '1.0.1-rc.2');
+    expect(manager.availableUpdates, isEmpty);
+  }, skip: !_jsAvailable());
+
+  test('a repository install cannot start behind its advertised version', () async {
+    JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());
+    await JsEngine().init();
+    await expectLater(
+      SourceInstallation.installFile(
+        js('1.0.1-rc.1'),
+        'fixture.js',
+        expectedKey: 'fixture',
+        expectedVersion: '1.0.1-rc.2',
+      ),
+      throwsA(contains('1.0.1-rc.2')),
+    );
+    expect(manager.find('fixture'), isNull);
+  }, skip: !_jsAvailable());
+
   test('edited scripts retain working source on failure and activate card likes', () async {
     JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());
     await JsEngine().init();
@@ -383,6 +449,43 @@ class Fixture extends ComicSource {
     skip: Platform.environment['VENERA_NETWORK_TESTS'] != '1',
   );
 
+  test('direct Animeko refresh invalidates a previous subscription check', () async {
+    AnimekoSourceConfig entry(String name) => AnimekoSourceConfig({
+      'id': 'fixture',
+      'factoryId': 'rss',
+      'arguments': {'name': name},
+    }, url('subscription'));
+    final original = entry('Original');
+    final checked = entry('Checked');
+    final refreshed = entry('Refreshed');
+    await SourceInstallation.installAnimeko(original);
+    var remote = checked;
+    resources['/subscription'] = () => jsonEncode({
+      'mediaSources': [remote.source],
+    });
+    expect(await SourceInstallation.checkUpdates(), 1);
+    expect(manager.availableVersion(original.key), checked.version);
+    remote = refreshed;
+    await SourceInstallation.installAnimeko(refreshed);
+    final current = manager.find(original.key)!;
+    expect(current.version, refreshed.version);
+    expect(manager.availableUpdates, isEmpty);
+    expect(await SourceInstallation.update(current), isFalse);
+    remote = entry('Next');
+    expect(await SourceInstallation.checkUpdates(), 1);
+    expect(manager.availableVersion(current.key), remote.version);
+    expect(await SourceUpdateBatch().update(current), isTrue);
+    expect(manager.availableUpdates, isEmpty);
+
+    remote = entry('Later');
+    expect(await SourceInstallation.checkUpdates(), 1);
+    manager.replaceSyncedSource(
+      current.key,
+      AnimekoSource.create(entry('Synced'), current.filePath),
+    );
+    expect(manager.availableUpdates, isEmpty);
+  }, skip: Platform.environment['VENERA_NETWORK_TESTS'] != '1');
+
   test(
     'Animeko keeps old contents when a subscription removes an entry',
     () async {
@@ -431,10 +534,7 @@ bool _jsAvailable() {
       !Platform.isWindows) {
     return false;
   }
-  try {
-    DynamicLibrary.open('flutter_qjs_plugin.dll');
-    return true;
-  } on ArgumentError {
-    return false;
-  }
+  // Opted-in Windows runs must fail if the packaged JS plugin cannot load.
+  DynamicLibrary.open('flutter_qjs_plugin.dll');
+  return true;
 }

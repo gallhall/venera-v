@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/init.dart' show startupUpdateChecks;
 import 'package:venera/utils/app_update.dart';
@@ -131,108 +134,80 @@ void main() {
       expect(update.packageNames(Abi.linuxArm64, arch: true), isEmpty);
     });
 
-    for (final mode in [
-      'missing',
-      'bad digest',
-      'direct',
-      'valid',
-      'both missing',
+    for (final (mode, portable, expected) in [
+      ('missing attachment', false, 'tag'),
+      ('bad digest', false, null),
+      ('wrong version', true, null),
+      ('valid attachment', true, 'attachment'),
+      ('both missing', false, null),
     ]) {
-      test('CDN asset resolution: $mode', () async {
+      test('recover a pending Windows package: $mode', () async {
         final target = AppUpdate.fromPubspec(pubspec('3.4.4+344'), '3.4.3')!;
-        final names = target.packageNames(Abi.windowsX64);
+        final names = target.packageNames(Abi.windowsX64, portable: portable);
         final official = asset(names.single);
         final other = asset('other.apk');
-        final cdn = release([
+        final root = await Directory.systemTemp.createTemp('venera-recovery-');
+        addTearDown(() => root.delete(recursive: true));
+        App.cachePath = root.path;
+        final cached = await File(p.join(root.path, 'app_updates', names.single))
+            .create(recursive: true);
+        await cached.writeAsString('abc');
+        final attachment = release([
           switch (mode) {
             'bad digest' => {...official, 'digest': null},
-            'valid' => official,
+            'valid attachment' || 'wrong version' => official,
             _ => other,
           },
-        ]);
-        final sources = <String>[];
+        ])..['body'] = 'attachment';
+        if (mode == 'wrong version') attachment['tag_name'] = 'v3.4.5';
+        final api = release([mode == 'missing attachment' ? official : other])
+          ..['body'] = 'tag';
+        final requests = <Uri>[];
         final dio = Dio();
         addTearDown(() => dio.close(force: true));
         dio.interceptors.add(
           InterceptorsWrapper(
             onRequest: (options, handler) {
-              sources.add(options.uri.host);
-              final data = options.uri.host == 'github.com'
-                  ? cdn
-                  : release([mode == 'both missing' ? other : official]);
+              requests.add(options.uri);
               handler.resolve(
-                Response<Map<String, dynamic>>(
+                Response<String>(
                   requestOptions: options,
-                  data: data,
+                  data: jsonEncode(switch (options.uri.host) {
+                    'api.github.com' => api,
+                    'github.com' => attachment,
+                    _ => null,
+                  }),
                   statusCode: 200,
                 ),
               );
             },
           ),
         );
-        final token = CancelToken();
-        if (mode != 'direct') {
-          await target.releaseFor(dio, token, useCdn: true);
+        final result = await target.verifyCacheWithClient(dio, names);
+        expect(requests.map((u) => u.path), containsAll([
+          '/repos/gallhall/venera-v/releases/tags/v3.4.4',
+          '/gallhall/venera-v/releases/latest/download/update.json',
+        ]));
+        if (expected == null) {
+          expect(result, isNull);
+          expect(target.notes, isNull);
+          return;
         }
-        for (var i = 0; i < 2; i++) {
-          final data = await target.releaseFor(
-            dio,
-            token,
-            packageNames: names,
-            useCdn: true,
-          );
-          expect(
-            target.selectAsset(data, names)?.name,
-            mode == 'both missing' ? isNull : names.single,
-          );
-        }
-        expect(sources, [
-          'github.com',
-          if (mode != 'valid') 'api.github.com',
-        ]);
+        expect(result!.file.path, cached.path);
+        expect('sha256:${result.digest}', official['digest']);
+        expect(target.notes, expected);
+        requests.clear();
+        final reused = await target.download(
+          packageNames: names,
+          cancelToken: CancelToken(),
+          onProgress: (_, _) => fail('Should reuse the verified package'),
+        );
+        expect(reused?.path, cached.path);
+        await cached.writeAsString('xyz');
+        expect(await target.verifyCacheWithClient(dio, names), isNull);
+        expect(requests, isEmpty);
       });
     }
-
-    test('prefers mirror origin update.json and falls back to release attachment', () async {
-      final target = AppUpdate.fromPubspec(pubspec('3.4.4+344'), '3.4.3')!;
-      final names = target.packageNames(Abi.windowsX64);
-      final official = asset(names.single);
-      final hosts = <String>[];
-      final dio = Dio();
-      addTearDown(() => dio.close(force: true));
-      dio.interceptors.add(
-        InterceptorsWrapper(
-          onRequest: (options, handler) {
-            hosts.add(options.uri.host);
-            if (options.uri.host == 'github.ggmorning.top') {
-              handler.reject(
-                DioException(
-                  requestOptions: options,
-                  response: Response(requestOptions: options, statusCode: 404),
-                ),
-              );
-              return;
-            }
-            handler.resolve(
-              Response<Map<String, dynamic>>(
-                requestOptions: options,
-                data: release([official]),
-                statusCode: 200,
-              ),
-            );
-          },
-        ),
-      );
-      final data = await target.releaseFor(
-        dio,
-        CancelToken(),
-        packageNames: names,
-        useCdn: true,
-        mirrorOrigin: 'https://github.ggmorning.top',
-      );
-      expect(target.selectAsset(data, names)?.name, names.single);
-      expect(hosts, ['github.ggmorning.top', 'github.com']);
-    });
 
     test('uses the split APK before falling back to the universal APK', () {
       final names = update.packageNames(Abi.androidArm64);

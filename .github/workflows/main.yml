@@ -49,6 +49,10 @@ on:
     paths:
       - 'windows/**'
       - 'test/fixtures/windows_upgrade.dart'
+      - 'test/source_installation_test.dart'
+      - 'test/app_update_test.dart'
+      - 'test/update_notes_test.dart'
+      - 'test/update_sources_test.dart'
       - '.github/scripts/windows_smoke.ps1'
       - '.github/scripts/refresh_release_version.py'
       - '.github/scripts/tests/test_refresh_release_version.py'
@@ -436,6 +440,14 @@ jobs:
       - name: Exercise helper cancellation, locked files and rollback
         if: github.event_name == 'pull_request'
         run: python -B windows/test_portable_update.py
+      - name: Check update snapshots and source installation with real JS and loopback HTTP
+        if: github.event_name == 'pull_request' && matrix.arch == 'x64'
+        shell: pwsh
+        env:
+          VENERA_NETWORK_TESTS: '1'
+        run: |
+          $env:PATH = "$(Resolve-Path build/windows/x64/runner/Release);$env:PATH"
+          flutter test --no-pub test/source_installation_test.dart test/app_update_test.dart test/update_notes_test.dart test/update_sources_test.dart
       - uses: actions/upload-artifact@v7
         if: matrix.arch == 'x64'
         with:
@@ -443,12 +455,14 @@ jobs:
           path: ${{ runner.temp }}/windows-warnings.txt
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
+        # Simulated versions and ARM64 builds stay on the disposable runner.
+        if: github.event_name != 'pull_request' && matrix.arch == 'x64'
         with:
           compression-level: 0
-          name: windows_build_${{ matrix.arch }}
+          name: windows_build_x64
           path: |
-            build/windows/Venera-V-*-windows*-installer.exe
-            build/windows/Venera-V-*-windows*.zip
+            build/windows/Venera-V-*-windows-installer.exe
+            build/windows/Venera-V-*-windows.zip
           if-no-files-found: error
   Build_Linux:
     if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'release' || inputs.targets == 'all' || inputs.targets == 'linux'

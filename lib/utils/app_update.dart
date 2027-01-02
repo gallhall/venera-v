@@ -124,11 +124,7 @@ class AppUpdate {
         if (update == null) return null;
         // Keep the verified snapshot for notes and download, even when the
         // provider that was tried first is behind or becomes unavailable.
-        if (url == _githubLatest) {
-          update._githubRelease = data;
-        } else {
-          update._cdnRelease = data;
-        }
+        update._release = data;
         return update;
       } on TimeoutException {
         token.cancel();
@@ -275,10 +271,9 @@ class AppUpdate {
     return notes.isEmpty ? null : notes;
   }
 
-  // Keep origin and CDN results separate: notes can be usable even when
-  // the cached asset list is incomplete. A late CDN reply cannot replace GitHub.
-  Map<String, dynamic>? _githubRelease;
-  Map<String, dynamic>? _cdnRelease;
+  // Both the full release check and pending recovery pin one verified
+  // snapshot for notes and downloads. Never refetch it from a slower mirror.
+  Map<String, dynamic>? _release;
 
   static Dio _client() {
     // The app's optional insecure TLS setting must never apply to installers.
@@ -290,140 +285,75 @@ class AppUpdate {
       );
   }
 
-  @visibleForTesting
-  Future<Map<String, dynamic>> releaseFor(
-    Dio client,
-    CancelToken cancelToken, {
-    List<String>? packageNames,
-    bool? useCdn,
-    String? mirrorOrigin,
-  }) async {
-    if (cancelToken.cancelError case final error?) throw error;
-    if (_githubRelease case final release?) return release;
-    final origin = mirrorOrigin ?? mirrorBaseUrl;
-    if (useCdn ?? (validMirror(origin) || _cdnRelease != null)) {
-      if (_cdnRelease == null) {
-        final metadataUrls = [
-          if (validMirror(origin)) '$origin/update.json',
-          if (validMirror(_metadataOrigin) && _metadataOrigin != origin)
-            '$_metadataOrigin/update.json',
-          _releaseManifest,
-        ];
-        for (final metadataUrl in metadataUrls) {
-          try {
-            final cached = await client.get<dynamic>(
-              metadataUrl,
-              options: Options(receiveTimeout: const Duration(seconds: 4)),
-              cancelToken: cancelToken,
-            );
-            final raw = cached.data;
-            final data = raw is String ? jsonDecode(raw) : raw;
-            if (data is Map<String, dynamic> &&
-                _matchesRelease(data) &&
-                data['assets'] is List &&
-                (data['assets'] as List).isNotEmpty) {
-              _cdnRelease = data;
-              break;
-            }
-          } catch (_) {
-            if (cancelToken.cancelError case final error?) throw error;
-          }
-        }
-      }
-      if (_githubRelease case final release?) return release;
-      final cdn = _cdnRelease;
-      if (cdn != null &&
-          (packageNames == null || selectAsset(cdn, packageNames) != null)) {
-        return cdn;
-      }
-    }
-    if (cancelToken.cancelError case final error?) throw error;
-    final response = await client.get<Map<String, dynamic>>(
-      'https://api.github.com/repos/$_repository/releases/tags/v$version',
-      options: Options(headers: {'Accept': 'application/vnd.github+json'}),
-      cancelToken: cancelToken,
-    );
-    final release = response.data;
-    if (release == null || !_matchesRelease(release)) {
-      throw const FormatException('Unexpected release');
-    }
-    if (release['assets'] is List && (release['assets'] as List).isNotEmpty) {
-      _githubRelease = release;
-    }
-    return release;
+  String? get notes {
+    final release = _release;
+    return release == null ? null : releaseNotes(release);
   }
 
-  Future<String?> loadReleaseNotes(CancelToken token) async {
+  Future<({File file, String digest})?> verifiedCache(List<String> names) async {
     final client = _client();
     try {
-      return releaseNotes(await releaseFor(client, token));
+      return await verifyCacheWithClient(client, names);
     } finally {
-      client.close();
+      client.close(force: true);
     }
   }
 
   // Recovery only has a version on disk. Race exact-version metadata
   // under one deadline instead of paying a separate timeout per source.
-  Future<({File file, String digest})?> verifiedCache(
+  @visibleForTesting
+  Future<({File file, String digest})?> verifyCacheWithClient(
+    Dio client,
     List<String> names,
   ) async {
-    final client = _client();
-    final token = CancelToken();
-    try {
-      var release = _githubRelease ?? _cdnRelease;
-      if (release == null) {
-        final urls = {
-          'https://api.github.com/repos/$_repository/releases/tags/v$version',
-          if (validMirror(mirrorBaseUrl)) '$mirrorBaseUrl/update.json',
-          if (validMirror(_metadataOrigin)) '$_metadataOrigin/update.json',
-          _releaseManifest,
-        };
-        final found = Completer<Map<String, dynamic>?>();
-        var remaining = urls.length;
-        Future<void> lookup(String url) async {
-          try {
-            final response = await client.get<String>(
-              url,
-              cancelToken: token,
-              options: Options(responseType: ResponseType.plain),
-            );
-            final data = jsonDecode(response.data ?? '');
-            if (data is Map<String, dynamic> && !found.isCompleted &&
-                selectAsset(data, names) != null) {
-              if (url.startsWith('https://api.github.com/')) {
-                _githubRelease = data;
-              } else {
-                _cdnRelease = data;
-              }
-              found.complete(data);
-            }
-          } on DioException {
-            // Other sources can still validate the package.
-          } on FormatException {
-            // Ignore a non-JSON mirror response.
-          } finally {
-            if (--remaining == 0 && !found.isCompleted) found.complete(null);
+    var release = _release;
+    if (release == null) {
+      final token = CancelToken();
+      final urls = {
+        'https://api.github.com/repos/$_repository/releases/tags/v$version',
+        if (validMirror(mirrorBaseUrl)) '$mirrorBaseUrl/update.json',
+        if (validMirror(_metadataOrigin)) '$_metadataOrigin/update.json',
+        _releaseManifest,
+      };
+      final found = Completer<Map<String, dynamic>?>();
+      var remaining = urls.length;
+      Future<void> lookup(String url) async {
+        try {
+          final response = await client.get<String>(
+            url,
+            cancelToken: token,
+            options: Options(responseType: ResponseType.plain),
+          );
+          final data = jsonDecode(response.data ?? '');
+          if (data is Map<String, dynamic> && !found.isCompleted &&
+              selectAsset(data, names) != null) {
+            found.complete(data);
           }
+        } on DioException {
+          // Other sources can still validate the package.
+        } on FormatException {
+          // Ignore a non-JSON mirror response.
+        } finally {
+          if (--remaining == 0 && !found.isCompleted) found.complete(null);
         }
-        for (final url in urls) {
-          unawaited(lookup(url));
-        }
-        release = await found.future.timeout(
-          const Duration(seconds: 4), onTimeout: () => null,
-        );
-        token.cancel();
-        if (release == null) return null;
       }
-      final asset = selectAsset(release, names);
-      if (asset == null) return null;
-      final cached = File(
-        p.join(App.cachePath, UpdatePackageCache.folder, asset.name),
+      for (final url in urls) {
+        unawaited(lookup(url));
+      }
+      release = await found.future.timeout(
+        const Duration(seconds: 4), onTimeout: () => null,
       );
-      if (!await cached.exists() || !await asset.matches(cached)) return null;
-      return (file: cached, digest: asset._sha256);
-    } finally {
-      client.close(force: true);
+      token.cancel();
+      if (release == null) return null;
+      _release = release;
     }
+    final asset = selectAsset(release, names);
+    if (asset == null) return null;
+    final cached = File(
+      p.join(App.cachePath, UpdatePackageCache.folder, asset.name),
+    );
+    if (!await cached.exists() || !await asset.matches(cached)) return null;
+    return (file: cached, digest: asset._sha256);
   }
 
   Future<File?> download({
@@ -434,13 +364,11 @@ class AppUpdate {
     SourceChanged? onSource,
     void Function(String)? onDigest,
   }) async {
+    if (cancelToken.cancelError case final error?) throw error;
+    final release = _release;
+    if (release == null) return null;
     final client = _client();
     try {
-      final release = await releaseFor(
-        client,
-        cancelToken,
-        packageNames: packageNames,
-      );
       final asset = selectAsset(release, packageNames);
       if (asset == null) return null;
       onDigest?.call(asset._sha256);

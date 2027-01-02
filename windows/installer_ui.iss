@@ -565,22 +565,14 @@ begin
   IsProg := State = UI_STATE_PROGRESS;
   IsDone := State = UI_STATE_DONE;
 
-  if not IsReady then
-    SetDrawerVisible(False)
-  else
-  begin
-    StopAnimation;
-    GExpanded := False;
-    LayoutOptions(ScaleY(WIN_H_COMPACT));
-  end;
+  { Returning from Inno's task page also resets the caption and arrow. }
+  SetDrawerVisible(False);
 
   { State 01 / 02 }
   GMainInstallBtn.Control.Visible := IsReady;
   GSummaryLbl.Visible := IsReady;
   GStartBottomLine.Visible := IsReady;
   GStartBottomBar.Visible := IsReady;
-  GDrawerLine.Visible := IsReady and GExpanded;
-  GDrawerPanel.Visible := IsReady and GExpanded;
 
   { State 03 }
   GProgStatusLbl.Visible := IsProg;
@@ -988,7 +980,6 @@ begin
   GToggleArrow.Font.Size := 10;
   GToggleArrow.Font.Color := CLR_ACCENT;
   GToggleArrow.OnClick := @ToggleDrawerClick;
-  UpdateDrawerToggle;
 
   { ---------- State 02: Expanded bottom drawer ---------- }
   GDrawerLine := TPanel.Create(WizardForm);

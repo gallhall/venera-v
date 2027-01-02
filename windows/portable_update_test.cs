@@ -87,8 +87,8 @@ class PortableTests {
             Directory.CreateDirectory(@"conflict\Venera-V-3.6.6-windows");
             Directory.CreateDirectory(@"conflict\Venera-V-3.6.7-windows");
             var arm = Directory.CreateDirectory(@"arm\Venera-V-3.6.6-windows-arm64");
-            Assert(PortableUpdate.Destination(arm.FullName, "3.6.7") ==
-                   Path.Combine(arm.Parent.FullName, "Venera-V-3.6.7-windows-arm64"), "ARM64 folder");
+            Assert(PortableUpdate.Destination(arm.FullName, "3.6.7") == arm.FullName,
+                   "3.8.1 leaves nonstandard folder names alone");
             ExpectFailure(() => PortableUpdate.Destination(Path.GetFullPath(@"conflict\Venera-V-3.6.6-windows"), "3.6.7"));
             // WScript.Shell resolves .lnk paths using the Windows code page.
             // Keep this fixture separate from the Unicode update paths above.

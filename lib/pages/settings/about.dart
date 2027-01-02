@@ -277,19 +277,11 @@ class AppUpdateDialog extends StatefulWidget {
 
 class _AppUpdateDialogState extends State<AppUpdateDialog> {
   bool _busy = false;
-  final _notesToken = CancelToken();
-  late Future<String?> _notes = widget.update.loadReleaseNotes(_notesToken);
   String? _message;
   bool get _portable =>
       Platform.isWindows && _file?.path.endsWith('.zip') == true;
   File? get _file =>
       updateTask.update == widget.update ? updateTask.file : null;
-
-  @override
-  void dispose() {
-    _notesToken.cancel();
-    super.dispose();
-  }
 
   Future<void> _update() async {
     final file = _file;
@@ -447,12 +439,7 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 6),
-              _UpdateNotes(
-                notes: _notes,
-                retry: () => setState(() {
-                  _notes = widget.update.loadReleaseNotes(_notesToken);
-                }),
-              ),
+              _UpdateNotes(widget.update.notes),
             ],
             if (widget.packages.isEmpty) ...[
               const SizedBox(height: 8),
@@ -522,10 +509,9 @@ class _AppUpdateDialogState extends State<AppUpdateDialog> {
 }
 
 class _UpdateNotes extends StatelessWidget {
-  const _UpdateNotes({required this.notes, required this.retry});
+  const _UpdateNotes(this.notes);
 
-  final Future<String?> notes;
-  final VoidCallback retry;
+  final String? notes;
 
   static final _divider = RegExp(r'^\|(?:\s*:?-{3,}:?\s*\|)+$');
 
@@ -592,28 +578,11 @@ class _UpdateNotes extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<String?>(
-      future: notes,
-      builder: (context, snapshot) {
-        if (snapshot.connectionState != ConnectionState.done) {
-          return const LinearProgressIndicator(minHeight: 2);
-        }
-        if (snapshot.hasError) {
-          return Wrap(
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text('Could not load release notes.'.tl),
-              TextButton(onPressed: retry, child: Text('Retry'.tl)),
-            ],
-          );
-        }
-        final body = _withoutInstallTable(snapshot.data ?? '');
-        if (body.isEmpty) return Text('No release notes for this version.'.tl);
-        return SelectableText.rich(
-          _format(body),
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.55),
-        );
-      },
+    final body = _withoutInstallTable(notes ?? '');
+    if (body.isEmpty) return Text('No release notes for this version.'.tl);
+    return SelectableText.rich(
+      _format(body),
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.55),
     );
   }
 }

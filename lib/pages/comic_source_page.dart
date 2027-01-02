@@ -629,6 +629,7 @@ class _ComicSourceListState extends State<_ComicSourceList> {
       contents,
       Uri.parse(url).pathSegments.last,
       expectedKey: item['key'] as String,
+      expectedVersion: item['version']?.toString(),
     );
     App.forceRebuild();
   }

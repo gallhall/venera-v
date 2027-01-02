@@ -7,6 +7,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_qjs/flutter_qjs.dart';
+import 'package:pub_semver/pub_semver.dart' show Version;
 import 'package:uuid/uuid.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
@@ -128,6 +129,7 @@ class ComicSourceManager with ChangeNotifier, Init {
       replacingKey: source.key,
     );
     try {
+      parseScriptVersion(prepared.source.version);
       if (_reloading != null || !identical(current, find(source.key))) {
         throw StateError('Source changed during reload');
       }
@@ -194,7 +196,8 @@ class ComicSourceManager with ChangeNotifier, Init {
   bool get isEmpty => _sources.isEmpty;
 
   // Independent repositories can have different releases for the same key.
-  final _availableUpdates = <String, ({String repository, String version})>{};
+  final _availableUpdates =
+      <String, ({String repository, String version, String? animekoBase})>{};
 
   void updateAvailableUpdates(Map<String, String?> checked) {
     for (final entry in checked.entries) {
@@ -203,6 +206,7 @@ class ComicSourceManager with ChangeNotifier, Init {
         _availableUpdates[entry.key] = (
           repository: source.updateRepository(),
           version: entry.value!,
+          animekoBase: source.isAnimeko ? source.version : null,
         );
       } else {
         _availableUpdates.remove(entry.key);
@@ -219,7 +223,12 @@ class ComicSourceManager with ChangeNotifier, Init {
 
   String? availableVersion(String key, {String? indexUrl}) {
     final cached = _availableUpdates[key];
-    if (cached == null || cached.repository != find(key)?.updateRepository(indexUrl)) {
+    final source = find(key);
+    // A sync or reload can replace the subscription entry without a download.
+    if (cached == null ||
+        source == null ||
+        cached.repository != source.updateRepository(indexUrl) ||
+        cached.animekoBase != (source.isAnimeko ? source.version : null)) {
       return null;
     }
     return cached.version;

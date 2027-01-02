@@ -32,9 +32,9 @@ internal static class PortableUpdate {
         var folder = new DirectoryInfo(root);
         if (folder.Parent == null || (folder.Attributes & FileAttributes.ReparsePoint) != 0)
             throw new IOException("Unsupported installation folder.");
-        var standard = Regex.Match(folder.Name, @"^Venera-V-\d+\.\d+\.\d+-windows(-arm64)?\z", RegexOptions.IgnoreCase);
-        if (!standard.Success) return root;
-        var target = Path.Combine(folder.Parent.FullName, "Venera-V-" + version + "-windows" + standard.Groups[1].Value);
+        if (!Regex.IsMatch(folder.Name, @"^Venera-V-\d+\.\d+\.\d+-windows\z", RegexOptions.IgnoreCase))
+            return root;
+        var target = Path.Combine(folder.Parent.FullName, "Venera-V-" + version + "-windows");
         if (Names.Equals(root, target)) return root;
         if (Directory.Exists(target) || File.Exists(target))
             throw new IOException("The destination already exists: " + target);
