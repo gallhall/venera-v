@@ -28,7 +28,7 @@
 
 > Gitee 镜像只同步纯文本发行说明与 GitHub 仓库下载链接，不再上传安装包。
 
-正式版需包含 Windows x64 和 ARM64 各自的安装包与便携 ZIP。发布任务按 `.github/scripts/check_release_assets.sh` 检查附件是否齐全，上传后校验包名、下载地址、大小和 SHA-256，再附加只包含安装包的 `update.json`。同标签重跑时复用相同清单，内容不一致时停止，避免覆盖。仓库根目录的副本继续供旧客户端使用。
+正式版需包含 Windows x64 安装包和便携 ZIP。Windows ARM64 通过打包和启动测试后，两个附件一起发布。发布任务按 `.github/scripts/check_release_assets.sh` 检查附件是否齐全，上传后校验包名、下载地址、大小和 SHA-256，再附加只包含安装包的 `update.json`。同标签重跑时复用相同清单，内容不一致时停止，避免覆盖。仓库根目录的副本继续供旧客户端使用。
 
 发布新版本时先使用 `gh release create ... --latest=false` 保留上一版更新入口。工作流回读并核对清单后才将新版本设为最新版，随后推送 `release/metadata-vX.Y.Z` 分支。发布人需为该分支创建并合并到 master 的 PR，内容为版本号和兼容清单。若等待超时，合并后重跑发布清单任务即可。
 

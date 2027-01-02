@@ -208,8 +208,9 @@ class Fixture extends ComicSource {
     );
     final source = manager.find('fixture')!;
     appdata.settings['comicSourceListUrl'] = url('catalog/index.json');
+    var listed = '2.4.1';
     resources['/catalog/index.json'] = () => jsonEncode([
-      {'key': 'fixture', 'version': '2.4.1', 'fileName': 'fixture.js'},
+      {'key': 'fixture', 'version': listed, 'fileName': 'fixture.js'},
     ]);
     resources['/catalog/fixture.js'] = () => js('2.3.9');
 
@@ -219,9 +220,17 @@ class Fixture extends ComicSource {
     expect(manager.find('fixture'), same(source));
     expect(manager.availableUpdates['fixture'], '2.4.1');
 
+    // The index advanced since checkUpdates, but a mirror still serves 2.4.1.
+    listed = '2.4.2';
     resources['/catalog/fixture.js'] = () => js('2.4.1');
+    await expectLater(SourceInstallation.update(source), throwsA(contains('2.4.2')));
+    expect(await SourceUpdateBatch().updateAll([source], (_) {}), [source.name]);
+    expect(manager.find('fixture'), same(source));
+    expect(await File(source.filePath).readAsString(), contains('2.4.0'));
+
+    resources['/catalog/fixture.js'] = () => js('2.4.2');
     expect(await SourceInstallation.update(source), isTrue);
-    expect(manager.find('fixture')?.version, '2.4.1');
+    expect(manager.find('fixture')?.version, '2.4.2');
     expect(manager.find('fixture')?.filePath, source.filePath);
     expect(manager.availableUpdates, isEmpty);
   }, skip: !_jsAvailable());

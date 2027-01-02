@@ -157,13 +157,13 @@ abstract final class SourceInstallation {
             (SourceRepository.isDefault(indexUrl) &&
                 SourceRepository.isLegacyScript(source.url.trim())));
     final url = source.isAnimeko ? _subscriptionUrl(source) : source.url;
-    final listed = expectedVersion ?? repositoryEntry?['version']?.toString() ??
-        ComicSourceManager().availableVersion(source.key);
     if (fromRepository) {
       repositoryEntry ??=
           await _findRepositoryUpdate(indexUrl, source, cancelToken, batch);
     }
-    final expected = listed ?? repositoryEntry?['version']?.toString();
+    // Validate against the same index entry that supplied the download URL.
+    final expected = expectedVersion ?? repositoryEntry?['version']?.toString() ??
+        ComicSourceManager().availableVersion(source.key);
     final contents = fromRepository
         ? await downloadEntry(indexUrl, repositoryEntry!, cancelToken: cancelToken)
         : await download(url, cancelToken: cancelToken);

@@ -22,10 +22,10 @@ function Test-FlutterStartup([string] $Directory) {
             Start-Sleep -Seconds 1
             $app.Refresh()
             if ($app.HasExited) { throw "Early exit in $Directory ($($app.ExitCode))" }
-            if ((Test-Path "$stage\first-frame") -and $app.MainWindowHandle -and $app.Responding) {
+            if ((Test-Path "$stage\first-frame") -and $app.MainWindowHandle -ne [IntPtr]::Zero -and $app.Responding) {
                 Start-Sleep -Seconds 6
                 $app.Refresh()
-                if ($app.HasExited -or !$app.MainWindowHandle -or !$app.Responding) { throw 'Window stopped responding' }
+                if ($app.HasExited -or $app.MainWindowHandle -eq [IntPtr]::Zero -or !$app.Responding) { throw 'Window stopped responding' }
                 Write-Host "PASS $Arch $Directory - first Flutter frame and responsive window ($($app.MainWindowTitle))"
                 return
             }
@@ -40,12 +40,21 @@ $flags = '/VERYSILENT /CURRENTUSER /SUPPRESSMSGBOXES /NORESTART'
 $setup = Start-Process -FilePath "$stem-installer.exe" -ArgumentList "$flags /DIR=`"$installed`"" -PassThru -Wait
 if ($setup.ExitCode -ne 0 -or (Get-ItemPropertyValue $key DisplayVersion) -ne $version) { throw 'Installation failed' }
 if (Test-Path "$installed\portable-update.exe") { throw 'Portable helper in installed app' }
+$shortcuts = 'DesktopDirectory','Programs' | ForEach-Object {
+    Join-Path ([Environment]::GetFolderPath($_)) 'Venera-V.lnk'
+}
+foreach ($link in $shortcuts) {
+    if (!(Test-Path -LiteralPath $link)) { throw "Missing default shortcut: $link" }
+}
 Test-FlutterStartup $installed
 Set-Content "$installed\user.txt" 'keep'
 $remove = Start-Process -FilePath "$installed\unins000.exe" -ArgumentList $flags -PassThru -Wait
 if ($remove.ExitCode -ne 0 -or (Test-Path $key) -or (Test-Path "$installed\venera-v.exe") -or
     (Get-Content "$installed\user.txt") -ne 'keep') { throw 'Uninstall or user file check failed' }
-Write-Host 'PASS uninstall, registration cleanup and user file retention'
+foreach ($link in $shortcuts) {
+    if (Test-Path -LiteralPath $link) { throw "Orphaned shortcut: $link" }
+}
+Write-Host 'PASS uninstall, registration, both shortcuts and user file retention'
 
 Expand-Archive -LiteralPath "$stem.zip" -DestinationPath $portable
 if (!(Test-Path "$portable\portable-update.exe") -or (Test-Path "$portable\unins*.dat")) { throw 'Invalid portable ZIP' }

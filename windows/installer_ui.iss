@@ -10,6 +10,7 @@ chinesesimplified.VeneraScopeCurrentUser=仅为当前用户
 chinesesimplified.VeneraScopeAllUsers=为所有用户
 chinesesimplified.VeneraLabelLocation=安装位置
 chinesesimplified.VeneraLabelShortcuts=快捷方式
+chinesesimplified.VeneraReviewShortcuts=下一步确认快捷方式
 chinesesimplified.VeneraBrowseBtn=浏览...
 chinesesimplified.VeneraBrowseTitle=选择安装位置
 chinesesimplified.VeneraCreateDesktopShortcut=创建桌面快捷方式
@@ -32,6 +33,7 @@ english.VeneraScopeCurrentUser=Current user
 english.VeneraScopeAllUsers=All users
 english.VeneraLabelLocation=Location
 english.VeneraLabelShortcuts=Shortcuts
+english.VeneraReviewShortcuts=Review shortcuts on the next page
 english.VeneraBrowseBtn=Browse...
 english.VeneraBrowseTitle=Select installation folder
 english.VeneraCreateDesktopShortcut=Desktop shortcut
@@ -140,6 +142,7 @@ var
   GDesktopCheck: TNewCheckBox;
   GStartMenuCheck: TNewCheckBox;
   GDesktopChanged, GStartMenuChanged: Boolean;
+  GNativeTasks: Boolean;
 
   { State 03 controls (Progress) }
   GProgStatusLbl: TLabel;
@@ -1260,8 +1263,8 @@ end;
 
 procedure InitializeWizard;
 var
-  Effects: Integer;
-  Deselected: String;
+  Effects, I: Integer;
+  Deselected, Arg: String;
 begin
   Effects := 1;
   GetAnimationSetting($1042, 0, Effects, 0);
@@ -1269,6 +1272,24 @@ begin
   GLangIsZh := ActiveLanguage = 'chinesesimplified';
   if WizardSilent then Exit;
   BuildCustomUI;
+  { Inno resolves command-line and INF overrides only when entering
+    wpSelectTasks. Let that page show the final choices in this case. }
+  for I := 1 to ParamCount do
+  begin
+    Arg := Lowercase(ParamStr(I));
+    if (Pos('/tasks=', Arg) = 1) or (Pos('/mergetasks=', Arg) = 1) or
+       (Pos('/loadinf=', Arg) = 1) then GNativeTasks := True;
+  end;
+  if GNativeTasks then
+  begin
+    GDesktopCheck.Visible := False;
+    GStartMenuCheck.Visible := False;
+    GShortcutLabel.Width := ScaleX(WIN_W - 48);
+    GShortcutLabel.Caption := CustomMessage('VeneraReviewShortcuts');
+    GMainInstallBtn.Control.Caption := SetupMessage(msgButtonNext);
+    GMainInstallBtn.CaptionLbl.ShowAccelChar := True;
+    GMainInstallBtn.CaptionLbl.Caption := GMainInstallBtn.Control.Caption;
+  end;
   { The drawer precedes TasksList. Preview Inno's existing preferences,
     including 3.8.1 installations, without storing a second copy. }
   Deselected := '';
@@ -1286,7 +1307,7 @@ end;
 
 function ShouldSkipPage(PageID: Integer): Boolean;
 begin
-  Result := PageID = wpSelectTasks;
+  Result := (PageID = wpSelectTasks) and not GNativeTasks;
   { Preserve native task defaults, previous selections and command-line
     options unless the user explicitly changed an option in the drawer. }
   if not Result or WizardSilent then Exit;
