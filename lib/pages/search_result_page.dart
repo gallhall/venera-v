@@ -1,5 +1,5 @@
 import 'package:venera/utils/search_suggestions.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:venera/foundation/res.dart';
 import 'package:flutter/material.dart';
 import 'package:venera/components/components.dart';

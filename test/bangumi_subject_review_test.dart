@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:venera/foundation/bangumi/bangumi.dart';
 import 'package:venera/network/app_dio.dart';
 import 'package:venera/pages/bangumi/bangumi_panel.dart';
