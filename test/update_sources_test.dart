@@ -13,8 +13,7 @@ Map<String, dynamic> release(String version, [String body = 'notes']) {
   final build = version.replaceAll('.', '');
   final app = AppUpdate.fromPubspec('version: $version+$build', '0.0.0')!;
   final names = {
-    for (final abi in Abi.values)
-      if (abi != Abi.windowsArm64) ...app.packageNames(abi),
+    for (final abi in Abi.values) ...app.packageNames(abi),
     ...app.packageNames(Abi.windowsX64, portable: true),
     ...app.packageNames(Abi.linuxX64, arch: true),
   };
@@ -100,23 +99,6 @@ void main() {
       expect(requests, hasLength(3));
     },
   );
-
-  test('validated same-version ARM64 assets fill mirror gaps', () async {
-    final origin = release('3.7.0');
-    const file = 'Venera-V-3.7.0-windows-arm64-installer.exe';
-    origin['assets'].add({
-      ...origin['assets'][0] as Map<String, dynamic>,
-      'name': file,
-      'browser_download_url':
-          'https://github.com/gallhall/venera-v/releases/download/v3.7.0/$file',
-    });
-    responses = {'mirror.example': release('3.7.0', 'mirror'), github: origin};
-    final result = (await check())!;
-    final snapshot = await result.releaseFor(client, CancelToken());
-    expect(result.releaseNotes(snapshot), 'mirror');
-    expect(result.selectAsset(snapshot, [file])?.name, file);
-    expect(requests, hasLength(3));
-  });
 
   test(
     'mirror wins ties and an unresponsive endpoint cannot block it',

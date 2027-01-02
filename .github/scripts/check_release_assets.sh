@@ -22,11 +22,10 @@ expected=(
   "venera-v_${version}_arm64.deb"
   "venera-v-$version-$build_number-x86_64.pkg.tar.zst"
 )
-arm="Venera-V-$version-windows-arm64"
-if [[ -e "$directory/$arm.zip" || -e "$directory/$arm-installer.exe" ]]; then
-  expected+=("$arm.zip" "$arm-installer.exe")
-else
-  echo "::warning::Windows ARM64 packages unavailable for $version"
+# Windows ARM64 artifacts are for smoke tests only.
+if compgen -G "$directory/Venera-V-*-windows-arm64*" >/dev/null; then
+  echo "::error::Unexpected Windows ARM64 test package in release"
+  exit 1
 fi
 missing=0
 for name in "${expected[@]}"; do

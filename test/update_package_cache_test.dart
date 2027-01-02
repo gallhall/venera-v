@@ -28,10 +28,9 @@ void main() {
       final names = {
         for (final abi in Abi.values) ...release.packageNames(abi),
         ...release.packageNames(Abi.windowsX64, portable: true),
-        ...release.packageNames(Abi.windowsArm64, portable: true),
         ...release.packageNames(Abi.linuxX64, arch: true),
       };
-      expect(names.length, 13);
+      expect(names.length, 11);
       final installed = await Future.wait(names.map(put));
       final older = await put('venera-v-3.6.9.apk');
       final future = await put('venera-v-3.6.11.apk');

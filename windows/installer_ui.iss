@@ -12,7 +12,6 @@ chinesesimplified.VeneraLabelLocation=安装位置
 chinesesimplified.VeneraLabelShortcuts=快捷方式
 chinesesimplified.VeneraReviewShortcuts=下一步确认快捷方式
 chinesesimplified.VeneraBrowseBtn=浏览...
-chinesesimplified.VeneraBrowseTitle=选择安装位置
 chinesesimplified.VeneraCreateDesktopShortcut=创建桌面快捷方式
 chinesesimplified.VeneraCreateStartMenuShortcut=创建开始菜单快捷方式
 chinesesimplified.VeneraInstallingTitle=正在安装 Venera-V...
@@ -35,7 +34,6 @@ english.VeneraLabelLocation=Location
 english.VeneraLabelShortcuts=Shortcuts
 english.VeneraReviewShortcuts=Review shortcuts on the next page
 english.VeneraBrowseBtn=Browse...
-english.VeneraBrowseTitle=Select installation folder
 english.VeneraCreateDesktopShortcut=Desktop shortcut
 english.VeneraCreateStartMenuShortcut=Start Menu shortcut
 english.VeneraInstallingTitle=Installing Venera-V...
@@ -801,12 +799,9 @@ begin
 end;
 
 procedure BrowseBtnClick(Sender: TObject);
-var
-  SelectedDir: String;
 begin
-  SelectedDir := GDirEdit.Text;
-  if BrowseForFolder(CustomMessage('VeneraBrowseTitle'), SelectedDir, True) then
-    GDirEdit.Text := SelectedDir;
+  { Keep Inno's AppendDefaultDirName and folder validation behavior. }
+  WizardForm.DirBrowseButton.OnClick(WizardForm.DirBrowseButton);
 end;
 
 procedure InstallBtnClick(Sender: TObject);

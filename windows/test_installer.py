@@ -1,4 +1,4 @@
-"""Opt-in Windows integration tests. Run python -B windows/test_installer.py."""
+"""Run python -B windows/test_installer.py. Set VENERA_TEST_UI=1 for interactive checks."""
 import os
 from pathlib import Path
 import shutil
@@ -58,6 +58,7 @@ class Integration(unittest.TestCase):
         cls.base = Path(tmp.name)
         template = cls.base / "test.iss"
         guid = str(uuid.uuid4()).upper()
+        cls.name = f"Venera QA {guid[:8]}"
         cls.key = rf"Software\Microsoft\Windows\CurrentVersion\Uninstall\{{{guid}}}_is1"
         # Trigger an Inno error after file copy, during registry processing.
         # A registry key component over 255 characters is invalid on Windows.
@@ -65,9 +66,15 @@ class Integration(unittest.TestCase):
 [Registry]
 Root: HKCU; Subkey: "Software\VeneraQA-GUID\TOO_LONG"; ValueName: "QA"; ValueType: string; ValueData: "test"; Check: FileExists(ExpandConstant('{app}\fault'))
 """.replace("GUID", guid).replace("TOO_LONG", "x" * 300)
+        # Keep even the interactive test's links inside its temporary app folder.
+        ui = (HERE / "installer_ui.iss").read_text(encoding="utf8")
         template.write_text((HERE / "build.iss").read_text(encoding="utf8")
                             .replace("CF527932-D0D5-4323-A7A9-5759CA5E2898", guid)
-                            .replace('"Venera-V"', f'"Venera QA {guid[:8]}"') + injection, encoding="utf8")
+                            .replace('"Venera-V"', f'"{cls.name}"')
+                            .replace("{autodesktop}", r"{app}\desktop")
+                            .replace("{autoprograms}", r"{app}\programs")
+                            .replace(r'#include RootPath + "\windows\installer_ui.iss"',
+                                     ui.replace("Venera-V Setup", cls.name)) + injection, encoding="utf8")
         for version in ("7.1.0", "7.2.0"):
             out = cls.base / version
             payload = out / "payload"
@@ -127,6 +134,12 @@ Root: HKCU; Subkey: "Software\VeneraQA-GUID\TOO_LONG"; ValueName: "QA"; ValueTyp
         self.assertFalse((self.root / APP).exists())
         self.assertEqual(extra.read_bytes(), b"mine")
         self.assertEqual(personal.read_text(), "user")
+
+    @unittest.skipUnless(os.getenv("VENERA_TEST_UI") == "1", "requires an interactive desktop")
+    def test_interactive(self):
+        from test_installer_ui import exercise
+        exe, = (self.base / "7.1.0").glob("*.exe")
+        exercise(self, exe)
 
     def test_locked_file_and_retry(self):
         self.assertEqual(self.setup("7.1.0"), 0)

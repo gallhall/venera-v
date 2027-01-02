@@ -157,6 +157,9 @@ Future<void> checkUpdateUi([
   bool showMessageIfNoUpdate = true,
   bool delay = false,
 ]) async {
+  // Native Windows ARM64 builds are CI fixtures. Other platforms without
+  // an installer still show the release notes and the release-page link.
+  if (!showMessageIfNoUpdate && Abi.current() == Abi.windowsArm64) return;
   final generation = ++_checkGeneration;
   updateTask.invalidateRecovery();
   bool obsolete() => generation != _checkGeneration;
@@ -199,9 +202,6 @@ Future<void> checkUpdateUi([
     if (_showingUpdateDialog || changed()) return;
     final packages = await update.devicePackages();
     if (_showingUpdateDialog || changed()) return;
-    // Optional builds may be missing for this architecture. A manual check
-    // can explain that, but startup must not offer an unusable download.
-    if (packages.isEmpty && !showMessageIfNoUpdate) return;
     if (cached != null) {
       if (packages.isEmpty) {
         App.rootNavigatorKey.currentContext?.showMessage(

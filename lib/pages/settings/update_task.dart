@@ -96,6 +96,8 @@ class AppUpdateController extends ChangeNotifier {
   /// Never execute a path or digest read from local task preferences.
   /// Resolve the device package again and verify against release metadata.
   Future<void> recover({AppUpdate? latest, bool Function()? obsolete}) async {
+    // The test build must leave a pending x64 installation alone.
+    if (Abi.current() == Abi.windowsArm64) return;
     final generation = ++_recoveryGeneration;
     bool stale() => generation != _recoveryGeneration || obsolete?.call() == true;
     if (!App.isInitialized || update != null || stale()) return;

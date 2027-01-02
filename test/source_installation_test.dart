@@ -162,7 +162,7 @@ class Fixture extends ComicSource {
       expect(await file.readAsString(), js('1.0.0'));
       expect(manager.availableUpdates[source.key], '2.0.0');
 
-      for (final version in ['0.9.0', '1.0.0', '1.5.0']) {
+      for (final version in ['0.9.0', '1.0.0', '1.5.0', '2', '2.bad.0', '2.1.']) {
         resources['/fixture.js'] = () => js(version);
         await expectLater(SourceInstallation.update(source), throwsA(contains(version)));
         expect(manager.find(source.key), same(source));
@@ -250,6 +250,46 @@ class Fixture extends ComicSource {
     expect(manager.availableUpdates, isEmpty);
   }, skip: !_jsAvailable());
 
+  test('repository changes isolate cached versions and pending checks', () async {
+    JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());
+    await JsEngine().init();
+    await SourceInstallation.installFile(
+      js('1.0.0').replaceFirst("url = '${url('fixture.js')}'", "url = ''"),
+      'fixture.js',
+    );
+    final source = manager.find('fixture')!;
+    expect(SourceInstallation.isNewer(source, '1.0.0.hotfix'), isTrue);
+    expect(SourceInstallation.isNewer(source, '1.0.1-rc.1'), isTrue);
+    String index(String version) => jsonEncode([
+      {'key': source.key, 'version': version, 'fileName': 'fixture.js'},
+    ]);
+    appdata.settings['comicSourceListUrl'] = url('a/index.json');
+    resources['/a/index.json'] = () => index('3.0.0');
+    await SourceInstallation.checkDetails();
+    expect(manager.availableVersion(source.key), '3.0.0');
+
+    final started = Completer<void>();
+    final delayed = Completer<String>();
+    resources['/a/index.json'] = () {
+      started.complete();
+      return delayed.future;
+    };
+    final pending = SourceInstallation.checkDetails();
+    await started.future;
+    appdata.settings['comicSourceListUrl'] = url('b/index.json');
+    expect(manager.availableUpdates, isEmpty);
+    resources['/b/index.json'] = () => index('2.0.0');
+    resources['/b/fixture.js'] = () => js('2.0.0');
+    final current = SourceInstallation.checkDetails();
+    delayed.complete(index('3.0.0'));
+    expect((await pending).updates, isEmpty);
+    expect((await current).updates[source.key], '2.0.0');
+    expect(manager.availableVersion(source.key), '2.0.0');
+    expect(await SourceInstallation.update(source), isTrue);
+    expect(manager.find(source.key)?.version, '2.0.0');
+    expect(manager.availableUpdates, isEmpty);
+  }, skip: !_jsAvailable());
+
   test('partial checks exclude stale updates and batches continue after errors', () async {
     AnimekoSourceConfig entry(String id, String name) => AnimekoSourceConfig({
       'id': id,
@@ -333,7 +373,9 @@ class Fixture extends ComicSource {
       );
       expect(manager.availableUpdates[key], '2.0');
 
-      resources['/fixture.json'] = () => rule('fixture', '2.0');
+      appdata.settings['kazumiRuleRepoUrl'] = url('other/');
+      expect(manager.availableUpdates, isEmpty);
+      resources['/other/fixture.json'] = () => rule('fixture', '2.0');
       expect(await SourceInstallation.update(source), isTrue);
       expect(manager.find(key)?.version, '2.0');
       expect(manager.availableUpdates, isEmpty);

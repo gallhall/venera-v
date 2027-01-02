@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'package:crypto/crypto.dart';
 
 import 'package:flutter/foundation.dart' show listEquals;

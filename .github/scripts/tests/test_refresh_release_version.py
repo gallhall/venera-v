@@ -82,23 +82,12 @@ class MetadataVerificationTest(unittest.TestCase):
         entry["name"] = "other.zip"
         self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
 
-    def test_accepts_legacy_release_or_complete_windows_arm64_pair(self):
+    def test_only_the_eleven_release_packages_are_accepted(self):
         self.assertEqual(refresh.manifest(json.dumps(self.release), self.tag), self.expected)
-        for single in self.arm64:
-            with self.subTest(single=single["name"]):
-                partial = dict(self.release, assets=self.release["assets"] + [single])
-                self.assertIsNone(refresh.manifest(json.dumps(partial), self.tag))
-        self.release["assets"].extend(self.arm64)
-        self.assertEqual(set(refresh.manifest(json.dumps(self.release), self.tag)),
-                         set(self.expected) | {a["name"] for a in self.arm64})
-
-    def test_rejects_corrupt_or_duplicate_windows_arm64_assets(self):
-        self.release["assets"].extend(self.arm64)
-        for asset in self.arm64:
-            with self.subTest(invalid=asset["name"]), patch.dict(asset, digest=None):
-                self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
-        self.release["assets"].append(self.arm64[0])
-        self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
+        for extra in ([self.arm64[0]], [self.arm64[1]], self.arm64, [self.release["assets"][0]]):
+            with self.subTest(extra=extra):
+                release = dict(self.release, assets=self.release["assets"] + extra)
+                self.assertIsNone(refresh.manifest(json.dumps(release), self.tag))
 
     def test_release_attachment_is_not_an_installer(self):
         self.release["assets"].append({"name": "update.json"})

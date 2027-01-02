@@ -15,6 +15,7 @@ import 'source_script.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/foundation/res.dart';
+import 'package:venera/foundation/source_repository.dart';
 import 'package:venera/pages/category_comics_page.dart';
 import 'package:venera/pages/search_result_page.dart';
 import 'package:venera/utils/data_sync.dart';
@@ -132,7 +133,7 @@ class ComicSourceManager with ChangeNotifier, Init {
       }
       prepared.source.data = current.data;
       prepared.activate();
-      replaceInstalledSource(prepared.source, remainingUpdate: _availableUpdates[source.key]);
+      replaceInstalledSource(prepared.source, remainingUpdate: availableVersion(source.key));
     } finally {
       prepared.discard();
     }
@@ -192,13 +193,17 @@ class ComicSourceManager with ChangeNotifier, Init {
 
   bool get isEmpty => _sources.isEmpty;
 
-  /// Key is the source key, value is the version.
-  final _availableUpdates = <String, String>{};
+  // Independent repositories can have different releases for the same key.
+  final _availableUpdates = <String, ({String repository, String version})>{};
 
   void updateAvailableUpdates(Map<String, String?> checked) {
     for (final entry in checked.entries) {
-      if (entry.value case final version?) {
-        _availableUpdates[entry.key] = version;
+      final source = find(entry.key);
+      if (source != null && entry.value != null) {
+        _availableUpdates[entry.key] = (
+          repository: source.updateRepository(),
+          version: entry.value!,
+        );
       } else {
         _availableUpdates.remove(entry.key);
       }
@@ -212,10 +217,19 @@ class ComicSourceManager with ChangeNotifier, Init {
     _backupRevision.value++;
   }
 
-  String? availableVersion(String key) => _availableUpdates[key];
+  String? availableVersion(String key, {String? indexUrl}) {
+    final cached = _availableUpdates[key];
+    if (cached == null || cached.repository != find(key)?.updateRepository(indexUrl)) {
+      return null;
+    }
+    return cached.version;
+  }
 
   // Consumers iterate this snapshot while updates mutate the live map.
-  Map<String, String> get availableUpdates => Map.from(_availableUpdates);
+  Map<String, String> get availableUpdates => {
+    for (final key in _availableUpdates.keys)
+      if (availableVersion(key) case final version?) key: version,
+  };
 
   void notifyStateChange() {
     notifyListeners();
@@ -390,6 +404,15 @@ class ComicSource {
       !needsWebSniffing || PlatformCapabilities.instance.webSniffing.isSupported;
 
   bool get isSubscriptionSource => isKazumi || isAnimeko;
+
+  String updateRepository([String? indexUrl]) {
+    if (isKazumi) return KazumiSource.repoUrl;
+    if (animekoSource case final entry?) {
+      return entry.subscription.isEmpty ? AnimekoSource.subscriptionUrl : entry.subscription;
+    }
+    final url = indexUrl ?? appdata.settings['comicSourceListUrl'] as String;
+    return SourceRepository.isDefault(url) ? SourceRepository.indexUrl : url;
+  }
 
   Future<void> loadData() async {
     var file = File("${App.dataPath}/comic_source/$key.data");

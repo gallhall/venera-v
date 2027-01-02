@@ -7,13 +7,15 @@
 Windows ARM64 使用 Flutter 3.44.0 和原生 ARM64 Dart，其他平台沿用
 `pubspec.yaml` 中的版本。打包时校验主程序、DLL 和 Dart AOT 的架构及必要资源。
 GitHub 的 Build ALL 工作流会实际安装和解压两种包，等待 Flutter 首帧及窗口响应，
-并检查卸载登记与用户文件。PR 和手动测试要求两种架构都通过。正式发布时，
-ARM64 失败会跳过该架构的两种附件，其余平台可继续发布。
+并检查卸载登记与用户文件。Windows ARM64 仅供构建测试，不参加正式发行，
+不自动提示更新，也不接管 x64 的待安装任务。正式版只发布 Windows x64 的两种包。
 
-ARM64 的 PR 测试用同一份 Flutter 源码构建版本号为 3.8.0 的隔离测试包，
-验证覆盖安装后仍能沿用原目录、更新登记并保留用户文件。该测试包没有正式发布过。
-便携测试从旧版应用首帧调用现有的 `restartPortable`，使用本次构建的 ZIP，
-核对重启后的窗口、文件内容和目录。测试入口只编进旧版样本，样本不上传。
+PR 任务校验 3.8.1 正式 x64 安装包和 ZIP 的 SHA-256，验证旧版升级。
+ARM64 机器还验证从 x64 转至 ARM64 后再装回 x64，以及 ARM64 同架构升级。
+当仓库仍为 3.8.1 时，仅在 Windows PR 构建中使用 3.8.2 作为升级目标版本。
+便携测试单独启动正式 ZIP，再用当前源码构建的 3.8.1 测试入口调用原有
+`restartPortable`，验证重启、文件内容和目录。x64 直接使用正式 ZIP 中的更新助手。
+测试入口只编进旧版样本，样本不上传。
 
 `build.iss` 定义安装范围、文件、快捷方式和完成后启动。语言和安装范围由 Inno
 原生对话框选择。`installer_ui.iss` 使用原生按钮、目录输入框和进度条。
@@ -29,4 +31,5 @@ ARM64 的 PR 测试用同一份 Flutter 源码构建版本号为 3.8.0 的隔离
 两种包都按构建清单取文件。覆盖更新不会扫描或删除清单外的旧 DLL 和用户文件。
 
 在 Windows 上运行 `python -B windows/test_installer.py` 和
-`python -B windows/test_portable_update.py` 验证两个包。
+`python -B windows/test_portable_update.py` 验证两个包。交互桌面可设置
+`VENERA_TEST_UI=1` 运行前者，测试原生目录选择、快捷方式和取消。

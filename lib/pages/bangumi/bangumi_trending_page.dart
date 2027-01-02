@@ -70,103 +70,56 @@ class BangumiTrendingPageState extends State<BangumiTrendingPage>
   );
 
   double _dragOffset = 0;
-  // On clamping platforms, armed alone does not guarantee a refresh.
-  double _pullThreshold = 100;
   double _pullProgress = 0;
   RefreshIndicatorStatus? _pullStatus;
 
   void _onPull(RefreshIndicatorStatus? status) {
-    final prevStatus = _pullStatus;
-    final prevProgress = _pullProgress;
-    _pullStatus = status;
-    switch (status) {
-      case RefreshIndicatorStatus.drag:
-        break;
-      case RefreshIndicatorStatus.armed:
-        break;
-      case RefreshIndicatorStatus.snap:
-        _pullProgress = 1;
-      case RefreshIndicatorStatus.refresh:
-        _dragOffset = 0;
-        _pullProgress = 1;
-      case RefreshIndicatorStatus.done:
-      case RefreshIndicatorStatus.canceled:
-      case null:
-        _dragOffset = 0;
-        _pullProgress = 0;
-    }
-    if (prevStatus != _pullStatus || prevProgress != _pullProgress) {
-      setState(() {});
-    }
+    setState(() {
+      _pullStatus = status;
+      switch (status) {
+        case RefreshIndicatorStatus.armed:
+          final position = scrollController.position;
+          if (position.pixels < position.minScrollExtent) _pullProgress = 1;
+        case RefreshIndicatorStatus.snap:
+        case RefreshIndicatorStatus.refresh:
+          _pullProgress = 1;
+        case RefreshIndicatorStatus.drag:
+        case RefreshIndicatorStatus.done:
+        case RefreshIndicatorStatus.canceled:
+        case null:
+          _dragOffset = 0;
+          _pullProgress = 0;
+      }
+    });
   }
 
   bool _onScrollNotification(ScrollNotification notification) {
-    if (notification.depth != 0 ||
-        notification.metrics.axis != Axis.vertical ||
-        _feed.refreshing) {
-      return false;
-    }
     final metrics = notification.metrics;
-    if (notification is ScrollStartNotification) {
-      if (metrics.extentBefore == 0 &&
-          _pullStatus != RefreshIndicatorStatus.armed &&
-          _pullStatus != RefreshIndicatorStatus.snap) {
-        _dragOffset = 0;
-      }
+    if (notification.depth != 0 ||
+        metrics.axis != Axis.vertical ||
+        metrics.viewportDimension <= 0 ||
+        _feed.refreshing ||
+        (_pullStatus != RefreshIndicatorStatus.drag &&
+            _pullStatus != RefreshIndicatorStatus.armed)) {
       return false;
     }
-    if (notification is ScrollEndNotification) {
-      if (_pullStatus != RefreshIndicatorStatus.armed &&
-          _pullStatus != RefreshIndicatorStatus.snap &&
-          (_dragOffset != 0 || _pullProgress != 0)) {
-        setState(() {
-          _dragOffset = 0;
-          _pullProgress = 0;
-        });
-      }
-      return false;
-    }
-    if (metrics.viewportDimension > 0) {
-      _pullThreshold = metrics.viewportDimension * 0.25;
-    }
-    if (_pullStatus != RefreshIndicatorStatus.drag &&
-        _pullStatus != RefreshIndicatorStatus.armed) {
-      return false;
-    }
-    double delta = 0;
-    if (notification is OverscrollNotification) {
-      if (notification.overscroll < 0 && notification.dragDetails != null) {
-        delta = -notification.overscroll;
-      } else if (_dragOffset > 0 && notification.overscroll > 0) {
-        delta = -notification.overscroll;
-      }
-    } else if (notification is ScrollUpdateNotification &&
-        notification.scrollDelta != null) {
-      if (metrics.pixels < metrics.minScrollExtent &&
-          notification.dragDetails != null) {
-        delta = -notification.scrollDelta!;
-      } else if (_dragOffset > 0 && notification.scrollDelta! > 0) {
-        delta = -notification.scrollDelta!;
-      }
-    }
-    if (delta == 0) {
-      if (metrics.pixels > metrics.minScrollExtent &&
-          (_dragOffset != 0 || _pullProgress != 0)) {
-        setState(() {
-          _dragOffset = 0;
-          _pullProgress = 0;
-        });
-      }
-      return false;
-    }
-    _dragOffset = (_dragOffset + delta).clamp(0.0, _pullThreshold);
-    final next =
-        (_dragOffset / _pullThreshold).clamp(0.0, 1.0);
-    if ((next - _pullProgress).abs() > 0.001 ||
-        (next == 0 && _pullProgress != 0) ||
-        (next == 1 && _pullProgress != 1)) {
-      setState(() => _pullProgress = next);
-    }
+    final delta = switch (notification) {
+      ScrollUpdateNotification() => notification.scrollDelta,
+      OverscrollNotification() => notification.overscroll,
+      _ => null,
+    };
+    if (delta == null || delta == 0) return false;
+
+    // Match RefreshIndicator's signed distance, including surplus drag when
+    // reversing. A bounce refreshes as soon as it springs back while armed.
+    // Clamping scrolls instead check the full quarter-viewport on release.
+    _dragOffset -= delta;
+    final bouncing = metrics.pixels < metrics.minScrollExtent;
+    final distance = metrics.viewportDimension * 0.25 / (bouncing ? 1.5 : 1);
+    final next = bouncing && _pullStatus == RefreshIndicatorStatus.armed
+        ? 1.0
+        : (_dragOffset / distance).clamp(0.0, 1.0);
+    if (next != _pullProgress) setState(() => _pullProgress = next);
     return false;
   }
 

@@ -116,12 +116,8 @@ void main() {
       ]);
       expect(update.packageNames(Abi.iosArm64), ['venera-v-ios-3.4.4+344.ipa']);
       expect(update.packageNames(Abi.macosX64), ['venera-v-3.4.4+344.dmg']);
-      expect(update.packageNames(Abi.windowsArm64), [
-        'Venera-V-3.4.4-windows-arm64-installer.exe',
-      ]);
-      expect(update.packageNames(Abi.windowsArm64, portable: true), [
-        'Venera-V-3.4.4-windows-arm64.zip',
-      ]);
+      expect(update.packageNames(Abi.windowsArm64), isEmpty);
+      expect(update.packageNames(Abi.windowsArm64, portable: true), isEmpty);
       expect(update.packageNames(Abi.windowsX64), [
         'Venera-V-3.4.4-windows-installer.exe',
       ]);
