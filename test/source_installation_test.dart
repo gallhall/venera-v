@@ -216,7 +216,7 @@ class Fixture extends ComicSource {
 
     expect(await SourceInstallation.checkUpdates(), 1);
     await expectLater(SourceInstallation.update(source), throwsA(contains('2.3.9')));
-    expect(await SourceUpdateBatch().updateAll([source], (_) {}), [source.name]);
+    expect((await SourceUpdateBatch().updateAll([source], (_) {})).failures, [source.name]);
     expect(manager.find('fixture'), same(source));
     expect(manager.availableUpdates['fixture'], '2.4.1');
 
@@ -224,10 +224,25 @@ class Fixture extends ComicSource {
     listed = '2.4.2';
     resources['/catalog/fixture.js'] = () => js('2.4.1');
     await expectLater(SourceInstallation.update(source), throwsA(contains('2.4.2')));
-    expect(await SourceUpdateBatch().updateAll([source], (_) {}), [source.name]);
+    expect((await SourceUpdateBatch().updateAll([source], (_) {})).failures, [source.name]);
     expect(manager.find('fixture'), same(source));
     expect(await File(source.filePath).readAsString(), contains('2.4.0'));
 
+    // The user confirmed 2.4.2. A mirror then serves a matching but older
+    // index and script. Even a concurrent recheck cannot lower that target.
+    final checked = await SourceInstallation.checkDetails();
+    expect(checked.updates['fixture'], '2.4.2');
+    listed = '2.4.1';
+    await expectLater(SourceInstallation.update(source), throwsA(contains('2.4.2')));
+    expect((await SourceInstallation.checkDetails()).updates['fixture'], '2.4.1');
+    final batch = SourceUpdateBatch(expectedVersions: checked.updates);
+    final failed = await batch.updateAll([source], (_) {});
+    expect(failed.failures, [source.name]);
+    expect(failed.skipped, 0);
+    expect(manager.find('fixture'), same(source));
+    expect(await File(source.filePath).readAsString(), contains('2.4.0'));
+
+    listed = '2.4.2';
     resources['/catalog/fixture.js'] = () => js('2.4.2');
     expect(await SourceInstallation.update(source), isTrue);
     expect(manager.find('fixture')?.version, '2.4.2');
@@ -256,12 +271,15 @@ class Fixture extends ComicSource {
     expect(check.failed, [manager.find(first.key)!.name]);
     expect(check.updates, {second.key: next.version});
     final progress = <double>[];
-    final failures = await SourceUpdateBatch().updateAll(manager.all(), progress.add);
-    expect(failures, check.failed);
+    final outcome = await SourceUpdateBatch().updateAll(manager.all(), progress.add);
+    expect(outcome.failures, check.failed);
+    expect(outcome.skipped, 0);
     expect(progress, [0.5, 1.0]);
     expect(manager.find(second.key)!.version, next.version);
     final current = manager.find(second.key)!;
-    expect(await SourceUpdateBatch().updateAll([current], (_) {}), isEmpty);
+    final unchanged = await SourceUpdateBatch().updateAll([current], (_) {});
+    expect(unchanged.failures, isEmpty);
+    expect(unchanged.skipped, 1);
     expect(manager.find(second.key), same(current));
     final original = await File(current.filePath).readAsString();
     await SourceInstallation.saveEditedSource(current, original.replaceFirst('New', 'Edited'));

@@ -73,6 +73,7 @@ void main() {
     expect(started, [1]);
     expect(result.succeeded, 1);
     expect(result.failed, 0);
+    expect(result.skipped, 0);
   });
 
   test('unchanged sources count as neither updates nor failures', () async {
@@ -80,7 +81,7 @@ void main() {
       if (entry == 1) throw const SourceUnchanged();
       if (entry == 2) throw StateError('download failed');
     }, shouldContinue: () => true);
-    expect(result, (succeeded: 1, failed: 1));
+    expect(result, (succeeded: 1, failed: 1, skipped: 1));
   });
 
   test('empty batches have zero successes and failures', () async {
@@ -91,6 +92,7 @@ void main() {
     );
     expect(result.succeeded, 0);
     expect(result.failed, 0);
+    expect(result.skipped, 0);
   });
 
   test(

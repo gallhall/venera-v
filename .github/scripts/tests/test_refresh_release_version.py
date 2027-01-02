@@ -42,11 +42,29 @@ def purge_response(*, providers=None, status="finished", throttled=False):
 
 
 class MetadataVerificationTest(unittest.TestCase):
+    def asset(self, name):
+        return {
+            "name": name, "state": "uploaded", "size": 123, "digest": "sha256:" + "a" * 64,
+            "browser_download_url": f"https://github.com/{REPOSITORY}/releases/download/{self.tag}/{name}",
+        }
+
     def setUp(self):
-        self.release = json.loads((Path(__file__).resolve().parents[3] / "update.json").read_text(encoding="utf-8"))
-        self.tag = self.release["tag_name"]
-        self.expected = refresh.manifest(json.dumps(self.release), self.tag)
-        self.assertIsNotNone(self.expected)
+        self.tag = "v3.8.1"
+        names = (
+            "venera-v-3.8.1+381.dmg", "venera-v-ios-3.8.1+381.ipa",
+            "Venera-V-3.8.1-windows.zip", "Venera-V-3.8.1-windows-installer.exe",
+            "venera-v_3.8.1_amd64.deb", "venera-v_3.8.1_arm64.deb",
+            "venera-v-3.8.1-381-x86_64.pkg.tar.zst",
+            "venera-v-3.8.1.apk", "venera-v-3.8.1-arm64-v8a.apk",
+            "venera-v-3.8.1-armeabi-v7a.apk", "venera-v-3.8.1-x86_64.apk",
+        )
+        assets = [self.asset(name) for name in names]
+        self.release = {"tag_name": self.tag, "draft": False, "prerelease": False, "assets": assets}
+        self.expected = {
+            a["name"]: (a["size"], a["digest"], a["browser_download_url"]) for a in assets
+        }
+        self.arm64 = [self.asset("Venera-V-3.8.1-windows-arm64" + suffix)
+                      for suffix in (".zip", "-installer.exe")]
 
     def test_rejects_wrong_release_partial_set_and_missing_digest(self):
         self.assertIsNone(refresh.manifest(json.dumps(self.release), "v0.0.1"))
@@ -64,14 +82,22 @@ class MetadataVerificationTest(unittest.TestCase):
         entry["name"] = "other.zip"
         self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
 
-    def test_optional_windows_arm64_is_still_validated(self):
-        item = next(a for a in self.release["assets"] if a["name"].endswith("-windows.zip"))
-        extra = dict(item)
-        for key in ("name", "browser_download_url"):
-            extra[key] = extra[key].replace("-windows.zip", "-windows-arm64.zip")
-        self.release["assets"].append(extra)
-        self.assertIn(extra["name"], refresh.manifest(json.dumps(self.release), self.tag))
-        extra["digest"] = None
+    def test_accepts_legacy_release_or_complete_windows_arm64_pair(self):
+        self.assertEqual(refresh.manifest(json.dumps(self.release), self.tag), self.expected)
+        for single in self.arm64:
+            with self.subTest(single=single["name"]):
+                partial = dict(self.release, assets=self.release["assets"] + [single])
+                self.assertIsNone(refresh.manifest(json.dumps(partial), self.tag))
+        self.release["assets"].extend(self.arm64)
+        self.assertEqual(set(refresh.manifest(json.dumps(self.release), self.tag)),
+                         set(self.expected) | {a["name"] for a in self.arm64})
+
+    def test_rejects_corrupt_or_duplicate_windows_arm64_assets(self):
+        self.release["assets"].extend(self.arm64)
+        for asset in self.arm64:
+            with self.subTest(invalid=asset["name"]), patch.dict(asset, digest=None):
+                self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
+        self.release["assets"].append(self.arm64[0])
         self.assertIsNone(refresh.manifest(json.dumps(self.release), self.tag))
 
     def test_release_attachment_is_not_an_installer(self):

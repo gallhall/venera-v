@@ -16,27 +16,34 @@ import 'comic_source.dart';
 
 /// Pin a single index for the lifetime of an Update All operation.
 class SourceUpdateBatch {
+  SourceUpdateBatch({this.expectedVersions = const {}});
+
+  final Map<String, String> expectedVersions;
   final String indexUrl = appdata.settings['comicSourceListUrl'] as String;
   late final entries = SourceInstallation.loadRepoEntries(indexUrl);
 
-  Future<bool> update(ComicSource source) =>
-      SourceInstallation.update(source, batch: this);
+  Future<bool> update(ComicSource source) => SourceInstallation.update(
+    source,
+    batch: this,
+    expectedVersion: expectedVersions[source.key],
+  );
 
-  Future<List<String>> updateAll(
+  Future<({List<String> failures, int skipped})> updateAll(
     List<ComicSource> sources,
     void Function(double) progress,
   ) async {
     final failures = <String>[];
+    var skipped = 0;
     for (final (index, source) in sources.indexed) {
       try {
-        await update(source);
+        if (!await update(source)) skipped++;
       } catch (error, stack) {
         failures.add(source.name);
         Log.error('Source update', error, stack);
       }
       progress((index + 1) / sources.length);
     }
-    return failures;
+    return (failures: failures, skipped: skipped);
   }
 }
 
@@ -157,13 +164,21 @@ abstract final class SourceInstallation {
             (SourceRepository.isDefault(indexUrl) &&
                 SourceRepository.isLegacyScript(source.url.trim())));
     final url = source.isAnimeko ? _subscriptionUrl(source) : source.url;
+    final cached = ComicSourceManager().availableVersion(source.key);
     if (fromRepository) {
       repositoryEntry ??=
           await _findRepositoryUpdate(indexUrl, source, cancelToken, batch);
     }
-    // Validate against the same index entry that supplied the download URL.
-    final expected = expectedVersion ?? repositoryEntry?['version']?.toString() ??
-        ComicSourceManager().availableVersion(source.key);
+    // A different mirror can be ahead of or behind the confirmed version.
+    // Animeko identifiers are opaque, so only the selected identifier matters.
+    var expected = source.isAnimeko ? expectedVersion ?? cached : null;
+    if (!source.isAnimeko) {
+      for (final version in [expectedVersion, cached, repositoryEntry?['version']?.toString()]) {
+        if (version != null && isNewer(source, version, than: expected)) {
+          expected = version;
+        }
+      }
+    }
     final contents = fromRepository
         ? await downloadEntry(indexUrl, repositoryEntry!, cancelToken: cancelToken)
         : await download(url, cancelToken: cancelToken);

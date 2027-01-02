@@ -146,9 +146,10 @@ class _SourceRepoPageState extends State<SourceRepoPage> {
       );
       if (mounted) {
         context.showMessage(
-          message:
-              (update ? 'Updated @n, failed @m' : 'Installed @n, failed @m')
-                  .tlParams({'n': result.succeeded, 'm': result.failed}),
+          message: (update
+                  ? 'Updated @n, failed @m, skipped @s'
+                  : 'Installed @n, failed @m, skipped @s')
+              .tlParams({'n': result.succeeded, 'm': result.failed, 's': result.skipped}),
         );
       }
     } finally {

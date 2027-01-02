@@ -882,18 +882,26 @@ class _CheckUpdatesButtonState extends State<_CheckUpdatesButton> {
       withProgress: true,
       barrierDismissible: false,
     );
-    final List<String> failures;
+    final ({List<String> failures, int skipped}) outcome;
     try {
-      failures = await SourceUpdateBatch().updateAll(sources, loading.setProgress);
+      final batch = SourceUpdateBatch(expectedVersions: result.updates);
+      outcome = await batch.updateAll(sources, loading.setProgress);
     } finally {
       loading.close();
     }
     if (!mounted) return;
-    if (failures.isNotEmpty) {
-      context.showMessage(
-        message: 'Updates failed for @names'.tlParams({'names': failures.join(', ')}),
-      );
-    }
+    final failures = outcome.failures;
+    context.showMessage(
+      message: [
+        'Updated @n, failed @m, skipped @s'.tlParams({
+          'n': sources.length - failures.length - outcome.skipped,
+          'm': failures.length,
+          's': outcome.skipped,
+        }),
+        if (failures.isNotEmpty)
+          'Updates failed for @names'.tlParams({'names': failures.join(', ')}),
+      ].join('\n'),
+    );
     App.forceRebuild();
   }
 

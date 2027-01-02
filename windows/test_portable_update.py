@@ -1,5 +1,6 @@
 """Run with python -B windows/test_portable_update.py on Windows."""
 import hashlib
+import os
 import shutil
 import subprocess
 import tempfile
@@ -10,6 +11,8 @@ from zipfile import ZipFile
 
 from portable_package import compile_updater, package_portable
 
+ARCH = "arm64" if os.environ.get("RUNNER_ARCH") == "ARM64" else "x64"
+
 
 class PortableUpdateTests(unittest.TestCase):
     def setUp(self):
@@ -17,7 +20,7 @@ class PortableUpdateTests(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         self.base = Path(temp.name)
         self.app = self.base / "venera-v.exe"
-        compile_updater(self.app, "/main:PortableTests", Path(__file__).with_name("portable_update_test.cs"))
+        compile_updater(self.app, "/main:PortableTests", Path(__file__).with_name("portable_update_test.cs"), arch=ARCH)
 
     def test_rename_custom_folder_conflict_rollback_locked_file_and_shortcut(self):
         result = subprocess.run([self.app, "tests"], cwd=self.base, timeout=25)
@@ -30,17 +33,17 @@ class PortableUpdateTests(unittest.TestCase):
         root = self.base / "Venera-V-3.6.6-windows"
         root.mkdir()
         shutil.copy(self.app, root / self.app.name)
-        release = self.base / "x64/runner/Release"
+        release = self.base / ARCH / "runner/Release"
         (release / "data").mkdir(parents=True)
         shutil.copy(self.app, release / self.app.name)
         (release / "flutter_windows.dll").write_bytes(b"plugin")
         (release / "data/app.so").write_bytes(b"data")
         long_name = "data/" + "a" * 115 + ".dat"
         (release / long_name).write_bytes(b"long")
-        package_portable(self.base, "3.6.7")
+        package_portable(self.base, "3.6.7", arch=ARCH)
         helper = "portable-update.exe"
-        compile_updater(work / helper, "/define:TEST")
-        package = self.base / "Venera-V-3.6.7-windows.zip"
+        compile_updater(work / helper, "/define:TEST", arch=ARCH)
+        package, = self.base.glob("Venera-V-3.6.7-windows*.zip")
         with ZipFile(package) as archive:
             self.assertIn(helper, archive.namelist())
             self.assertIn("data/app.so", archive.namelist())

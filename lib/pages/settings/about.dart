@@ -199,6 +199,9 @@ Future<void> checkUpdateUi([
     if (_showingUpdateDialog || changed()) return;
     final packages = await update.devicePackages();
     if (_showingUpdateDialog || changed()) return;
+    // Optional builds may be missing for this architecture. A manual check
+    // can explain that, but startup must not offer an unusable download.
+    if (packages.isEmpty && !showMessageIfNoUpdate) return;
     if (cached != null) {
       if (packages.isEmpty) {
         App.rootNavigatorKey.currentContext?.showMessage(

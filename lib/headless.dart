@@ -91,7 +91,7 @@ Future<void> runHeadlessMode(List<String> args) async {
               'errors': 0,
             }
           });
-          final batch = SourceUpdateBatch();
+          final batch = SourceUpdateBatch(expectedVersions: updates);
           for (var key in updates.keys) {
             var source = ComicSource.find(key);
             if (source != null) {
