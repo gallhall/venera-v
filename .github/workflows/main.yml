@@ -431,13 +431,13 @@ jobs:
         env:
           CL: /MP2
         run: python ${{ matrix.script }}
-      - name: Exercise helper cancellation, locked files and rollback
-        if: github.event_name == 'pull_request'
-        run: python -B windows/test_portable_update.py
       - name: Smoke test installed and portable Flutter apps
         shell: pwsh
         timeout-minutes: 12
         run: ./.github/scripts/windows_smoke.ps1 -Arch ${{ matrix.arch }}
+      - name: Exercise helper cancellation, locked files and rollback
+        if: github.event_name == 'pull_request'
+        run: python -B windows/test_portable_update.py
       - uses: actions/upload-artifact@v7
         if: matrix.arch == 'x64'
         with:

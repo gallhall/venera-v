@@ -23,7 +23,8 @@ class PortableUpdateTests(unittest.TestCase):
         compile_updater(self.app, "/main:PortableTests", Path(__file__).with_name("portable_update_test.cs"), arch=ARCH)
 
     def test_rename_custom_folder_conflict_rollback_locked_file_and_shortcut(self):
-        result = subprocess.run([self.app, "tests"], cwd=self.base, timeout=25)
+        with tempfile.TemporaryDirectory(prefix="Venera shortcuts ") as shortcuts:
+            result = subprocess.run([self.app, "tests", shortcuts], cwd=self.base, timeout=25)
         if result.returncode:
             self.fail((self.base / "failure.txt").read_text())
 
