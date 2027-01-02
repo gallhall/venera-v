@@ -6,8 +6,22 @@ import '../.github/scripts/macos_rhttp.dart' as mac;
 // Exercise the same standalone source as the CI entry point.
 // ignore: avoid_relative_lib_imports
 import '../packages/rhttp/cargokit/build_tool/lib/src/release_cache.dart';
+// ignore: avoid_relative_lib_imports
+import '../packages/rhttp/cargokit/build_tool/lib/src/target.dart';
 
 void main() {
+  test('Windows Flutter targets use separate native rhttp builds', () {
+    for (final (arch, cpu) in [('x64', 'x86_64'), ('arm64', 'aarch64')]) {
+      final target = Target.forFlutterName('windows-$arch')!;
+      expect(target.rust, '$cpu-pc-windows-msvc');
+      final file = releaseCacheFile(
+        root: 'root', release: true, crate: 'rhttp', target: target.rust, abi: '',
+      )!;
+      expect(file.parent.path, 'root${Platform.pathSeparator}${target.rust}');
+      expect(file.uri.pathSegments.last, 'rhttp.dll');
+    }
+  });
+
   test('only release rhttp uses a target and ABI specific cache', () {
     File? cache(bool release, String crate, String abi) => releaseCacheFile(
       root: 'root',

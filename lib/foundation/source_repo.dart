@@ -26,14 +26,20 @@ List<T> sourceRepoCandidates<T>(
   }).toList();
 }
 
+/// The repository listed an update but the source did not change.
+class SourceUnchanged implements Exception {
+  const SourceUnchanged();
+}
+
 /// Run entries sequentially; a failed entry must not stop the batch.
-Future<({int succeeded, int failed})> runSourceRepoBatch<T>(
+Future<({int succeeded, int failed, int skipped})> runSourceRepoBatch<T>(
   Iterable<T> entries,
   Future<void> Function(T) perform, {
   required bool Function() shouldContinue,
 }) async {
   var succeeded = 0;
   var failed = 0;
+  var skipped = 0;
   for (var entry in entries) {
     if (!shouldContinue()) {
       break;
@@ -41,11 +47,13 @@ Future<({int succeeded, int failed})> runSourceRepoBatch<T>(
     try {
       await perform(entry);
       succeeded++;
+    } on SourceUnchanged {
+      skipped++;
     } catch (_) {
       failed++;
     }
   }
-  return (succeeded: succeeded, failed: failed);
+  return (succeeded: succeeded, failed: failed, skipped: skipped);
 }
 
 /// Load repository entries into memory before they can be installed.

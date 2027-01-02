@@ -104,6 +104,7 @@ class History implements Comic {
         readEpisode = Set<String>.from(
             (map["readEpisode"] as List<dynamic>?)?.toSet() ??
                 const <String>{}),
+        group = map["chapter_group"] ?? map["group"],
         maxPage = map["max_page"];
 
   @override
@@ -428,8 +429,8 @@ class HistoryManager with ChangeNotifier {
       'id': item.id,
       'readEpisode': item.readEpisode.toList(),
       'max_page': item.maxPage,
+      'chapter_group': item.group,
     });
-    copy.group = item.group;
     return copy;
   }
 

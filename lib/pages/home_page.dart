@@ -1,4 +1,4 @@
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ViewportOffset;
@@ -177,7 +177,6 @@ class _HomePageState extends State<HomePage> with MainPageScroll<HomePage> {
         key: const PageStorageKey('home'),
         controller: scrollController,
         slivers: [
-          SliverPadding(padding: EdgeInsets.only(top: context.padding.top)),
           const HomeSearchBar(),
           const SliverToBoxAdapter(child:UpdateTaskCard()),
           if (sections.isEmpty)
@@ -213,12 +212,16 @@ class _HomePageState extends State<HomePage> with MainPageScroll<HomePage> {
         ],
       ),
     );
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1200),
-        child: context.width > changePoint
-            ? widget.paddingHorizontal(8)
-            : widget,
+    return SafeArea(
+      top: true,
+      bottom: false,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1200),
+          child: context.width > changePoint
+              ? widget.paddingHorizontal(8)
+              : widget,
+        ),
       ),
     );
   }

@@ -1,4 +1,4 @@
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'dart:async';
 import 'dart:io' show FileSystemException;
@@ -119,7 +119,9 @@ class _KazumiRulesPageState extends State<KazumiRulesPage> {
     final installed = ComicSource.find(item.key);
     if (installed != null) {
       if (!fromCache) {
-        await SourceInstallation.update(installed);
+        if (!await SourceInstallation.update(installed, expectedVersion: item.version)) {
+          throw const SourceUnchanged();
+        }
         App.forceRebuild();
       }
       return;

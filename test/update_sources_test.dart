@@ -92,10 +92,7 @@ void main() {
         requests.every((r) => r.headers['Cache-Control'] == 'no-cache'),
         isTrue,
       );
-      expect(
-        result.releaseNotes(await result.releaseFor(client, CancelToken())),
-        'origin',
-      );
+      expect(result.notes, 'origin');
       expect(requests, hasLength(3));
     },
   );
@@ -109,10 +106,7 @@ void main() {
         releaseHost: 'timeout',
       };
       final result = (await check())!;
-      expect(
-        result.releaseNotes(await result.releaseFor(client, CancelToken())),
-        'mirror',
-      );
+      expect(result.notes, 'mirror');
       expect(requests, hasLength(3));
     },
   );
@@ -173,4 +167,76 @@ void main() {
       }
     },
   );
+
+  for (final manual in [false, true]) {
+    for (final fast in ['3.6.9', '3.7.0']) {
+      test(
+        'slow API beats agreeing caches at $fast (manual=$manual)',
+        () async {
+          final delayed = Dio();
+          addTearDown(() => delayed.close(force: true));
+          delayed.interceptors.add(
+            InterceptorsWrapper(
+              onRequest: (req, handler) async {
+                final api = req.uri.host == github;
+                if (api) {
+                  await Future<void>.delayed(Duration(milliseconds: fast == '3.7.0' ? 1700 : 100));
+                }
+                handler.resolve(
+                  Response(
+                    requestOptions: req,
+                    data: jsonEncode(release(api ? '3.7.1' : fast)),
+                    statusCode: 200,
+                  ),
+                );
+              },
+            ),
+          );
+          final result = await AppUpdate.checkSources(
+            delayed,
+            '3.6.9',
+            mirror: mirror,
+            manual: manual,
+          );
+          expect(result?.version, '3.7.1');
+        },
+      );
+    }
+  }
+
+  test('confirmed upgrade cancels stalled secondary sources at deadline', () async {
+    responses = {
+      github: release('3.7.1'),
+      releaseHost: 'timeout',
+      'mirror.example': 'timeout',
+    };
+    final result = await AppUpdate.checkSources(
+      client, '3.6.9', mirror: mirror, timeout: const Duration(milliseconds: 400),
+    ).timeout(const Duration(seconds: 2));
+    expect(result?.version, '3.7.1');
+    expect(requests.where((r) => r.cancelToken!.isCancelled), hasLength(2));
+  });
+
+  test('a verified mirror upgrade bounds the wait for both GitHub hosts', () async {
+    responses = {
+      github: 'timeout',
+      releaseHost: 'timeout',
+      'mirror.example': release('3.7.1'),
+    };
+    final result = await AppUpdate.checkSources(
+      client, '3.6.9', mirror: mirror, timeout: const Duration(milliseconds: 400),
+    ).timeout(const Duration(seconds: 3));
+    expect(result?.version, '3.7.1');
+    expect(requests.where((r) => r.cancelToken!.isCancelled), hasLength(2));
+  });
+
+  test('a lone current mirror is usable after both origins time out', () async {
+    responses = {
+      'mirror.example': release('3.6.9'),
+      github: 'timeout',
+      releaseHost: 'timeout',
+    };
+    expect(await check(), isNull);
+    expect(requests.where((r) => r.cancelToken!.isCancelled), hasLength(2));
+  });
 }

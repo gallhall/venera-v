@@ -125,7 +125,7 @@ Widget _layout({
       apply(order, visible);
       appdata.saveData();
     },
-    sort: speedTools ? _sortSources : null,
+    speedTest: speedTools ? _measureSources : null,
     detail: speedTools
         ? (context, id) {
             final speed = SourceSpeedRegistry()[id];
@@ -144,22 +144,18 @@ Widget _layout({
   );
 }
 
-Future<List<String>> _sortSources(
+Future<void> _measureSources(
   List<String> ids,
   bool Function() cancelled,
   VoidCallback refresh,
 ) async {
-  final samples = await measureSearchSources(
+  await measureSearchSources(
     [
       for (final id in ids)
         if (ComicSource.find(id) case final source?) source,
     ],
     cancelled: cancelled,
     onResult: (_, _) => refresh(),
-  );
-  return SourceSpeedRegistry().sortBySpeed(
-    ids.where(samples.containsKey),
-    (id) => id,
   );
 }
 

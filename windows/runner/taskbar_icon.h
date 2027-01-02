@@ -45,6 +45,9 @@ inline bool SetTaskbarIcon(HWND window, const std::string& asset) {
   // Explorer uses the installed shortcut for the default group. Give
   // alternate icons distinct groups so a pinned Dawn cannot override them.
   std::wstring id = L"Gallhall.VeneraV.Desktop";
+#ifdef VENERA_ARM64_TEST
+  id += L".Arm64Test";
+#endif
   if (asset == "assets/icons/polar.ico") id += L".Polar";
   else if (asset == "assets/icons/classic.ico") id += L".Classic";
   else if (asset == "assets/icons/woven_dawn.ico") id += L".WovenDawn";

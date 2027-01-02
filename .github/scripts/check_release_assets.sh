@@ -22,6 +22,11 @@ expected=(
   "venera-v_${version}_arm64.deb"
   "venera-v-$version-$build_number-x86_64.pkg.tar.zst"
 )
+# Windows ARM64 artifacts are for smoke tests only.
+if compgen -G "$directory/Venera-V-*-windows-arm64*" >/dev/null; then
+  echo "::error::Unexpected Windows ARM64 test package in release"
+  exit 1
+fi
 missing=0
 for name in "${expected[@]}"; do
   if [[ ! -s "$directory/$name" ]]; then

@@ -47,6 +47,15 @@ on:
         default: true
   pull_request:
     paths:
+      - 'windows/**'
+      - 'test/fixtures/windows_upgrade.dart'
+      - 'test/source_installation_test.dart'
+      - 'test/app_update_test.dart'
+      - 'test/update_notes_test.dart'
+      - 'test/update_sources_test.dart'
+      - '.github/scripts/windows_smoke.ps1'
+      - '.github/scripts/refresh_release_version.py'
+      - '.github/scripts/tests/test_refresh_release_version.py'
       - '.github/workflows/main.yml'
       - '.github/actions/rhttp-cache/**'
       - '.github/scripts/macos_rhttp.dart'
@@ -73,8 +82,31 @@ env:
   GITEE_REPO: ${{ vars.GITEE_REPO }}
 
 jobs:
+  Package_Scope:
+    runs-on: ubuntu-latest
+    outputs:
+      platforms: ${{ steps.scope.outputs.platforms }}
+    steps:
+      - uses: actions/checkout@v6
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: scope
+        shell: bash
+        env:
+          TARGETS: ${{ inputs.targets || 'all' }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Cross-platform dependency changes need real release builds.
+            if git diff --quiet HEAD^1 HEAD -- pubspec.yaml pubspec.lock; then
+              TARGETS=none
+            fi
+          fi
+          echo "platforms=$TARGETS" >> "$GITHUB_OUTPUT"
   Build_MacOS:
-    if: github.event_name == 'push' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'macos'))
+    needs: Package_Scope
+    if: needs.Package_Scope.outputs.platforms == 'all' || needs.Package_Scope.outputs.platforms == 'macos'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v6
@@ -87,8 +119,8 @@ jobs:
       - name: Write build-time credentials
         shell: bash
         env:
-          DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
-          DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
+          DANDANPLAY_APP_ID: ${{ github.event_name != 'pull_request' && secrets.DANDANPLAY_APP_ID || '' }}
+          DANDANPLAY_APP_SECRET: ${{ github.event_name != 'pull_request' && secrets.DANDANPLAY_APP_SECRET || '' }}
         run: python3 .github/scripts/dart_defines.py || python .github/scripts/dart_defines.py
       - uses: subosito/flutter-action@v2
         with:
@@ -111,6 +143,7 @@ jobs:
         # Step 1: Decode and install the certificate, if there is one;
         # without it the app is signed ad hoc.
       - name: Decode and install certificate
+        if: github.event_name != 'pull_request'
         env:
           CERTIFICATE: ${{ secrets.CERTIFICATE }}
           CERTIFICATE_PASSWORD: ${{ secrets.CERTIFICATE_PASSWORD }}
@@ -178,7 +211,8 @@ jobs:
           compression-level: 0
           path: result/
   Build_IOS:
-    if: github.event_name == 'push' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'ios'))
+    needs: Package_Scope
+    if: needs.Package_Scope.outputs.platforms == 'all' || needs.Package_Scope.outputs.platforms == 'ios'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v6
@@ -189,8 +223,8 @@ jobs:
       - name: Write build-time credentials
         shell: bash
         env:
-          DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
-          DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
+          DANDANPLAY_APP_ID: ${{ github.event_name != 'pull_request' && secrets.DANDANPLAY_APP_ID || '' }}
+          DANDANPLAY_APP_SECRET: ${{ github.event_name != 'pull_request' && secrets.DANDANPLAY_APP_SECRET || '' }}
         run: python3 .github/scripts/dart_defines.py || python .github/scripts/dart_defines.py
       - run: sudo xcode-select --switch /Applications/Xcode_16.4.app
       - uses: ./.github/actions/rhttp-cache
@@ -257,7 +291,8 @@ jobs:
           name: ios_symbols
           path: ios_symbols/
   Build_Android:
-    if: github.event_name == 'push' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'android'))
+    needs: Package_Scope
+    if: needs.Package_Scope.outputs.platforms == 'all' || needs.Package_Scope.outputs.platforms == 'android'
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v6
@@ -268,8 +303,8 @@ jobs:
       - name: Write build-time credentials
         shell: bash
         env:
-          DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
-          DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
+          DANDANPLAY_APP_ID: ${{ github.event_name != 'pull_request' && secrets.DANDANPLAY_APP_ID || '' }}
+          DANDANPLAY_APP_SECRET: ${{ github.event_name != 'pull_request' && secrets.DANDANPLAY_APP_SECRET || '' }}
         run: python3 .github/scripts/dart_defines.py || python .github/scripts/dart_defines.py
       - uses: ./.github/actions/rhttp-cache
       - uses: subosito/flutter-action@v2
@@ -278,6 +313,7 @@ jobs:
           flutter-version-file: pubspec.yaml
           architecture: x64
       - name: Decode and install certificate
+        if: github.event_name != 'pull_request'
         env:
           STORE_FILE: ${{ secrets.ANDROID_KEYSTORE }}
           PROPERTY_FILE: ${{ secrets.ANDROID_KEY_PROPERTIES }}
@@ -288,6 +324,13 @@ jobs:
         with:
           distribution: 'oracle'
           java-version: '17'
+      - name: Use a disposable APK signing key for PR checks
+        if: github.event_name == 'pull_request'
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -storepass android -keypass android \
+            -alias smoke -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Venera PR Test'
+          printf 'storeFile=%s\nstorePassword=android\nkeyAlias=smoke\nkeyPassword=android\n' \
+            "$RUNNER_TEMP/test.jks" > android/key.properties
       - uses: actions/cache@v5
         with:
           path: |
@@ -303,8 +346,12 @@ jobs:
           name: apks
           path: build/app/outputs/apk/release
   Build_Windows:
-    if: github.event_name == 'push' || github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && (inputs.targets == 'all' || inputs.targets == 'windows'))
-    runs-on: windows-latest
+    if: github.event_name != 'workflow_dispatch' || inputs.targets == 'all' || inputs.targets == 'windows'
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(github.event_name == 'release' && '["x64"]' || '["x64","arm64"]') }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
     steps:
       - uses: actions/checkout@v6
       - name: Set version from the release tag
@@ -312,33 +359,111 @@ jobs:
         shell: bash
         run: bash .github/scripts/set_version.sh "${{ github.ref_name }}"
       - name: Write build-time credentials
+        if: github.event_name != 'pull_request' && matrix.arch == 'x64'
         shell: bash
         env:
-          DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
-          DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
+          DANDANPLAY_APP_ID: ${{ github.event_name != 'pull_request' && secrets.DANDANPLAY_APP_ID || '' }}
+          DANDANPLAY_APP_SECRET: ${{ github.event_name != 'pull_request' && secrets.DANDANPLAY_APP_SECRET || '' }}
         run: python3 .github/scripts/dart_defines.py || python .github/scripts/dart_defines.py
-      - name: Install Inno Setup
-        run: choco install innosetup --no-progress
+      - name: Install Inno Setup 7.1.1
+        shell: pwsh
+        run: |
+          $file = Join-Path $env:RUNNER_TEMP 'innosetup-7.1.1-x64.exe'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile $file
+          if ((Get-FileHash $file -Algorithm SHA256).Hash -ne '8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0') { throw 'Unexpected Inno Setup digest' }
+          $dir = Join-Path $env:RUNNER_TEMP 'InnoSetup'
+          $setup = Start-Process -FilePath $file -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /DIR=`"$dir`"" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Inno Setup failed ($($setup.ExitCode))" }
+          "ISCC=$dir\ISCC.exe" >> $env:GITHUB_ENV
       - uses: ./.github/actions/rhttp-cache
       - uses: subosito/flutter-action@v2
+        if: matrix.arch == 'x64'
         with:
           channel: "stable"
           flutter-version-file: pubspec.yaml
           architecture: x64
+      - name: Bootstrap Flutter with native ARM64 Dart
+        if: matrix.arch == 'arm64'
+        shell: pwsh
+        run: |
+          # The shared 3.41.4 engine lacks Windows ARM64 Dart and AOT artifacts.
+          $version = '3.44.0'
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter-arm64'
+          git clone --depth 1 --branch $version https://github.com/flutter/flutter.git $sdk
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & "$sdk\bin\flutter.bat" --version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "$sdk\bin" >> $env:GITHUB_PATH
+      - name: Build the portable upgrade test fixture
+        if: github.event_name == 'pull_request'
+        shell: pwsh
+        env:
+          CL: /MP2
+          TEST_ARCH: ${{ matrix.arch }}
+        run: |
+          # Only the CI fixture has the test entry point. Never upload it.
+          Copy-Item pubspec.yaml "$env:RUNNER_TEMP/original.yaml"
+          Copy-Item lib/foundation/app.dart "$env:RUNNER_TEMP/original.dart"
+          try {
+            bash -c 'sed -i "s/\r$//" pubspec.yaml && bash .github/scripts/set_version.sh v3.8.1'
+            if ($LASTEXITCODE) { throw 'Cannot set fixture version' }
+            # Keep MSVC options like /MP2 out of Git Bash path conversion.
+            flutter build windows --target=test/fixtures/windows_upgrade.dart
+            if ($LASTEXITCODE) { throw 'Cannot build fixture' }
+            @'
+          from pathlib import Path
+          import os, sys
+          sys.path.insert(0, 'windows')
+          from installer import package_windows
+          arch = os.environ['TEST_ARCH']
+          package_windows('3.8.1', arch, release=Path('build/windows') / arch / 'runner/Release',
+                          output=Path('build/upgrade-fixture'))
+          '@ | python -B -
+            if ($LASTEXITCODE) { throw 'Cannot package fixture' }
+          } finally {
+            Copy-Item "$env:RUNNER_TEMP/original.yaml" pubspec.yaml
+            Copy-Item "$env:RUNNER_TEMP/original.dart" lib/foundation/app.dart
+          }
+          # Exercise a version change before the first post-3.8.1 release.
+          if (Select-String -Quiet -Path pubspec.yaml -Pattern '^version: 3\.8\.1\+') {
+            bash -c 'sed -i "s/\r$//" pubspec.yaml && bash .github/scripts/set_version.sh v3.8.2'
+            if ($LASTEXITCODE) { throw 'Cannot set smoke-test version' }
+          }
       - name: build
         env:
           CL: /MP2
-        run: python windows/build.py
+        run: python ${{ matrix.arch == 'arm64' && 'windows/build_arm64.py' || 'windows/build.py' }}
+      - name: Smoke test installed and portable Flutter apps
+        shell: pwsh
+        timeout-minutes: 12
+        run: ./.github/scripts/windows_smoke.ps1 -Arch ${{ matrix.arch }}
+      - name: Exercise helper cancellation, locked files and rollback
+        if: github.event_name == 'pull_request'
+        run: python -B windows/test_portable_update.py
+      - name: Check update snapshots and source installation with real JS and loopback HTTP
+        if: github.event_name == 'pull_request' && matrix.arch == 'x64'
+        shell: pwsh
+        env:
+          VENERA_NETWORK_TESTS: '1'
+        run: |
+          $env:PATH = "$(Resolve-Path build/windows/x64/runner/Release);$env:PATH"
+          flutter test --no-pub test/source_installation_test.dart test/app_update_test.dart test/update_notes_test.dart test/update_sources_test.dart
       - uses: actions/upload-artifact@v7
+        if: matrix.arch == 'x64'
         with:
           name: windows_warnings
           path: ${{ runner.temp }}/windows-warnings.txt
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
+        # Simulated versions and ARM64 builds stay on the disposable runner.
+        if: github.event_name != 'pull_request' && matrix.arch == 'x64'
         with:
           compression-level: 0
-          name: windows_build
-          path: build/windows/Venera-*
+          name: windows_build_x64
+          path: |
+            build/windows/Venera-V-*-windows-installer.exe
+            build/windows/Venera-V-*-windows.zip
+          if-no-files-found: error
   Build_Linux:
     if: github.event_name == 'push' || github.event_name == 'pull_request' || github.event_name == 'release' || inputs.targets == 'all' || inputs.targets == 'linux'
     runs-on: ubuntu-22.04
@@ -351,8 +476,8 @@ jobs:
       - name: Write build-time credentials
         shell: bash
         env:
-          DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
-          DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
+          DANDANPLAY_APP_ID: ${{ github.event_name != 'pull_request' && secrets.DANDANPLAY_APP_ID || '' }}
+          DANDANPLAY_APP_SECRET: ${{ github.event_name != 'pull_request' && secrets.DANDANPLAY_APP_SECRET || '' }}
         run: python3 .github/scripts/dart_defines.py || python .github/scripts/dart_defines.py
       - uses: ./.github/actions/rhttp-cache
       - uses: subosito/flutter-action@v2
@@ -424,8 +549,8 @@ jobs:
       - name: Write build-time credentials
         shell: bash
         env:
-          DANDANPLAY_APP_ID: ${{ secrets.DANDANPLAY_APP_ID }}
-          DANDANPLAY_APP_SECRET: ${{ secrets.DANDANPLAY_APP_SECRET }}
+          DANDANPLAY_APP_ID: ${{ github.event_name != 'pull_request' && secrets.DANDANPLAY_APP_ID || '' }}
+          DANDANPLAY_APP_SECRET: ${{ github.event_name != 'pull_request' && secrets.DANDANPLAY_APP_SECRET || '' }}
         run: python3 .github/scripts/dart_defines.py || python .github/scripts/dart_defines.py
       - uses: ./.github/actions/rhttp-cache
       - uses: subosito/flutter-action@v2
@@ -479,7 +604,7 @@ jobs:
           path: outputs
       - uses: actions/download-artifact@v4
         with:
-          name: windows_build
+          name: windows_build_x64
           path: outputs
       - uses: actions/download-artifact@v4
         with:

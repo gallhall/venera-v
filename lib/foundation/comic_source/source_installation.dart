@@ -16,27 +16,34 @@ import 'comic_source.dart';
 
 /// Pin a single index for the lifetime of an Update All operation.
 class SourceUpdateBatch {
+  SourceUpdateBatch({this.expectedVersions = const {}});
+
+  final Map<String, String> expectedVersions;
   final String indexUrl = appdata.settings['comicSourceListUrl'] as String;
   late final entries = SourceInstallation.loadRepoEntries(indexUrl);
 
-  Future<bool> update(ComicSource source) =>
-      SourceInstallation.update(source, batch: this);
+  Future<bool> update(ComicSource source) => SourceInstallation.update(
+    source,
+    batch: this,
+    expectedVersion: expectedVersions[source.key],
+  );
 
-  Future<List<String>> updateAll(
+  Future<({List<String> failures, int skipped})> updateAll(
     List<ComicSource> sources,
     void Function(double) progress,
   ) async {
     final failures = <String>[];
+    var skipped = 0;
     for (final (index, source) in sources.indexed) {
       try {
-        if (!await update(source)) failures.add(source.name);
+        if (!await update(source)) skipped++;
       } catch (error, stack) {
         failures.add(source.name);
         Log.error('Source update', error, stack);
       }
       progress((index + 1) / sources.length);
     }
-    return failures;
+    return (failures: failures, skipped: skipped);
   }
 }
 
@@ -52,14 +59,13 @@ class SourceUpdateCheck {
 
 /// Prepares source files before publishing them to the installed source list.
 abstract final class SourceInstallation {
-  static bool isNewer(ComicSource source, String version) {
-    if (source.isAnimeko) return version != source.version;
-    if (source.isKazumi) return KazumiRule.isNewer(version, source.version);
+  static bool isNewer(ComicSource source, String version, {String? than}) {
+    final local = than ?? source.version;
+    if (source.isAnimeko) return version != local;
+    if (source.isKazumi) return KazumiRule.isNewer(version, local);
     try {
-      return compareSemVer(version, source.version);
+      return compareSemVer(version, local);
     } on FormatException {
-      return false;
-    } on RangeError {
       return false;
     }
   }
@@ -84,6 +90,7 @@ abstract final class SourceInstallation {
     String contents,
     String filename, {
     String? expectedKey,
+    String? expectedVersion,
   }) async {
     await appdata.withDataWriteLock(() async {
       if (KazumiSource.isRule(contents)) {
@@ -102,7 +109,12 @@ abstract final class SourceInstallation {
         for (var index = 0; file.existsSync(); index++) {
           file = dir.joinFile('$stem($index).js');
         }
-        await _saveScript(contents, file.path, expectedKey: expectedKey);
+        await _saveScript(
+          contents,
+          file.path,
+          expectedKey: expectedKey,
+          expectedVersion: expectedVersion,
+        );
       }
     });
     await appdata.saveData();
@@ -119,14 +131,38 @@ abstract final class SourceInstallation {
     if (installed) await appdata.saveData();
   }
 
+  static String _versionMismatch(String actual, String expected) =>
+      'Downloaded source version @actual does not match the expected version @expected.'
+          .tlParams({'actual': actual, 'expected': expected});
+
+  // A stale mirror must not be reported as "up to date". Animeko versions
+  // are content identifiers, so they can only be compared for equality.
+  static bool _checkVersion(ComicSource source, String actual, String? expected) {
+    final advertised = expected != null && isNewer(source, expected);
+    if (actual == source.version && !advertised) return false;
+    if (!isNewer(source, actual) ||
+        (advertised && isNewer(source, expected, than: actual))) {
+      throw _versionMismatch(actual, advertised ? expected : source.version);
+    }
+    return true;
+  }
+
+  /// False means the installed version is already current.
   static Future<bool> update(
     ComicSource source, {
     CancelToken? cancelToken,
     SourceUpdateBatch? batch,
     String? repositoryUrl,
     Map<String, dynamic>? repositoryEntry,
+    String? expectedVersion,
   }) async {
-    if (!identical(ComicSource.find(source.key), source)) return false;
+    void checkRequest() {
+      if (cancelToken?.cancelError case final error?) throw error;
+      if (!identical(ComicSource.find(source.key), source)) {
+        throw 'The installed source changed during the update. Please check again.'.tl;
+      }
+    }
+    checkRequest();
     final indexUrl = repositoryUrl ??
         batch?.indexUrl ??
         appdata.settings['comicSourceListUrl'] as String;
@@ -134,19 +170,34 @@ abstract final class SourceInstallation {
         (source.url.trim().isEmpty ||
             (SourceRepository.isDefault(indexUrl) &&
                 SourceRepository.isLegacyScript(source.url.trim())));
-    final url = source.isAnimeko ? _subscriptionUrl(source) : source.url;
+    final repository = source.updateRepository(indexUrl);
+    final url = switch (source) {
+      ComicSource(isAnimeko: true) => repository,
+      ComicSource(kazumiRule: final rule?) => KazumiSource.ruleUrl(rule.name, repository: repository),
+      _ => source.url,
+    };
+    final cached = ComicSourceManager().availableVersion(source.key, indexUrl: indexUrl);
+    if (fromRepository) {
+      repositoryEntry ??=
+          await _findRepositoryUpdate(indexUrl, source, cancelToken, batch);
+    }
+    // A different mirror can be ahead of or behind the confirmed version.
+    // Animeko identifiers are opaque, so only the selected identifier matters.
+    var expected = source.isAnimeko ? expectedVersion ?? cached : null;
+    if (!source.isAnimeko) {
+      for (final version in [expectedVersion, cached, repositoryEntry?['version']?.toString()]) {
+        if (version != null && isNewer(source, version, than: expected)) {
+          expected = version;
+        }
+      }
+    }
     final contents = fromRepository
-        ? await downloadEntry(
-            indexUrl,
-            repositoryEntry ??
-                await _findRepositoryUpdate(indexUrl, source, cancelToken, batch),
-            cancelToken: cancelToken,
-          )
+        ? await downloadEntry(indexUrl, repositoryEntry!, cancelToken: cancelToken)
         : await download(url, cancelToken: cancelToken);
     return appdata.withDataWriteLock(() async {
-      if (!identical(ComicSource.find(source.key), source) ||
-          cancelToken?.isCancelled == true) {
-        return false;
+      checkRequest();
+      if (source.updateRepository() != repository) {
+        throw 'The installed source changed during the update. Please check again.'.tl;
       }
       if (source.isAnimeko) {
         final entry = AnimekoSourceConfig.parse(
@@ -157,6 +208,7 @@ abstract final class SourceInstallation {
           throw 'Source is missing or unsupported in the subscription'.tl;
         }
         final prepared = await AnimekoSource.prepare(entry, replacing: source);
+        if (!_checkVersion(source, prepared.source.version, expected)) return false;
         await _save(
           prepared.source,
           prepared.contents,
@@ -168,6 +220,7 @@ abstract final class SourceInstallation {
           contents,
           replacing: source,
         );
+        if (!_checkVersion(source, prepared.version, expected)) return false;
         await _save(
           prepared,
           contents,
@@ -179,7 +232,8 @@ abstract final class SourceInstallation {
           contents,
           source.filePath,
           replacing: source,
-          requireNewer: fromRepository,
+          requireNewer: true,
+          expectedVersion: expected,
           cancelToken: cancelToken,
         );
       }
@@ -223,11 +277,6 @@ abstract final class SourceInstallation {
     return entry;
   }
 
-  static String _subscriptionUrl(ComicSource source) {
-    final url = source.animekoSource!.subscription;
-    return url.isEmpty ? AnimekoSource.subscriptionUrl : url;
-  }
-
   static Future<void> saveEditedSource(ComicSource source, String contents) {
     if (!source.isSubscriptionSource) return saveEditedScript(source, contents);
     return appdata.withDataWriteLock(() async {
@@ -251,6 +300,7 @@ abstract final class SourceInstallation {
     ComicSource? replacing,
     String? expectedKey,
     bool requireNewer = false,
+    String? expectedVersion,
     CancelToken? cancelToken,
   }) async {
     final prepared = await ComicSourceParser().prepare(
@@ -260,9 +310,16 @@ abstract final class SourceInstallation {
       expectedKey: expectedKey,
     );
     try {
-      if (requireNewer &&
-          replacing != null &&
-          !isNewer(replacing, prepared.source.version)) {
+      if (!requireNewer || replacing == null) {
+        parseScriptVersion(prepared.source.version);
+        if (expectedVersion != null && isNewer(prepared.source, expectedVersion)) {
+          throw _versionMismatch(prepared.source.version, expectedVersion);
+        }
+      } else if (!_checkVersion(
+        replacing,
+        prepared.source.version,
+        expectedVersion,
+      )) {
         return false;
       }
       await _save(
@@ -302,7 +359,11 @@ abstract final class SourceInstallation {
         manager.add(source);
       } else {
         source.data = replacing.data;
-        final available = manager.availableVersion(source.key);
+        // An Animeko hash from an earlier check cannot be ordered against
+        // a different entry installed directly from a refreshed subscription.
+        final available = source.isAnimeko
+            ? null
+            : manager.availableVersion(source.key);
         manager.replaceInstalledSource(
           source,
           remainingUpdate: available != null && isNewer(source, available)
@@ -315,18 +376,30 @@ abstract final class SourceInstallation {
     }
   }
 
-  static Future<SourceUpdateCheck>? _pendingCheck;
+  static final _pendingChecks = <(String, String, String), Future<SourceUpdateCheck>>{};
 
   static Future<int> checkUpdates() async {
     final result = await checkDetails();
     return result.allFailed ? -1 : result.updates.length;
   }
 
-  static Future<SourceUpdateCheck> checkDetails() => _pendingCheck ??=
-      _checkUpdates().whenComplete(() => _pendingCheck = null);
+  static Future<SourceUpdateCheck> checkDetails() {
+    final key = (
+      appdata.settings['comicSourceListUrl'] as String,
+      KazumiSource.repoUrl,
+      AnimekoSource.subscriptionUrl,
+    );
+    return _pendingChecks.putIfAbsent(
+      key,
+      () => _checkUpdates().whenComplete(() {
+        _pendingChecks.remove(key);
+      }),
+    );
+  }
 
   static Future<SourceUpdateCheck> _checkUpdates() async {
     final sources = ComicSource.all();
+    final repositories = {for (final s in sources) s.key: s.updateRepository()};
     final checks = <String, String?>{};
     final scriptVersions = sources.any((s) => !s.isSubscriptionSource)
         ? _repoVersions()
@@ -338,12 +411,12 @@ abstract final class SourceInstallation {
     for (final source in sources) {
       final versions = switch (source) {
         ComicSource(isAnimeko: true) => await subscriptions.putIfAbsent(
-          _subscriptionUrl(source),
+          repositories[source.key]!,
           () => _readVersions(
             'Animeko',
             () async => {
               for (final entry in await AnimekoSource.loadSubscription(
-                _subscriptionUrl(source),
+                repositories[source.key]!,
               ))
                 if (entry.isSupported) entry.key: entry.version,
             },
@@ -365,7 +438,9 @@ abstract final class SourceInstallation {
     for (final source in sources) {
       if (!identical(ComicSource.find(source.key), source)) {
         checks.remove(source.key);
-      } else if (!checks.containsKey(source.key)) {
+      } else if (repositories[source.key] != source.updateRepository() ||
+          !checks.containsKey(source.key)) {
+        checks.remove(source.key);
         failed.add(source.name);
       }
     }

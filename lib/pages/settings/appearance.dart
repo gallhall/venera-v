@@ -170,8 +170,19 @@ class _AppearanceSettingsState extends State<AppearanceSettings> {
   }
 }
 
-class _LauncherIconPicker extends StatelessWidget {
+class _LauncherIconPicker extends StatefulWidget {
   const _LauncherIconPicker({super.key});
+
+  @override
+  State<_LauncherIconPicker> createState() => _LauncherIconPickerState();
+}
+
+class _LauncherIconPickerState extends State<_LauncherIconPicker> {
+  @override
+  void initState() {
+    super.initState();
+    unawaited(launcherIcons.confirmSelection());
+  }
 
   Future<void> _choose(BuildContext context, LauncherIcon icon) async {
     try {

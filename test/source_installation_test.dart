@@ -69,6 +69,72 @@ class Fixture extends ComicSource {
 }
 ''';
 
+  test('script versions order complete prereleases and legacy hotfixes', () {
+    expect(compareSemVer('1.0.1-rc.2', '1.0.1-rc.1'), isTrue);
+    expect(compareSemVer('1.0.1-rc.10', '1.0.1.rc.2'), isTrue);
+    expect(compareSemVer('1.0.1-rc.2', '1.0.1-rc.10'), isFalse);
+    expect(compareSemVer('1.0.1', '1.0.1-rc.10'), isTrue);
+    expect(compareSemVer('1.0.1.hotfix', '1.0.1'), isTrue);
+    expect(compareSemVer('1.0.1', '1.0.1-hotfix'), isFalse);
+    expect(compareSemVer('1.0.1-hotfix', '1.0.1.hotfix'), isFalse);
+    expect(compareSemVer('1.0.1+2', '1.0.1+1'), isFalse);
+  });
+
+  test('invalid script versions cannot be imported or saved', () async {
+    JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());
+    await JsEngine().init();
+    await expectLater(
+      SourceInstallation.installFile(js('2.bad.0'), 'fixture.js'),
+      throwsFormatException,
+    );
+    expect(manager.find('fixture'), isNull);
+    expect(File('${directory.path}/comic_source/fixture.js').existsSync(), isFalse);
+    await SourceInstallation.installFile(js('1.0.0'), 'fixture.js');
+    final source = manager.find('fixture')!;
+    await expectLater(
+      SourceInstallation.saveEditedScript(source, js('1.0.0-rc..2')),
+      throwsFormatException,
+    );
+    expect(manager.find('fixture'), same(source));
+    expect(await File(source.filePath).readAsString(), js('1.0.0'));
+    expect(JsEngine().runCode('ComicSource.sources.fixture.version'), '1.0.0');
+  }, skip: !_jsAvailable());
+
+  test('a stale prerelease cannot satisfy a checked script update', () async {
+    JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());
+    await JsEngine().init();
+    await SourceInstallation.installFile(js('1.0.0'), 'fixture.js');
+    final source = manager.find('fixture')!;
+    manager.updateAvailableUpdates({'fixture': '1.0.1-rc.2'});
+    resources['/fixture.js'] = () => js('1.0.1-rc.1');
+    await expectLater(
+      SourceInstallation.update(source),
+      throwsA(contains('1.0.1-rc.2')),
+    );
+    expect(manager.find('fixture'), same(source));
+    expect(await File(source.filePath).readAsString(), js('1.0.0'));
+    expect(manager.availableVersion('fixture'), '1.0.1-rc.2');
+    resources['/fixture.js'] = () => js('1.0.1-rc.2');
+    expect(await SourceUpdateBatch().update(source), isTrue);
+    expect(manager.find('fixture')!.version, '1.0.1-rc.2');
+    expect(manager.availableUpdates, isEmpty);
+  }, skip: !_jsAvailable());
+
+  test('a repository install cannot start behind its advertised version', () async {
+    JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());
+    await JsEngine().init();
+    await expectLater(
+      SourceInstallation.installFile(
+        js('1.0.1-rc.1'),
+        'fixture.js',
+        expectedKey: 'fixture',
+        expectedVersion: '1.0.1-rc.2',
+      ),
+      throwsA(contains('1.0.1-rc.2')),
+    );
+    expect(manager.find('fixture'), isNull);
+  }, skip: !_jsAvailable());
+
   test('edited scripts retain working source on failure and activate card likes', () async {
     JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());
     await JsEngine().init();
@@ -162,6 +228,13 @@ class Fixture extends ComicSource {
       expect(await file.readAsString(), js('1.0.0'));
       expect(manager.availableUpdates[source.key], '2.0.0');
 
+      for (final version in ['0.9.0', '1.0.0', '1.5.0', '2', '2.bad.0', '2.1.']) {
+        resources['/fixture.js'] = () => js(version);
+        await expectLater(SourceInstallation.update(source), throwsA(contains(version)));
+        expect(manager.find(source.key), same(source));
+        expect(await file.readAsString(), js('1.0.0'));
+      }
+
       final requested = Completer<void>();
       final response = Completer<String>();
       resources['/fixture.js'] = () {
@@ -186,6 +259,8 @@ class Fixture extends ComicSource {
         '2.0.0',
       );
       expect(manager.availableUpdates, isEmpty);
+      await expectLater(SourceInstallation.update(source), throwsA(isA<String>()));
+      expect(await SourceInstallation.update(manager.find('fixture')!), isFalse);
     },
     skip: !_jsAvailable(),
   );
@@ -199,20 +274,85 @@ class Fixture extends ComicSource {
     );
     final source = manager.find('fixture')!;
     appdata.settings['comicSourceListUrl'] = url('catalog/index.json');
+    var listed = '2.4.1';
     resources['/catalog/index.json'] = () => jsonEncode([
-      {'key': 'fixture', 'version': '2.4.1', 'fileName': 'fixture.js'},
+      {'key': 'fixture', 'version': listed, 'fileName': 'fixture.js'},
     ]);
     resources['/catalog/fixture.js'] = () => js('2.3.9');
 
     expect(await SourceInstallation.checkUpdates(), 1);
-    expect(await SourceInstallation.update(source), isFalse);
+    await expectLater(SourceInstallation.update(source), throwsA(contains('2.3.9')));
+    expect((await SourceUpdateBatch().updateAll([source], (_) {})).failures, [source.name]);
     expect(manager.find('fixture'), same(source));
     expect(manager.availableUpdates['fixture'], '2.4.1');
 
+    // The index advanced since checkUpdates, but a mirror still serves 2.4.1.
+    listed = '2.4.2';
     resources['/catalog/fixture.js'] = () => js('2.4.1');
+    await expectLater(SourceInstallation.update(source), throwsA(contains('2.4.2')));
+    expect((await SourceUpdateBatch().updateAll([source], (_) {})).failures, [source.name]);
+    expect(manager.find('fixture'), same(source));
+    expect(await File(source.filePath).readAsString(), contains('2.4.0'));
+
+    // The user confirmed 2.4.2. A mirror then serves a matching but older
+    // index and script. Even a concurrent recheck cannot lower that target.
+    final checked = await SourceInstallation.checkDetails();
+    expect(checked.updates['fixture'], '2.4.2');
+    listed = '2.4.1';
+    await expectLater(SourceInstallation.update(source), throwsA(contains('2.4.2')));
+    expect((await SourceInstallation.checkDetails()).updates['fixture'], '2.4.1');
+    final batch = SourceUpdateBatch(expectedVersions: checked.updates);
+    final failed = await batch.updateAll([source], (_) {});
+    expect(failed.failures, [source.name]);
+    expect(failed.skipped, 0);
+    expect(manager.find('fixture'), same(source));
+    expect(await File(source.filePath).readAsString(), contains('2.4.0'));
+
+    listed = '2.4.2';
+    resources['/catalog/fixture.js'] = () => js('2.4.2');
     expect(await SourceInstallation.update(source), isTrue);
-    expect(manager.find('fixture')?.version, '2.4.1');
+    expect(manager.find('fixture')?.version, '2.4.2');
     expect(manager.find('fixture')?.filePath, source.filePath);
+    expect(manager.availableUpdates, isEmpty);
+  }, skip: !_jsAvailable());
+
+  test('repository changes isolate cached versions and pending checks', () async {
+    JsEngine.cacheJsInit(File('assets/init.js').readAsBytesSync());
+    await JsEngine().init();
+    await SourceInstallation.installFile(
+      js('1.0.0').replaceFirst("url = '${url('fixture.js')}'", "url = ''"),
+      'fixture.js',
+    );
+    final source = manager.find('fixture')!;
+    expect(SourceInstallation.isNewer(source, '1.0.0.hotfix'), isTrue);
+    expect(SourceInstallation.isNewer(source, '1.0.1-rc.1'), isTrue);
+    String index(String version) => jsonEncode([
+      {'key': source.key, 'version': version, 'fileName': 'fixture.js'},
+    ]);
+    appdata.settings['comicSourceListUrl'] = url('a/index.json');
+    resources['/a/index.json'] = () => index('3.0.0');
+    await SourceInstallation.checkDetails();
+    expect(manager.availableVersion(source.key), '3.0.0');
+
+    final started = Completer<void>();
+    final delayed = Completer<String>();
+    resources['/a/index.json'] = () {
+      started.complete();
+      return delayed.future;
+    };
+    final pending = SourceInstallation.checkDetails();
+    await started.future;
+    appdata.settings['comicSourceListUrl'] = url('b/index.json');
+    expect(manager.availableUpdates, isEmpty);
+    resources['/b/index.json'] = () => index('2.0.0');
+    resources['/b/fixture.js'] = () => js('2.0.0');
+    final current = SourceInstallation.checkDetails();
+    delayed.complete(index('3.0.0'));
+    expect((await pending).updates, isEmpty);
+    expect((await current).updates[source.key], '2.0.0');
+    expect(manager.availableVersion(source.key), '2.0.0');
+    expect(await SourceInstallation.update(source), isTrue);
+    expect(manager.find(source.key)?.version, '2.0.0');
     expect(manager.availableUpdates, isEmpty);
   }, skip: !_jsAvailable());
 
@@ -237,11 +377,16 @@ class Fixture extends ComicSource {
     expect(check.failed, [manager.find(first.key)!.name]);
     expect(check.updates, {second.key: next.version});
     final progress = <double>[];
-    final failures = await SourceUpdateBatch().updateAll(manager.all(), progress.add);
-    expect(failures, check.failed);
+    final outcome = await SourceUpdateBatch().updateAll(manager.all(), progress.add);
+    expect(outcome.failures, check.failed);
+    expect(outcome.skipped, 0);
     expect(progress, [0.5, 1.0]);
     expect(manager.find(second.key)!.version, next.version);
     final current = manager.find(second.key)!;
+    final unchanged = await SourceUpdateBatch().updateAll([current], (_) {});
+    expect(unchanged.failures, isEmpty);
+    expect(unchanged.skipped, 1);
+    expect(manager.find(second.key), same(current));
     final original = await File(current.filePath).readAsString();
     await SourceInstallation.saveEditedSource(current, original.replaceFirst('New', 'Edited'));
     expect(manager.find(second.key)!.animekoSource!.name, 'Edited');
@@ -294,13 +439,52 @@ class Fixture extends ComicSource {
       );
       expect(manager.availableUpdates[key], '2.0');
 
-      resources['/fixture.json'] = () => rule('fixture', '2.0');
+      appdata.settings['kazumiRuleRepoUrl'] = url('other/');
+      expect(manager.availableUpdates, isEmpty);
+      resources['/other/fixture.json'] = () => rule('fixture', '2.0');
       expect(await SourceInstallation.update(source), isTrue);
       expect(manager.find(key)?.version, '2.0');
       expect(manager.availableUpdates, isEmpty);
     },
     skip: Platform.environment['VENERA_NETWORK_TESTS'] != '1',
   );
+
+  test('direct Animeko refresh invalidates a previous subscription check', () async {
+    AnimekoSourceConfig entry(String name) => AnimekoSourceConfig({
+      'id': 'fixture',
+      'factoryId': 'rss',
+      'arguments': {'name': name},
+    }, url('subscription'));
+    final original = entry('Original');
+    final checked = entry('Checked');
+    final refreshed = entry('Refreshed');
+    await SourceInstallation.installAnimeko(original);
+    var remote = checked;
+    resources['/subscription'] = () => jsonEncode({
+      'mediaSources': [remote.source],
+    });
+    expect(await SourceInstallation.checkUpdates(), 1);
+    expect(manager.availableVersion(original.key), checked.version);
+    remote = refreshed;
+    await SourceInstallation.installAnimeko(refreshed);
+    final current = manager.find(original.key)!;
+    expect(current.version, refreshed.version);
+    expect(manager.availableUpdates, isEmpty);
+    expect(await SourceInstallation.update(current), isFalse);
+    remote = entry('Next');
+    expect(await SourceInstallation.checkUpdates(), 1);
+    expect(manager.availableVersion(current.key), remote.version);
+    expect(await SourceUpdateBatch().update(current), isTrue);
+    expect(manager.availableUpdates, isEmpty);
+
+    remote = entry('Later');
+    expect(await SourceInstallation.checkUpdates(), 1);
+    manager.replaceSyncedSource(
+      current.key,
+      AnimekoSource.create(entry('Synced'), current.filePath),
+    );
+    expect(manager.availableUpdates, isEmpty);
+  }, skip: Platform.environment['VENERA_NETWORK_TESTS'] != '1');
 
   test(
     'Animeko keeps old contents when a subscription removes an entry',
@@ -350,10 +534,7 @@ bool _jsAvailable() {
       !Platform.isWindows) {
     return false;
   }
-  try {
-    DynamicLibrary.open('flutter_qjs_plugin.dll');
-    return true;
-  } on ArgumentError {
-    return false;
-  }
+  // Opted-in Windows runs must fail if the packaged JS plugin cannot load.
+  DynamicLibrary.open('flutter_qjs_plugin.dll');
+  return true;
 }

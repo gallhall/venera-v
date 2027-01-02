@@ -1,43 +1,27 @@
 part of 'comic_source.dart';
 
-/// return true if ver1 > ver2
-bool compareSemVer(String ver1, String ver2) {
-  ver1 = ver1.replaceFirst("-", ".");
-  ver2 = ver2.replaceFirst("-", ".");
-  List<String> v1 = ver1.split('.');
-  List<String> v2 = ver2.split('.');
+final _legacySuffix = RegExp(r'^(\d+\.\d+\.\d+)\.');
 
-  for (int i = 0; i < 3; i++) {
-    int num1 = int.parse(v1[i]);
-    int num2 = int.parse(v2[i]);
-
-    if (num1 > num2) {
-      return true;
-    } else if (num1 < num2) {
-      return false;
-    }
-  }
-
-  var v14 = v1.elementAtOrNull(3);
-  var v24 = v2.elementAtOrNull(3);
-
-  if (v14 != v24) {
-    if (v14 == null && v24 != "hotfix") {
-      return true;
-    } else if (v14 == null) {
-      return false;
-    }
-    if (v24 == null) {
-      if (v14 == "hotfix") {
-        return true;
-      }
-      return false;
-    }
-    return v14.compareTo(v24) > 0;
-  }
-
-  return false;
+/// Legacy scripts also use a dot before the prerelease. Only "hotfix"
+/// sorts after the stable release. Ordinary build metadata has no precedence.
+Version parseScriptVersion(String value) {
+  final version = Version.parse(
+    value.replaceFirstMapped(_legacySuffix, (m) => '${m[1]}-'),
+  );
+  final hotfix = version.preRelease.firstOrNull == 'hotfix';
+  if (!hotfix && version.build.isEmpty) return version;
+  final suffix = version.preRelease.join('.');
+  return Version(
+    version.major,
+    version.minor,
+    version.patch,
+    pre: hotfix || suffix.isEmpty ? null : suffix,
+    build: hotfix ? suffix : null,
+  );
 }
+
+bool compareSemVer(String ver1, String ver2) =>
+    parseScriptVersion(ver1) > parseScriptVersion(ver2);
 
 class ComicSourceParseException implements Exception {
   final String message;

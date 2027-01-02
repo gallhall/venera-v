@@ -398,7 +398,7 @@ void main() {
     expect(find.byType(ReorderableDragStartListener), findsWidgets);
   });
 
-  testWidgets('sorting moves only measured active rows', (tester) async {
+  testWidgets('speed test measures only visible sources without saving an order', (tester) async {
     List<String>? saved;
     await tester.pumpWidget(MaterialApp(home: AppLayoutEditor(
       title: 'Sources',
@@ -408,15 +408,15 @@ void main() {
       },
       order: const ['a', 'b', 'c', 'd', 'missing'],
       visible: const {'a', 'c', 'd', 'missing'},
-      sort: (ids, cancelled, refresh) async {
+      speedTest: (ids, cancelled, refresh) async {
         expect(ids, ['a', 'c', 'd']);
-        return ['d', 'a'];
+        refresh();
       },
       apply: (order, visible) => saved = List.of(order),
     )));
     await tester.tap(find.byType(AppSpeedTestButton));
     await tester.pumpAndSettle();
-    expect(saved, ['d', 'b', 'c', 'a', 'missing']);
+    expect(saved, isNull);
   });
 
   test('list feedback stays inside a rounded inset without shrinking hit targets', () {

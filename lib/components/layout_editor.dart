@@ -7,7 +7,7 @@ class AppLayoutEditor extends StatefulWidget {
   const AppLayoutEditor({
     super.key,
     required this.title,
-    this.sort,
+    this.speedTest,
     this.detail,
     this.missingTitle,
     required this.rows,
@@ -17,12 +17,8 @@ class AppLayoutEditor extends StatefulWidget {
   });
 
   final String title;
-  final Future<List<String>> Function(
-    List<String>,
-    bool Function(),
-    VoidCallback,
-  )?
-  sort;
+  final Future<void> Function(List<String>, bool Function(), VoidCallback)?
+  speedTest;
   final Widget? Function(BuildContext, String)? detail;
   final String Function(String)? missingTitle;
   final Map<String, AppLayoutRow> rows;
@@ -43,35 +39,20 @@ class _AppLayoutEditorState extends State<AppLayoutEditor> {
     widget.apply(order, visible);
   }
 
-  bool sorting = false;
-  int manualRevision = 0;
+  bool testingSpeed = false;
 
-  Future<void> runSort() async {
-    if (sorting) return;
-    final revision = manualRevision;
-    setState(() => sorting = true);
+  Future<void> runSpeedTest() async {
+    if (testingSpeed) return;
+    setState(() => testingSpeed = true);
     try {
       final ids = order
           .where((id) => visible.contains(id) && widget.rows.containsKey(id))
           .toList();
-      final sorted = await widget.sort!(ids, () => !mounted, () {
+      await widget.speedTest!(ids, () => !mounted, () {
         if (mounted) setState(() {});
       });
-      if (!mounted || revision != manualRevision) return;
-      // Allow changes during a test. Leave hidden and newly enabled rows in place.
-      final active = sorted.where(visible.contains).toList();
-      if (active.isEmpty) return;
-      final targets = active.toSet();
-      final iterator = active.iterator;
-      change(() {
-        for (int i = 0; i < order.length; i++) {
-          if (targets.contains(order[i]) && iterator.moveNext()) {
-            order[i] = iterator.current;
-          }
-        }
-      });
     } finally {
-      if (mounted) setState(() => sorting = false);
+      if (mounted) setState(() => testingSpeed = false);
     }
   }
 
@@ -81,7 +62,6 @@ class _AppLayoutEditorState extends State<AppLayoutEditor> {
       title: 'Restore defaults'.tl,
       content: 'Show all available sections in their original order?'.tl,
       onConfirm: () {
-        manualRevision++;
         if (!mounted) return;
         change(() {
           order = widget.rows.keys.toList();
@@ -98,10 +78,12 @@ class _AppLayoutEditorState extends State<AppLayoutEditor> {
     return SubPage(
       title: widget.title,
       actions: [
-        if (widget.sort != null)
+        if (widget.speedTest != null)
           AppSpeedTestButton(
-            busy: sorting,
-            onPressed: visible.any(widget.rows.containsKey) ? runSort : null,
+            busy: testingSpeed,
+            onPressed: visible.any(widget.rows.containsKey)
+                ? runSpeedTest
+                : null,
             showLabel:
                 MediaQuery.sizeOf(context).width >=
                     MediaQuery.textScalerOf(context).scale(400) &&
@@ -109,14 +91,13 @@ class _AppLayoutEditorState extends State<AppLayoutEditor> {
           ),
         IconButton(
           tooltip: 'Restore defaults'.tl,
-          onPressed: sorting ? null : reset,
+          onPressed: testingSpeed ? null : reset,
           icon: const Icon(PhosphorIconsRegular.arrowCounterClockwise),
         ),
       ],
       body: AppReorderRegion(
         builder: (drag) => ReorderableListView.builder(
           onReorderStart: (index) {
-            manualRevision++;
             drag.start(index);
           },
           onReorderEnd: drag.end,
@@ -152,7 +133,6 @@ class _AppLayoutEditorState extends State<AppLayoutEditor> {
           ),
           itemCount: order.length,
           onReorder: (from, to) => change(() {
-            manualRevision++;
             final key = order.removeAt(from);
             order.insert(to > from ? to - 1 : to, key);
           }),
@@ -236,7 +216,7 @@ class AppSpeedTestButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final label = 'Speed test & sort'.tl;
+    final label = 'Speed test'.tl;
     final icon = busy
         ? const SizedBox.square(dimension: 18, child: AppLoadingIndicator())
         : const Icon(PhosphorIconsRegular.gauge);

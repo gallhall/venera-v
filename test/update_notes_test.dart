@@ -17,20 +17,13 @@ class _Update extends Fake implements AppUpdate {
   @override
   String get version => '3.4.7';
 
-  late Completer<String?> notes;
-  late CancelToken notesToken;
+  @override
+  String? notes;
   int downloads = 0;
   File? package;
   Completer<File?>? transfer;
   CancelToken? downloadToken;
   ProgressCallback? report;
-
-  @override
-  Future<String?> loadReleaseNotes(CancelToken token) {
-    notesToken = token;
-    notes = Completer<String?>();
-    return notes.future;
-  }
 
   @override
   Future<File?> download({
@@ -48,6 +41,14 @@ class _Update extends Fake implements AppUpdate {
     onDigest?.call('digest');
     return package;
   }
+}
+
+class _UnavailableUpdate extends _Update {
+  @override
+  String get version => '99.0.2';
+
+  @override
+  Future<List<String>> devicePackages() async => [];
 }
 
 void main() {
@@ -91,6 +92,54 @@ void main() {
     await tester.pumpAndSettle();
     expect(dividers, findsNWidgets(idleCount));
     checkSpacing();
+  });
+
+  test('an incompatible newer release still checks pending files', () async {
+    final temp = Directory.systemTemp.createTempSync('update-recovery-');
+    final old = App.isInitialized;
+    addTearDown(() {
+      App.isInitialized = old;
+      temp.deleteSync(recursive: true);
+    });
+    App.cachePath = temp.path;
+    App.isInitialized = true;
+    final pending = File('${temp.path}/pending-update.json');
+    pending.writeAsStringSync(jsonEncode({'version': '99.0.1+1'}));
+    // Missing packages must be pruned even if the latest release lacks
+    // an asset for this device.
+    await updateTask.recover(latest: _UnavailableUpdate());
+    expect(pending.existsSync(), isFalse);
+    expect(updateTask.ready, isFalse);
+  });
+
+  test('a new transfer replaces the verified task only on success', () async {
+    final root = Directory.systemTemp.createTempSync('update-replace-');
+    addTearDown(() => root.deleteSync(recursive: true));
+    final task = AppUpdateController();
+    addTearDown(task.dispose);
+    final old = _Update();
+    old.package = File('${root.path}/old')..createSync();
+    await task.start(old, ['old']);
+    final newer = _UnavailableUpdate();
+    await task.start(newer, ['new']);
+    expect(task.update, old);
+    expect(task.file, old.package);
+    expect(task.digest, 'digest');
+    expect(task.message, contains('v99.0.2'));
+    expect(task.message, contains('v3.4.7'));
+    newer.transfer = Completer<File?>();
+    final download = task.start(newer, ['new']);
+    task.clear();
+    newer.transfer!.complete(null);
+    await download;
+    expect(task.update, old);
+    expect(task.message, isNull);
+    expect(task.packages, ['old']);
+    newer.transfer = null;
+    newer.package = File('${root.path}/new')..createSync();
+    await task.start(newer, ['new']);
+    expect(task.update, newer);
+    expect(task.file, newer.package);
   });
 
   test('manual clearing respects transfers and resets a ready task', () async {
@@ -197,7 +246,6 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.byType(AppUpdateDialog), findsNothing);
-      expect(release.notesToken.isCancelled, true);
       expect(release.downloadToken!.isCancelled, false);
       release.report!(5, 0);
       release.report!(10, 10);
@@ -291,7 +339,6 @@ void main() {
   ) async {
     final update = _Update()..package = File('Venera-V-3.4.7-windows.zip');
     await tester.pumpWidget(dialog(update));
-    update.notes.complete(null);
     await tester.tap(find.text('Download update'));
     await tester.pumpAndSettle();
     expect(find.text('Restart and update'), findsOneWidget);
@@ -300,22 +347,16 @@ void main() {
     expect(tester.takeException(), isNull);
   }, skip: !Platform.isWindows);
 
-  testWidgets('notes retry and scroll without hiding download', (tester) async {
+  testWidgets('snapshot notes scroll without hiding download', (tester) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(340, 580);
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    final update = _Update();
+    final update = _Update()
+      ..notes = '## Changes\n${'- New feature\n' * 60}| Platform | File |\n|---|---|\n| Android | `.apk` |';
     await tester.pumpWidget(dialog(update));
     expect(find.text('Release notes'), findsOneWidget);
     expect(find.textContaining('3.4.7'), findsOneWidget);
-    update.notes.completeError(Exception('offline'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Retry'));
-    await tester.pump();
-    update.notes.complete(
-      '## Changes\n${'- New feature\n' * 60}| Platform | File |\n|---|---|\n| Android | `.apk` |',
-    );
     await tester.pumpAndSettle();
     final text = tester
         .widget<SelectableText>(find.byType(SelectableText))
@@ -340,31 +381,27 @@ void main() {
   testWidgets('only the installation table and its empty heading disappear', (
     tester,
   ) async {
-    final update = _Update();
-    await tester.pumpWidget(dialog(update));
-    update.notes.complete(
+    final update = _Update()..notes =
       '## 新增\r\n- 搜索\r\n\r\n## 安装\r\n\r\n'
       '| 平台 | 文件 |\r\n|---|---|\r\n| Android | .apk |\r\n'
-      '| iOS | IPA |\r\n\r\n## 注意事项\r\n| 功能 | 状态 |\r\n|---|---|\r\n| 搜索 | 可用 |',
-    );
+      '| iOS | IPA |\r\n\r\n## 注意事项\r\n| 功能 | 状态 |\r\n|---|---|\r\n| 搜索 | 可用 |';
+    await tester.pumpWidget(dialog(update));
     await tester.pumpAndSettle();
     final text = tester.widget<SelectableText>(find.byType(SelectableText));
     expect(text.textSpan!.toPlainText(), '新增\n• 搜索\n\n注意事项\n功能　状态\n搜索　可用');
   });
 
   testWidgets(
-    'a pending notes request does not block download and closes with the dialog',
+    'missing notes do not block download or trigger a second request',
     (tester) async {
       final update = _Update();
       await tester.pumpWidget(dialog(update));
       await tester.tap(find.text('Download update'));
       await tester.pump();
       expect(update.downloads, 1);
-      update.notes.complete(null);
       await tester.pumpAndSettle();
       expect(find.text('No release notes for this version.'), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-      expect(update.notesToken.isCancelled, isTrue);
+      expect(find.text('Retry'), findsNothing);
     },
   );
 }

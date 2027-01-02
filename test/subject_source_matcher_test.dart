@@ -250,7 +250,8 @@ void main() {
     expect(f.matcher.current?.id, 'item');
     expect(f.cache.read(subject.id, 'rss', showRaw: false)?['matchedId'], 'item');
     expect(f.cache.read(subject.id, 'rss', showRaw: true), isNull);
-    expect(f.saves, 2);
+    // One successful write, no speculative deletion.
+    expect(f.saves, 1);
   });
 
   test('nonmatching but nonempty RSS merged results still suppress keyword search', () async {

@@ -86,15 +86,20 @@ class PortableTests {
             TestInstall("locked", true, false, true);
             Directory.CreateDirectory(@"conflict\Venera-V-3.6.6-windows");
             Directory.CreateDirectory(@"conflict\Venera-V-3.6.7-windows");
+            var arm = Directory.CreateDirectory(@"arm\Venera-V-3.6.6-windows-arm64");
+            Assert(PortableUpdate.Destination(arm.FullName, "3.6.7") == arm.FullName,
+                   "3.8.1 leaves nonstandard folder names alone");
             ExpectFailure(() => PortableUpdate.Destination(Path.GetFullPath(@"conflict\Venera-V-3.6.6-windows"), "3.6.7"));
-            var links = Directory.CreateDirectory("links").FullName;
+            // WScript.Shell resolves .lnk paths using the Windows code page.
+            // Keep this fixture separate from the Unicode update paths above.
+            var links = Directory.CreateDirectory(Path.Combine(args[1], "links")).FullName;
             var linkFile = Path.Combine(Directory.CreateDirectory(Path.Combine(links, "Venera")).FullName, "test.lnk");
             dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell"));
             dynamic link = shell.CreateShortcut(linkFile);
             link.TargetPath = Path.Combine(links, "venera-v.exe");
             link.WorkingDirectory = links;
             link.Save();
-            var next = Path.GetFullPath("custom");
+            var next = Directory.CreateDirectory(Path.Combine(args[1], "custom")).FullName;
             PortableUpdate.UpdateLinks(links, links, next, true);
             dynamic updated = shell.CreateShortcut(linkFile);
             Assert(updated.TargetPath == Path.Combine(next, "venera-v.exe"), "Shortcut unchanged");

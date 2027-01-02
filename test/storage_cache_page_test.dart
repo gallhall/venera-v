@@ -99,13 +99,25 @@ void main() {
     expect(inCard(btCard, 'Cache Limit · 3.1 GB'), findsOneWidget);
 
     final saved = File('${root.path}/appdata.json');
-    for (var i = 0; !saved.existsSync() && i < 50; i++) {
+    // On Windows the replacement may be visible before its write handle
+    // closes. Keep pumping only for missing files and sharing violations.
+    String? content;
+    for (var i = 0; i < 100; i++) {
+      try {
+        content = saved.readAsStringSync();
+        break;
+      } on FileSystemException catch (e) {
+        if (e is! PathNotFoundException &&
+            !(Platform.isWindows && e.osError?.errorCode == 32)) {
+          rethrow;
+        }
+      }
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 10)),
       );
       await tester.pump();
     }
-    final savedSettings = jsonDecode(saved.readAsStringSync())['settings'];
+    final savedSettings = jsonDecode(content ?? saved.readAsStringSync())['settings'];
     expect(savedSettings['btMaxCacheGB'], '3.1');
     expect(savedSettings['cacheSize'], 2048);
     expect(tester.takeException(), isNull);

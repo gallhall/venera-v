@@ -82,6 +82,8 @@ class _SourceRepoPageState extends State<SourceRepoPage> {
           ? entry.performBatchInstall ?? entry.perform
           : entry.perform;
       await action();
+    } on SourceUnchanged {
+      rethrow;
     } catch (e, s) {
       Log.error('Source repository', '${entry.name}: $e\n$s');
       rethrow;
@@ -99,6 +101,8 @@ class _SourceRepoPageState extends State<SourceRepoPage> {
     setState(() => busy = true);
     try {
       await perform(entry);
+    } on SourceUnchanged {
+      if (mounted) context.showMessage(message: 'No updates found'.tl);
     } catch (e) {
       if (mounted) {
         context.showMessage(
@@ -142,9 +146,10 @@ class _SourceRepoPageState extends State<SourceRepoPage> {
       );
       if (mounted) {
         context.showMessage(
-          message:
-              (update ? 'Updated @n, failed @m' : 'Installed @n, failed @m')
-                  .tlParams({'n': result.succeeded, 'm': result.failed}),
+          message: (update
+                  ? 'Updated @n, failed @m, skipped @s'
+                  : 'Installed @n, failed @m, skipped @s')
+              .tlParams({'n': result.succeeded, 'm': result.failed, 's': result.skipped}),
         );
       }
     } finally {

@@ -28,7 +28,7 @@ import 'package:venera/pages/sync_page.dart';
 import 'package:venera/pages/watch_later_page.dart';
 import 'package:venera/pages/video/video_player_page.dart';
 
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/pages/categories_page.dart';
 import 'package:venera/pages/search_page.dart';

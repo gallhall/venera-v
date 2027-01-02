@@ -63,7 +63,7 @@ void main() {
   testWidgets('late speed results cannot overwrite manual ordering', (
     tester,
   ) async {
-    final result = Completer<List<String>>();
+    final result = Completer<void>();
     var order = ['a', 'b', 'c'];
     await tester.pumpWidget(
       MaterialApp(
@@ -75,7 +75,7 @@ void main() {
             for (final id in order)
               id: (title: id, subtitle: null, icon: Icons.book),
           },
-          sort: (_, _, _) => result.future,
+          speedTest: (_, _, _) => result.future,
           apply: (next, _) => order = List.of(next),
         ),
       ),
@@ -85,7 +85,7 @@ void main() {
     tester
         .widget<ReorderableListView>(find.byType(ReorderableListView))
         .onReorder(0, 3);
-    result.complete(['c', 'b', 'a']);
+    result.complete();
     await tester.pumpAndSettle();
     expect(order, ['b', 'c', 'a']);
   });

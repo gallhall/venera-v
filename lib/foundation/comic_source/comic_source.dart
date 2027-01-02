@@ -7,15 +7,16 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_qjs/flutter_qjs.dart';
+import 'package:pub_semver/pub_semver.dart' show Version;
 import 'package:uuid/uuid.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'source_enablement.dart';
 import 'source_script.dart';
-import 'source_speed.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/foundation/res.dart';
+import 'package:venera/foundation/source_repository.dart';
 import 'package:venera/pages/category_comics_page.dart';
 import 'package:venera/pages/search_result_page.dart';
 import 'package:venera/utils/data_sync.dart';
@@ -128,12 +129,13 @@ class ComicSourceManager with ChangeNotifier, Init {
       replacingKey: source.key,
     );
     try {
+      parseScriptVersion(prepared.source.version);
       if (_reloading != null || !identical(current, find(source.key))) {
         throw StateError('Source changed during reload');
       }
       prepared.source.data = current.data;
       prepared.activate();
-      replaceInstalledSource(prepared.source, remainingUpdate: _availableUpdates[source.key]);
+      replaceInstalledSource(prepared.source, remainingUpdate: availableVersion(source.key));
     } finally {
       prepared.discard();
     }
@@ -193,13 +195,19 @@ class ComicSourceManager with ChangeNotifier, Init {
 
   bool get isEmpty => _sources.isEmpty;
 
-  /// Key is the source key, value is the version.
-  final _availableUpdates = <String, String>{};
+  // Independent repositories can have different releases for the same key.
+  final _availableUpdates =
+      <String, ({String repository, String version, String? animekoBase})>{};
 
   void updateAvailableUpdates(Map<String, String?> checked) {
     for (final entry in checked.entries) {
-      if (entry.value case final version?) {
-        _availableUpdates[entry.key] = version;
+      final source = find(entry.key);
+      if (source != null && entry.value != null) {
+        _availableUpdates[entry.key] = (
+          repository: source.updateRepository(),
+          version: entry.value!,
+          animekoBase: source.isAnimeko ? source.version : null,
+        );
       } else {
         _availableUpdates.remove(entry.key);
       }
@@ -213,10 +221,24 @@ class ComicSourceManager with ChangeNotifier, Init {
     _backupRevision.value++;
   }
 
-  String? availableVersion(String key) => _availableUpdates[key];
+  String? availableVersion(String key, {String? indexUrl}) {
+    final cached = _availableUpdates[key];
+    final source = find(key);
+    // A sync or reload can replace the subscription entry without a download.
+    if (cached == null ||
+        source == null ||
+        cached.repository != source.updateRepository(indexUrl) ||
+        cached.animekoBase != (source.isAnimeko ? source.version : null)) {
+      return null;
+    }
+    return cached.version;
+  }
 
   // Consumers iterate this snapshot while updates mutate the live map.
-  Map<String, String> get availableUpdates => Map.from(_availableUpdates);
+  Map<String, String> get availableUpdates => {
+    for (final key in _availableUpdates.keys)
+      if (availableVersion(key) case final version?) key: version,
+  };
 
   void notifyStateChange() {
     notifyListeners();
@@ -248,9 +270,6 @@ class ComicSource {
       for (final key in configured)
         if (searchable[key] case final source?) source,
     ];
-    if (appdata.settings['smartSortSearchSources'] == true) {
-      return SourceSpeedRegistry().sortBySpeed(list, (s) => s.key);
-    }
     return list;
   }
 
@@ -394,6 +413,15 @@ class ComicSource {
       !needsWebSniffing || PlatformCapabilities.instance.webSniffing.isSupported;
 
   bool get isSubscriptionSource => isKazumi || isAnimeko;
+
+  String updateRepository([String? indexUrl]) {
+    if (isKazumi) return KazumiSource.repoUrl;
+    if (animekoSource case final entry?) {
+      return entry.subscription.isEmpty ? AnimekoSource.subscriptionUrl : entry.subscription;
+    }
+    final url = indexUrl ?? appdata.settings['comicSourceListUrl'] as String;
+    return SourceRepository.isDefault(url) ? SourceRepository.indexUrl : url;
+  }
 
   Future<void> loadData() async {
     var file = File("${App.dataPath}/comic_source/$key.data");

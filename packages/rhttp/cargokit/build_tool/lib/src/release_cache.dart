@@ -15,7 +15,7 @@ File? releaseCacheFile({
   if (root == null || root.isEmpty || !release || crate != 'rhttp') return null;
   final name = switch (target) {
     'aarch64-apple-ios' => 'librhttp.a',
-    'x86_64-pc-windows-msvc' => 'rhttp.dll',
+    'x86_64-pc-windows-msvc' || 'aarch64-pc-windows-msvc' => 'rhttp.dll',
     _ when target.contains('linux') => 'librhttp.so',
     _ => null,
   };

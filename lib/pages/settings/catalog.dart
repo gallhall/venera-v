@@ -64,10 +64,6 @@ enum _Item {
   categoryPages(_SettingsCategory.explore, 'Category Pages'),
   networkFavoritePages(_SettingsCategory.explore, 'Network Favorite Pages'),
   searchSources(_SettingsCategory.explore, 'Search Sources'),
-  smartSortSearchSources(
-    _SettingsCategory.explore,
-    'Smart sort search sources by speed',
-  ),
   showFavoriteStatusOnComicTile(
     _SettingsCategory.explore,
     'Show favorite status on comic tile',

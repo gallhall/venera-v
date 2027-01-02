@@ -737,6 +737,27 @@ void main() {
       expect(afterRewatch.resumePosition, const Duration(seconds: 120));
     });
 
+    test('group-local indices cannot be mapped without their chapters', () {
+      final eff = resolveEffectiveWatchProgress(
+        subjectId: 554779,
+        bangumiEpisodes: fullEpisodes,
+        sourceHistories: [
+          BoundSourceHistory(
+            sourceKey: 'srcB',
+            sourceId: 'b',
+            binding: binding,
+            history: makeHistory(
+              id: 'b', type: ComicType.fromKey('srcB'), ep: 1, group: 2,
+              page: 300, timeMs: 2500,
+            ),
+          ),
+        ],
+      );
+      expect(eff.isSourceOnly, isTrue);
+      expect(eff.sourceGroup, 2);
+      expect(eff.resumePosition, const Duration(seconds: 300));
+    });
+
     test('switch source & offset mapping pick most recent reliable record', () {
       final srcA = makeHistory(
         id: 'a',

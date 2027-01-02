@@ -1,4 +1,4 @@
-import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:phosphoricons_flutter/phosphoricons_flutter.dart';
 import 'package:venera/foundation/comic_source/source_installation.dart';
 import 'dart:convert';
 import 'dart:io' as io;
@@ -346,7 +346,12 @@ class _BodyState extends State<_Body> {
       barrierDismissible: false,
     );
     try {
-      await SourceInstallation.update(source, cancelToken: token);
+      if (!await SourceInstallation.update(source, cancelToken: token)) {
+        if (mounted && !token.isCancelled) {
+          context.showMessage(message: 'No updates found'.tl);
+        }
+        return;
+      }
       if (mounted) App.forceRebuild();
     } catch (error) {
       if (mounted && !token.isCancelled) {
@@ -609,11 +614,13 @@ class _ComicSourceListState extends State<_ComicSourceList> {
     final installed = ComicSource.find(item['key'] as String);
     final url = SourceInstallation.repositorySourceUrl(repoUrl, item);
     if (installed != null) {
-      await SourceInstallation.update(
+      if (!await SourceInstallation.update(
         installed,
         repositoryUrl: repoUrl,
         repositoryEntry: item,
-      );
+      )) {
+        throw const SourceUnchanged();
+      }
       App.forceRebuild();
       return;
     }
@@ -622,6 +629,7 @@ class _ComicSourceListState extends State<_ComicSourceList> {
       contents,
       Uri.parse(url).pathSegments.last,
       expectedKey: item['key'] as String,
+      expectedVersion: item['version']?.toString(),
     );
     App.forceRebuild();
   }
@@ -875,18 +883,26 @@ class _CheckUpdatesButtonState extends State<_CheckUpdatesButton> {
       withProgress: true,
       barrierDismissible: false,
     );
-    final List<String> failures;
+    final ({List<String> failures, int skipped}) outcome;
     try {
-      failures = await SourceUpdateBatch().updateAll(sources, loading.setProgress);
+      final batch = SourceUpdateBatch(expectedVersions: result.updates);
+      outcome = await batch.updateAll(sources, loading.setProgress);
     } finally {
       loading.close();
     }
     if (!mounted) return;
-    if (failures.isNotEmpty) {
-      context.showMessage(
-        message: 'Updates failed for @names'.tlParams({'names': failures.join(', ')}),
-      );
-    }
+    final failures = outcome.failures;
+    context.showMessage(
+      message: [
+        'Updated @n, failed @m, skipped @s'.tlParams({
+          'n': sources.length - failures.length - outcome.skipped,
+          'm': failures.length,
+          's': outcome.skipped,
+        }),
+        if (failures.isNotEmpty)
+          'Updates failed for @names'.tlParams({'names': failures.join(', ')}),
+      ].join('\n'),
+    );
     App.forceRebuild();
   }
 
