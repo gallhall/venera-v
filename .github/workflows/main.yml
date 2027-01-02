@@ -400,28 +400,33 @@ jobs:
           "$sdk\bin" >> $env:GITHUB_PATH
       - name: Build the previous-version ARM64 test fixture
         if: matrix.arch == 'arm64' && github.event_name == 'pull_request'
-        shell: bash
+        shell: pwsh
         env:
           CL: /MP2
         run: |
-          set -euo pipefail
           # 3.8.0 never shipped an ARM64 binary. Build a test-only old version
           # from the same checkout, outside the artifact upload directory.
-          cp pubspec.yaml "$RUNNER_TEMP/original.yaml"
-          cp lib/foundation/app.dart "$RUNNER_TEMP/original.dart"
-          trap 'cp "$RUNNER_TEMP/original.yaml" pubspec.yaml; cp "$RUNNER_TEMP/original.dart" lib/foundation/app.dart' EXIT
-          sed -i 's/\r$//' pubspec.yaml
-          bash .github/scripts/set_version.sh v3.8.0
-          python -B - <<'PY'
+          Copy-Item pubspec.yaml "$env:RUNNER_TEMP/original.yaml"
+          Copy-Item lib/foundation/app.dart "$env:RUNNER_TEMP/original.dart"
+          try {
+            bash -c 'sed -i "s/\r$//" pubspec.yaml && bash .github/scripts/set_version.sh v3.8.0'
+            if ($LASTEXITCODE) { throw 'Cannot set fixture version' }
+            # Keep MSVC options like /MP2 out of Git Bash path conversion.
+            flutter build windows --target=test/fixtures/windows_upgrade.dart
+            if ($LASTEXITCODE) { throw 'Cannot build fixture' }
+            @'
           from pathlib import Path
-          import subprocess, sys
+          import sys
           sys.path.insert(0, 'windows')
           from installer import package_windows
-          subprocess.run(['flutter', 'build', 'windows', '--target=test/fixtures/windows_upgrade.dart'],
-                         shell=True, check=True)
           package_windows('3.8.0', 'arm64', release=Path('build/windows/arm64/runner/Release'),
                           output=Path('build/upgrade-fixture'))
-          PY
+          '@ | python -B -
+            if ($LASTEXITCODE) { throw 'Cannot package fixture' }
+          } finally {
+            Copy-Item "$env:RUNNER_TEMP/original.yaml" pubspec.yaml
+            Copy-Item "$env:RUNNER_TEMP/original.dart" lib/foundation/app.dart
+          }
       - name: build
         env:
           CL: /MP2
